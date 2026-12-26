@@ -809,6 +809,10 @@ pub struct TaskSnapshot {
 /// A stream of envelopes; it ends when the agent's stream ends.
 pub type AgentStream = BoxStream<'static, Result<AgentEnvelope, AgentError>>;
 
+/// What the chat says when an agent did not start ([`AgentError::NotStarted`]): what happened, and what to do.
+pub const AGENT_NOT_STARTED: &str =
+    "The assistant could not start. Wait a few minutes, then send your message again.";
+
 /// Agent failure, classified so the dispatcher can decide between retry and give-up.
 ///
 /// `Rejected`, `TaskNotFound`, `Unsupported` and `NotCancelable` carry the peer's own message.
@@ -824,6 +828,15 @@ pub enum AgentError {
     Unreachable {
         /// What was attempted, without URLs or secrets.
         detail: String,
+        /// The transport error.
+        #[source]
+        source: Option<BoxError>,
+    },
+    /// The agent answered, or what stands in front of it did, that it cannot take a message now (`503`): a
+    /// sleeping agent that did not start in its wake time, or one with no room. Retryable, for fewer tries than
+    /// [`AgentError::Unreachable`]: each one has already waited out a start, and the person waits with it.
+    #[error("agent not started")]
+    NotStarted {
         /// The transport error.
         #[source]
         source: Option<BoxError>,
@@ -908,6 +921,11 @@ impl AgentError {
         }
     }
 
+    /// The agent did not start in time, or has no room.
+    pub fn not_started() -> Self {
+        AgentError::NotStarted { source: None }
+    }
+
     /// The agent refused the credentials.
     pub fn unauthenticated(detail: impl Into<String>) -> Self {
         AgentError::Unauthenticated {
@@ -922,12 +940,13 @@ impl AgentError {
         }
     }
 
-    /// Keeps `source` as the cause of an `Unreachable` or `Protocol` error; the other variants
+    /// Keeps `source` as the cause of an `Unreachable`, `NotStarted` or `Protocol` error; the other variants
     /// carry peer text and have no source, so they are returned unchanged.
     #[must_use]
     pub fn with_source(mut self, source: impl Into<BoxError>) -> Self {
         match &mut self {
             AgentError::Unreachable { source: slot, .. }
+            | AgentError::NotStarted { source: slot }
             | AgentError::Protocol { source: slot, .. } => *slot = Some(source.into()),
             AgentError::Rejected(_)
             | AgentError::TaskNotFound(_)
@@ -952,6 +971,7 @@ impl AgentError {
             | AgentError::Unsupported(m)
             | AgentError::NotCancelable(m) => m.clone(),
             AgentError::Unreachable { .. } => "the agent could not be reached".to_owned(),
+            AgentError::NotStarted { .. } => AGENT_NOT_STARTED.to_owned(),
             AgentError::Protocol { .. } => "the agent sent an unexpected response".to_owned(),
             AgentError::Unauthenticated { .. } => {
                 "the agent did not accept the orchestrator's credentials".to_owned()
@@ -966,7 +986,9 @@ impl AgentError {
 impl Classify for AgentError {
     fn class(&self) -> ErrorClass {
         match self {
-            AgentError::Unreachable { .. } | AgentError::Protocol { .. } => ErrorClass::Transient,
+            AgentError::Unreachable { .. }
+            | AgentError::NotStarted { .. }
+            | AgentError::Protocol { .. } => ErrorClass::Transient,
             AgentError::RateLimited { .. } => ErrorClass::RateLimited,
             AgentError::Unauthenticated { .. } => ErrorClass::Unauthenticated,
             AgentError::Rejected(_) => ErrorClass::Invalid,
@@ -1158,6 +1180,7 @@ mod tests {
     fn all() -> Vec<AgentError> {
         vec![
             AgentError::unreachable("card fetch failed"),
+            AgentError::not_started(),
             AgentError::Rejected("bad params".into()),
             AgentError::TaskNotFound("t1".into()),
             AgentError::Unsupported("nope".into()),
@@ -1327,8 +1350,9 @@ mod tests {
         for e in all() {
             // Exhaustive: a new variant forces a class decision.
             let expected = match &e {
-                AgentError::Unreachable { .. } => ErrorClass::Transient,
-                AgentError::Protocol { .. } => ErrorClass::Transient,
+                AgentError::Unreachable { .. }
+                | AgentError::NotStarted { .. }
+                | AgentError::Protocol { .. } => ErrorClass::Transient,
                 AgentError::RateLimited { .. } => ErrorClass::RateLimited,
                 AgentError::Unauthenticated { .. } => ErrorClass::Unauthenticated,
                 AgentError::Rejected(_) => ErrorClass::Invalid,

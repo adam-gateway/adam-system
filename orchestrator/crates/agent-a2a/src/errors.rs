@@ -23,6 +23,8 @@ fn http_status(message: &str) -> Option<u16> {
 /// - the agent refused the request for good (invalid request/params, content type, missing or
 ///   unsupported extension or version): [`AgentError::Rejected`];
 /// - the connection failed, or the answer was a bare `HTTP 408`/`5xx`: [`AgentError::Unreachable`];
+/// - a bare `HTTP 503`, which a sleeping agent's front answers when it did not start in time:
+///   [`AgentError::NotStarted`];
 /// - a bare `HTTP 401`/`403`: [`AgentError::Unauthenticated`]; `HTTP 429`:
 ///   [`AgentError::RateLimited`] (the SDK drops the headers, so without `retry_after`);
 /// - anything else (an answer that is not JSON-RPC, e.g. a proxy's page over JSON-RPC, whose
@@ -49,6 +51,7 @@ pub(crate) fn classify(err: A2AError) -> AgentError {
         error_code::INTERNAL_ERROR => match http_status(&detail) {
             Some(401 | 403) => AgentError::unauthenticated("the agent answered HTTP 401 or 403"),
             Some(429) => AgentError::RateLimited { retry_after: None },
+            Some(503) => AgentError::not_started().with_source(err),
             Some(408 | 500..=599) => {
                 AgentError::unreachable("the agent answered a server error").with_source(err)
             }
@@ -154,6 +157,19 @@ mod tests {
             let mapped = classify(err(error_code::INTERNAL_ERROR, message));
             assert_eq!(mapped.class(), class, "{message}");
         }
+    }
+
+    #[test]
+    fn a_503_says_that_the_agent_did_not_start() {
+        let e = classify(err(
+            error_code::INTERNAL_ERROR,
+            "HTTP 503 Service Unavailable",
+        ));
+        assert!(matches!(e, AgentError::NotStarted { .. }), "{e:?}");
+        assert!(e.is_retryable());
+        assert_eq!(e.public_detail(), orch_ports::AGENT_NOT_STARTED);
+        let e = classify(err(error_code::INTERNAL_ERROR, "HTTP 502 Bad Gateway"));
+        assert!(matches!(e, AgentError::Unreachable { .. }), "{e:?}");
     }
 
     #[test]
