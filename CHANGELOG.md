@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.61.0](https://github.com/vymalo/another-agentic-system/compare/v0.60.0...v0.61.0) (2026-12-26)
+
+
+### Features
+
+* **auth:** an API key opens a person's chats within a limit they signed ([#1383](https://github.com/vymalo/another-agentic-system/issues/1383)) ([6db7216](https://github.com/vymalo/another-agentic-system/commit/6db7216cdf0add454181b405a90ec21659933b8a))
+
 ## [0.60.0](https://github.com/vymalo/another-agentic-system/compare/v0.59.1...v0.60.0) (2026-12-26)
 
 
