@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.62.0](https://github.com/vymalo/another-agentic-system/compare/v0.61.0...v0.62.0) (2026-12-26)
+
+
+### Features
+
+* **links:** connect GitHub through an App of the person's own ([#1387](https://github.com/vymalo/another-agentic-system/issues/1387)) ([8f768df](https://github.com/vymalo/another-agentic-system/commit/8f768df11e3d196dbae8c7f6fc81c1a68c31762a))
+
+
+### Bug Fixes
+
+* **dispatcher:** an agent that does not start is said so after three tries ([#1385](https://github.com/vymalo/another-agentic-system/issues/1385)) ([9a87344](https://github.com/vymalo/another-agentic-system/commit/9a873445ede1331a5ab3d4fd1282f62db8fdab1f))
+
+
+### Documentation
+
+* **links:** give the diagrams of links.githubApps a title ([#1388](https://github.com/vymalo/another-agentic-system/issues/1388)) ([814f120](https://github.com/vymalo/another-agentic-system/commit/814f1205b18d4967d360c652184b7d13470a048c))
+
 ## [0.61.0](https://github.com/vymalo/another-agentic-system/compare/v0.60.0...v0.61.0) (2026-12-26)
 
 
