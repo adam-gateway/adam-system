@@ -24,6 +24,7 @@ The [procedures](links-procedures.md) are the same, with these differences:
 
 ```mermaid
 sequenceDiagram
+    accTitle: A person connects GitHub through an App of their own
     participant P as Person's browser
     participant O as Orchestrator
     participant L as Platform
@@ -42,6 +43,7 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
+    accTitle: The states of the link
     [*] --> unlinked
     unlinked --> linked: completeGithubLink
     unlinked --> unlinked: 404 unknown_flow, 422 authorization_refused
