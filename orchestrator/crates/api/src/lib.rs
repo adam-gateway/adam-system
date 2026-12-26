@@ -48,6 +48,8 @@ mod files;
 mod handoffs;
 mod host;
 mod imports;
+mod key_gate;
+mod key_pledges;
 mod lessons;
 pub mod limiter;
 mod links;
@@ -124,7 +126,9 @@ pub use oauth::{
 pub use orch_prompt_envelope::Received;
 pub use problem::{ApiError, Problem};
 pub use projects::project_access_for_service;
-pub use prompt_signature::{Intake as PromptIntake, check_prompt_signature, prompt_user_signature};
+pub use prompt_signature::{
+    Intake as PromptIntake, check_prompt_signature, key_signed_prompt, prompt_user_signature,
+};
 pub use public_auth::BrowserAuth;
 pub use routes::{ThreadsQuery, parse_thread_id, thread_view, threads_page};
 pub use search::{SearchPage, SearchQuery, SearchRefusal, search_page};
@@ -745,6 +749,9 @@ pub fn router_with_surfaces<P: Ports>(
                 )
                 .with_state(state.clone()),
         )
+        // What a person signed for their API keys (ADR 0141): 404 `key_pledges_off` while the deployment has no
+        // `keyPledges` section.
+        .merge(key_pledges::routes(state.clone()))
         .merge(
             // A person's team presets (ADR 0074): always on, never kept by a cache, and the body of
             // none of them is ever logged.

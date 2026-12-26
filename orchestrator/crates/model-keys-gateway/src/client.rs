@@ -58,6 +58,14 @@ pub(crate) struct Client {
     signing: Option<Signing>,
 }
 
+/// What a payer is handed: the statement, and the subject of the person who signed it.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct KeepBody<'a> {
+    pub(crate) statement: &'a str,
+    pub(crate) owner_subject: &'a str,
+}
+
 /// One answer: the status and the bytes.
 pub(crate) struct Answer {
     pub(crate) status: StatusCode,

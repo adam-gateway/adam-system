@@ -90,6 +90,8 @@ mod egress;
 mod entitlement;
 mod github_apps;
 mod inbox;
+mod key_payer;
+mod key_pledges;
 mod key_provider;
 mod lessons;
 mod limits;
@@ -210,6 +212,8 @@ pub use inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, InboxPayload, InboxStatus, NewInbox, NewTimer,
     Parking, Received, TIMER_SOURCE, UndecodablePayload,
 };
+pub use key_payer::{KeyPayer, KeyPayerError};
+pub use key_pledges::{KeyPledges, KeyPledgesError};
 pub use key_provider::{
     KeyFormatError, KeyProofError, KeyProver, KeyProvider, MAX_KEY_BYTES, NoKeyProver, check_format,
 };

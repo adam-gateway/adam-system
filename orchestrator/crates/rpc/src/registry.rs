@@ -352,6 +352,8 @@ pub mod identity_table {
         unary set_my_model_key = "setMyModelKey" Put "/api/me/model-keys/{provider}" query [] headers [] body true;
         unary delete_my_model_key = "deleteMyModelKey" Delete "/api/me/model-keys/{provider}" query [] headers [] body false;
         unary set_my_model_key_cap = "setMyModelKeyCap" Put "/api/me/model-keys/{provider}/cap" query [] headers [] body true;
+        unary list_key_pledges = "listKeyPledges" Get "/api/me/key-pledges" query [] headers [] body false;
+        unary put_key_pledge = "putKeyPledge" Put "/api/me/key-pledges/{keyId}" query [] headers [] body true;
         unary list_my_links = "listMyLinks" Get "/api/me/links" query [] headers [] body false;
         unary start_github_link = "startGithubLink" Post "/api/me/links/github" query [] headers [] body true;
         unary complete_github_link = "completeGithubLink" Post "/api/me/links/github/complete" query [] headers [] body true;

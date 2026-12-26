@@ -28,6 +28,7 @@ orch-rpc = { workspace = true, features = ["testing"] }
 orch-cell.workspace = true
 orch-prompt-envelope.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
+orch-auth-edge.workspace = true
 orch-auth-header.workspace = true
 orch-agui-proto = { workspace = true, features = ["testkit"] }
 reqwest = { workspace = true, features = ["stream"] }

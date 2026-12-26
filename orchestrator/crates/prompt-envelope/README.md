@@ -4,6 +4,8 @@ The person's prompt envelope, as the orchestrator checks and forwards it ([ADR 0
 
 It also reads the pledge of a shared project's owner (`read_pledge`), the same envelope with [another payload](../../../docs/api/shared-projects-v1/pledge.md).
 
+It also reads what a person signed for one of their API keys (`read_key_pledge`), [a third payload](../../../docs/api/config/people/key-pledges-statement.md).
+
 **Pure**: no I/O, no async, no clock (the caller gives `now`). **It never verifies a signature.**
 
 Depends on `serde_json`, `sha2`, `base64`, `thiserror`, `ryu-js` (ECMAScript number printing) and, for tests only, `ciborium`; on no workspace crate. [`orch-api`](../api/README.md) and [`orch-surface-agui`](../surface-agui/README.md) call it at intake; [`orch-core`](../core/README.md) carries the result as `SignedPrompt`.

@@ -1711,6 +1711,7 @@ fn project(
         model_relay: valid.config.model_relay.clone(),
         marketplace: valid.config.marketplace.clone(),
         projects: crate::project_payer::ProjectsSettings::from_file(valid),
+        key_pledges: crate::key_payer::KeyPledgesSettings::from_file(valid),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "surface-webhook-github-apps")]
         github_apps: crate::github_apps::GithubAppsSettings::from_file(valid),
@@ -4785,6 +4786,29 @@ projects:
         );
         #[cfg(not(feature = "auth-edge"))]
         assert!(lines(on)[0].contains("auth-edge"));
+    }
+
+    #[test]
+    #[cfg(feature = "auth-edge")]
+    fn a_key_pledges_section_is_read_and_no_section_is_off() {
+        let file = "\
+version: 1
+database: { url: { env: DATABASE_URL } }
+agents:
+  file: agents.yaml
+auth: { mode: edge }
+leaf: { source: files, chainFile: /etc/leaf/chain.pem, keyFile: /etc/leaf/key.pem }
+";
+        let mut pairs = base();
+        pairs.retain(|(k, _)| *k != "THREAD_TOOLS_SECRET");
+        let bare = load_file_only(&pairs, file).unwrap();
+        assert!(bare.config.key_pledges.is_none());
+        let section = "\
+keyPledges:
+  gateway: { url: 'https://gateway.internal:8443', audience: gateway.internal }
+";
+        let on = load_file_only(&pairs, &format!("{file}{section}")).unwrap();
+        assert!(on.config.key_pledges.is_some());
     }
 
     #[test]

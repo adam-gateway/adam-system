@@ -120,6 +120,8 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
         let AppConfig {
             // a worker tells the agents of it: `the_model_relay_is_the_files_in_every_role`
             model_relay: _,
+            // read by the routes alone: what a key's message carries is written with the message
+            key_pledges: _,
             // read by what a worker runs: a schedule that fires, a job that goes on
             kill_switch,
             projects,

@@ -17,7 +17,7 @@ const folder = resolve(here, "api/reference");
 const PAGE_LIMIT = 1600;
 const TOPICS = [
   ["account", "Account", "The person's identity, usage and own account.", ["chat/me.cstack", "chat/account.cstack"]],
-  ["api-keys-and-agents", "API keys and agents", "A person's keys, and the agents they may target.", ["chat/apikeys.cstack", "chat/agents.cstack"]],
+  ["api-keys-and-agents", "API keys and agents", "A person's keys, and the agents they may target. More: [the keys of the edge](api-keys-for-chats.md).", ["chat/apikeys.cstack", "chat/agents.cstack"]],
   ["tool-servers", "Tool servers", null, ["chat/tools.cstack"]],
   ["links", "Linked accounts", null, ["chat/links.cstack"]],
   ["sign-up-and-limits", "Sign-up and limits", null, ["chat/signup.cstack", "chat/profiles.cstack"]],
@@ -33,6 +33,7 @@ const TOPICS = [
   ["shared-projects-people", "People of a project", "Who is in a project, and how they join: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["listProjectPeople", "setProjectRole", "removeProjectPerson", "listProjectInvitations", "createProjectInvitation", "revokeProjectInvitation", "previewProjectInvitation", "acceptProjectInvitation"]]]],
   ["shared-projects-pledge", "Pledge and hand-over", "Who a project counts for: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["getProjectPledge", "putProjectPledge", "getProjectUsage", "offerProject", "withdrawProjectOffer", "answerProjectOffer"]]]],
   ["shared-projects-chats", "Chats of a project", "Its chats, and the line that finds them: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["listProjectThreads", "createProjectThread", "copyThreadToProject", "openProjectLine", "listProjectProposals", "closeProjectProposal"]]]],
+  ["api-keys-for-chats", "API keys for chats", null, ["chat/key_pledges.cstack"]],
   ["model-keys", "Model keys", null, ["chat/model_keys.cstack"]],
   ["schedules", "Schedules", null, ["chat/schedules.cstack"]],
   ["teams", "Teams", null, ["chat/teams.cstack"]],
@@ -141,6 +142,8 @@ const WHAT = {
   listMyModelKeyProviders: "Lists each provider with the person's key line. Never the key.",
   setMyModelKey: "Sets or replaces the person's key. Write only.",
   deleteMyModelKey: "Deletes the person's key of a provider.",
+  listKeyPledges: "Lists what the person signed for their keys, without the statements.",
+  putKeyPledge: "Keeps what the person's device signed for one key: the most it may use in a month, and until when.",
   setMyModelKeyCap: "Sets or clears the day's token cap.",
   listMySkills: "Lists the person's own skills by title, without their texts, and says how much room is left.",
   getMySkill: "Reads one of the person's own skills, whole.",
@@ -241,6 +244,7 @@ const GROUPS = {
   "chat/devices.cstack": ["Push devices", "A person's own push devices. No address is in an answer."],
   "chat/cloud_agents.cstack": ["Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A form carries up to 1000 skills. Each has a `name`, a `description` and a `text`. The offer says the limits, and [the configuration page](config/platform/cloud-agents.md) says the rules."],
   "chat/my_skills.cstack": ["My skills", "A person's own skills, apart from their cloud agents. Off unless the deployment sets `cloudAgents.skills.library`; see [what it keeps](config/platform/skill-library.md)."],
+  "chat/key_pledges.cstack": ["API keys for chats", "What a person signs so that a key of the edge may write to their chats. Off unless the deployment sets `keyPledges`; see [what a key may do](config/people/key-pledges.md)."],
   "chat/model_keys.cstack": ["Model keys", "A person's own model key for their Kombis and their own chats, at their own cost. Off unless the deployment sets `ownKeys` ([the configuration page](config/platform/own-keys.md)): every call answers `model_keys_off` without it. The key is write only: it is in the request that sets it and in no answer."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
   "chat/comments.cstack": ["Comments and pins", "Notes on a thread's messages, and the messages it keeps pinned."],
@@ -364,7 +368,7 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 
 
 // The pages of a big topic are linked from its first page: the index has no room for them.
-const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-")).map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "api-keys-for-chats").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---

@@ -730,6 +730,7 @@ fn app_config_of(
         kombi_sharing(store),
         projects(cfg, store)?,
         orch_store_postgres::PgSkillLibrary::from_pool(store.pool().clone()),
+        orch_store_postgres::PgKeyPledges::from_pool(store.pool().clone()),
     ));
     // Shared projects (ADR 0139): present only when the file has a `projects` section.
     if let Some(settings) = &cfg.projects {
@@ -1096,6 +1097,11 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     )?;
     if let Some(payer) = payer {
         app_config.projects = app_config.projects.map(|p| p.with_payer(payer));
+    }
+    // What people sign for their API keys (ADR 0141): present only when the file has a `keyPledges` section.
+    if let Some(payer) = crate::key_payer::build(cfg.key_pledges.as_ref(), signing.clone())? {
+        let kept = orch_store_postgres::PgKeyPledges::from_pool(store.pool().clone());
+        app_config.key_pledges = Some(orch_app::KeyPledgeSettings::new(kept, payer));
     }
     let app: Arc<App<Stack>> = Arc::new(
         App::new(

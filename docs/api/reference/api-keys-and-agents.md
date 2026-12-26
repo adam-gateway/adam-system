@@ -1,6 +1,6 @@
 # API keys and agents
 
-[Index](../reference.md). A person's keys, and the agents they may target.
+[Index](../reference.md). A person's keys, and the agents they may target. More: [the keys of the edge](api-keys-for-chats.md).
 
 ## API keys
 

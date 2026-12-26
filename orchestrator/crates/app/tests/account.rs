@@ -15,24 +15,26 @@ use bytes::Bytes;
 use jiff::{SignedDuration, Timestamp};
 use orch_app::{
     AccountEraseSettings, AccountRefusal, App, AppConfig, AppError, InboxConfig, InboxWorker,
-    LateSource, LinkSettings, Permission, Policy, RoleGrant, SkillLibrarySettings,
+    KeyPledgeSettings, LateSource, LinkSettings, Permission, Policy, RoleGrant,
+    SkillLibrarySettings,
 };
 use orch_cell::Cell;
 use orch_core::cloud_agent::CloudAgentSkill;
 use orch_core::skill_library::{SkillDraft, SkillId, SkillSource};
 use orch_core::{
-    AccountId, Actor, AgentId, AgentTarget, Classify, ErrorClass, EventBody, ModelUsageTotalData,
-    SkillLimits, ThreadId, ThreadState, Timer, TokenCounts, UsageMonth, UserId, UserMessageData,
+    AccountId, Actor, AgentId, AgentTarget, Classify, EdgeKeyId, ErrorClass, EventBody,
+    KeptKeyPledge, ModelUsageTotalData, SkillLimits, ThreadId, ThreadState, Timer, TokenCounts,
+    UsageMonth, UserId, UserMessageData,
 };
 use orch_ports::memory::{
-    FixedClock, MemoryArtifacts, MemorySkillLibrary, MemoryStore, MemoryWakeup, ScriptedAgent,
-    SeqIds,
+    FixedClock, MemoryArtifacts, MemoryKeyPayer, MemoryKeyPledges, MemorySkillLibrary, MemoryStore,
+    MemoryWakeup, ScriptedAgent, SeqIds,
 };
 use orch_ports::{
     AccountLink, ArtifactMeta, ArtifactStore, Commit, ExternalId, ExternalLogin, InboxId,
-    InboxPayload, InboxStatus, LibraryRoom, LinkFlow, LinkFlowError, LinkProvider, LinkRemoved,
-    LinkStart, LinkState, NewEvent, NewInbox, NewThreadRecord, PortSet, Principal, RefuseAll, Role,
-    SkillLibrary as _, ThreadStore, UsageLedger as _,
+    InboxPayload, InboxStatus, KeyPledges as _, LibraryRoom, LinkFlow, LinkFlowError, LinkProvider,
+    LinkRemoved, LinkStart, LinkState, NewEvent, NewInbox, NewThreadRecord, PortSet, Principal,
+    RefuseAll, Role, SkillLibrary as _, ThreadStore, UsageLedger as _,
 };
 use orch_workers::{UsageSweepConfig, UsageSweepWorker};
 use support::{alice, directory};
@@ -633,6 +635,35 @@ async fn the_persons_own_skills_go_and_nobody_elses() {
 }
 
 #[tokio::test]
+async fn what_the_person_signed_for_their_keys_goes_and_nobody_elses() {
+    let kept = MemoryKeyPledges::new();
+    let config = AppConfig {
+        key_pledges: Some(KeyPledgeSettings::new(kept.clone(), MemoryKeyPayer::new())),
+        ..AppConfig::default()
+    };
+    let rig = rig_from(None, true, config);
+    let (me, other) = (UserId::new(ANA), UserId::new("ben@example.test"));
+    let signed = |key: &str| KeptKeyPledge {
+        key: EdgeKeyId::parse(key).unwrap(),
+        statement: "a statement".to_owned(),
+        device: "dev-1".to_owned(),
+        revision: 1,
+        monthly_limit: 5_000_000,
+        currency: "EUR".to_owned(),
+        ends_at: at(NOW) + SignedDuration::from_hours(24),
+        signed_at: at(NOW),
+    };
+    let (mine, theirs) = (signed("key_1"), signed("key_2"));
+    kept.put(&me, &mine, at(NOW)).await.unwrap();
+    kept.put(&other, &theirs, at(NOW)).await.unwrap();
+
+    rig.app.erase_account(&ana(), ANA, ANA).await.unwrap();
+
+    assert!(kept.list(&me).await.unwrap().is_empty());
+    assert_eq!(kept.list(&other).await.unwrap(), [theirs]);
+}
+
+#[tokio::test]
 async fn a_very_large_account_is_erased_in_batches_and_the_answer_is_the_same() {
     let rig = rig(None, true);
     let (me, other) = (UserId::new(ANA), UserId::new("ben@example.test"));
@@ -991,6 +1022,7 @@ mod model_keys {
                         ),
                         orch_app::Projects::new(orch_ports::memory::MemoryProjectStore::new()),
                         orch_ports::memory::MemorySkillLibrary::new(),
+                        orch_ports::memory::MemoryKeyPledges::new(),
                     )),
                     ..AppConfig::default()
                 },

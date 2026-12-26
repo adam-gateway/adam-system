@@ -110,6 +110,8 @@ fn edge_stamp(headers: &HeaderMap) -> EdgeCredentials<'_> {
         device: one("x-edge-device"),
         kind: one("x-edge-kind"),
         roles: one("x-edge-roles"),
+        api_key: one("x-api-key-id"),
+        scope: one("x-edge-scope"),
     }
 }
 
@@ -251,6 +253,16 @@ pub(crate) async fn require_identity<P: Ports>(
             Err(error) => return refusal(&error, auth.accepts_bearer(), auth.accepts_dpop()),
         }
     };
+    // What a key of the edge may call is decided here, before any route: the list is closed (ADR 0141).
+    if let Some(key) = &principal.edge_key {
+        let path = req
+            .extensions()
+            .get::<OriginalUri>()
+            .map_or_else(|| req.uri().path(), |original| original.0.path());
+        if let Err(refused) = crate::key_gate::check(key, path) {
+            return refused.into_response();
+        }
+    }
     // The request's span says the kind of client the edge stamped (`client_kind`, ADR 0119), so a
     // trace can be split by client: the kind or `unknown`, never the device, which is personal data.
     tracing::Span::current().record(

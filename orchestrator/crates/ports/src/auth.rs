@@ -69,6 +69,11 @@ pub struct EdgeCredentials<'a> {
     /// assertion is not built); the orchestrator reads it so that the day it does, nothing changes
     /// here (ADR 0119, decision 5).
     pub roles: Option<&'a str>,
+    /// `x-api-key-id`: the id of the API key the request was made with, on a request the edge admitted by one
+    /// (`x-edge-kind: key`, ADR 0141).
+    pub api_key: Option<&'a str>,
+    /// `x-edge-scope`: that key's scopes, separated by spaces.
+    pub scope: Option<&'a str>,
 }
 
 impl EdgeCredentials<'_> {
@@ -80,6 +85,8 @@ impl EdgeCredentials<'_> {
             || self.device.is_some()
             || self.kind.is_some()
             || self.roles.is_some()
+            || self.api_key.is_some()
+            || self.scope.is_some()
     }
 }
 
@@ -93,6 +100,8 @@ impl fmt::Debug for EdgeCredentials<'_> {
             .field("device", &self.device.map(|_| "<redacted>"))
             .field("kind", &self.kind)
             .field("roles", &self.roles)
+            .field("api_key", &self.api_key)
+            .field("scope", &self.scope)
             .finish()
     }
 }
@@ -223,6 +232,10 @@ pub struct Principal {
     /// and expiry). `None` is every other credential.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key_id: Option<crate::ApiKeyId>,
+    /// Set **only** by the edge-stamp authenticator (ADR 0141): the API key the edge checked, with what it may do. Its
+    /// `key_scopes` are set as well. `None` is every other credential, an API key of this service's own included.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_key: Option<orch_core::EdgeKey>,
 }
 
 impl Principal {
@@ -240,6 +253,7 @@ impl Principal {
             edge_client: None,
             key_scopes: None,
             key_id: None,
+            edge_key: None,
         }
     }
 }
@@ -522,7 +536,7 @@ mod tests {
         assert!(shown.contains("redacted"));
         assert_eq!(
             format!("{:?}", Credentials::default()),
-            "Credentials { bearer: None, identity_header: None, dpop: None, edge: EdgeCredentials { verified: None, sub: None, account_id: None, device: None, kind: None, roles: None } }"
+            "Credentials { bearer: None, identity_header: None, dpop: None, edge: EdgeCredentials { verified: None, sub: None, account_id: None, device: None, kind: None, roles: None, api_key: None, scope: None } }"
         );
     }
 
@@ -536,6 +550,7 @@ mod tests {
                 device: Some("device-secret-9"),
                 kind: Some("phone"),
                 roles: Some("admin"),
+                ..EdgeCredentials::default()
             },
             ..Credentials::default()
         };

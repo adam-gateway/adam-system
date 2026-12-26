@@ -189,6 +189,8 @@ pub struct Secrets {
     pub own_keys_gateway_ca: Option<Secret>,
     /// `projects.gateway.caFile`, read.
     pub projects_gateway_ca: Option<Secret>,
+    /// `keyPledges.gateway.caFile`, read.
+    pub key_pledges_gateway_ca: Option<Secret>,
 }
 
 /// One key of `person.signing.keys`, resolved. `Debug` shows the reference, never the key.
@@ -783,7 +785,16 @@ impl Checker<'_> {
             self.own_keys_section(cfg, section);
         }
         if let Some(gateway) = cfg.projects.as_ref().and_then(|p| p.gateway.as_ref()) {
-            self.projects_gateway(cfg, gateway);
+            self.counting_gateway(cfg, gateway, "projects.gateway");
+        }
+        if let Some(section) = &cfg.key_pledges {
+            self.counting_gateway(cfg, &section.gateway, "keyPledges.gateway");
+            if !matches!(cfg.auth.mode, AuthMode::Edge | AuthMode::JwtOrEdge) {
+                self.invalid(
+                    "keyPledges",
+                    "needs auth.mode edge or jwt_or_edge: the edge checks a key and says which it is",
+                );
+            }
         }
 
         if let Some(section) = &cfg.projects {
@@ -2886,6 +2897,13 @@ impl Checker<'_> {
             }
             _ => None,
         };
+        let key_pledges_gateway_ca = match &cfg.key_pledges {
+            Some(section) if serves => self.pem_file(
+                section.gateway.ca_file.as_deref(),
+                "keyPledges.gateway.caFile",
+            ),
+            _ => None,
+        };
         // The keys that must be their own, checked once every secret is resolved, so that no section is left out.
         // What they are compared with is every other secret of the file, each under its key. Not the URLs
         // (`database.url`, the Redis URLs, the model endpoints), which are addresses, nor the CA certificates.
@@ -3034,6 +3052,7 @@ impl Checker<'_> {
             own_keys_vault_ca,
             own_keys_gateway_ca,
             projects_gateway_ca,
+            key_pledges_gateway_ca,
         })
     }
 
@@ -3308,18 +3327,19 @@ impl Checker<'_> {
         }
     }
 
-    /// `projects.gateway` (ADR 0139): an address and a name, a leaf to sign with, and people named as the gateway names them.
-    fn projects_gateway(&mut self, cfg: &Config, gateway: &ProjectsGateway) {
+    /// The gateway at `key`, `projects.gateway` (ADR 0139) or `keyPledges.gateway` (ADR 0141): an address and a name, a leaf to
+    /// sign with, and people named as the gateway names them.
+    fn counting_gateway(&mut self, cfg: &Config, gateway: &ProjectsGateway, key: &str) {
         if matches!(cfg.leaf.source, crate::types::LeafSourceKind::None) {
             self.invalid(
-                "projects.gateway",
+                key,
                 "needs leaf.source (issuer or files): every call to the model gateway is signed with the orchestrator's own leaf",
             );
         }
         if !reads_sub(&cfg.auth) {
             self.invalid(
-                "projects.gateway",
-                "needs auth.mode jwt with auth.jwt.userClaim: sub: the model gateway names a project's owner by it",
+                key,
+                "needs auth.mode jwt with auth.jwt.userClaim: sub: the model gateway names who pays by it",
             );
         }
         let usable = Url::parse(gateway.url.trim()).is_ok_and(|u| {
@@ -3332,14 +3352,14 @@ impl Checker<'_> {
         });
         if !usable {
             self.invalid(
-                "projects.gateway.url",
+                format!("{key}.url"),
                 "an http:// or https:// URL with a host and no user name, password, query or fragment",
             );
         }
         let audience = &gateway.audience;
         if audience.trim().is_empty() || audience.chars().any(char::is_control) {
             self.invalid(
-                "projects.gateway.audience",
+                format!("{key}.audience"),
                 "1 to 253 characters, no control character",
             );
         }

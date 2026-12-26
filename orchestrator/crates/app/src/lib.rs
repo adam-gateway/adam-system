@@ -106,6 +106,7 @@ pub use app::{
     IssuedProjectInvitation, PROJECT_INVITATION_DAYS, ProjectAccess, ProjectAgentView, ProjectRun,
     ProjectThread, ProjectThreadPage, ProjectUsage, SeenProject,
 };
+pub use app::{KeyPledgeSettings, KeyPledgeStore};
 pub use app::{
     MAX_FOLLOW_ROLES_MAX_AGE_HOURS, PersonRolesSettings, PersonRolesStore, RECORD_GRANULARITY,
 };

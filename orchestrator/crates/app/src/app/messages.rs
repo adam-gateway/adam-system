@@ -209,6 +209,11 @@ impl<P: Ports> App<P> {
         if seat.is_some() && (from_github || !may_submit(&input)) {
             return Err(AppError::NotFound);
         }
+        // A key of the edge starts a turn and joins none: words sent while the agent works or waits could be read as the
+        // person's yes to what it asks (ADR 0141).
+        if who.edge_key().is_some() && !thread.state.is_terminal() {
+            return Err(orch_core::KeyPledgeRefusal::Busy.into());
+        }
         // Whose limits, models and files the thread goes by: the person's in their own, the project's in a chat of it, where a
         // run reaches nothing of the person who asked.
         let account = thread.owner.clone();

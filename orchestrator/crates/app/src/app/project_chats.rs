@@ -357,6 +357,9 @@ impl<P: Ports> App<P> {
                 }
                 Ok(owner)
             }
+            Some(record) if super::access::hidden_from_key(access, &record) => {
+                Err(AppError::NotFound)
+            }
             _ => Ok(access.user().clone()),
         }
     }

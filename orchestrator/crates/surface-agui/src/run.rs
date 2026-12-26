@@ -13,7 +13,8 @@ use orch_agui_projection::{
 use orch_agui_proto::RunAgentInput;
 use orch_api::sse::{bounded, hold, stream_budget, stream_headers};
 use orch_api::{
-    ApiError, Problem, PromptIntake, Received, check_prompt_signature, prompt_user_signature,
+    ApiError, Problem, PromptIntake, Received, check_prompt_signature, key_signed_prompt,
+    prompt_user_signature,
 };
 use orch_app::{
     App, AppError, ApplyOutcome, AttachmentRefusal, Creation, FirstMessage, GateLayer, Inbound,
@@ -23,11 +24,13 @@ use orch_app::{
     check_catalog_schemas, locale, mentions, network, parts, pick, tier,
 };
 use orch_core::{
-    AccessTier, AgentId, AgentTarget, Event, Input, LocaleHint, Mention, MessagePart, ModelPick,
-    NetworkTier, Origin, ThreadId, ThreadRecord, UiCatalogData, fork_message, is_fork_at, report,
+    AccessTier, AgentId, AgentTarget, Event, Input, KeyPledgeRefusal, LocaleHint, Mention,
+    MessagePart, ModelPick, NetworkTier, Origin, ThreadId, ThreadRecord, UiCatalogData,
+    fork_message, is_fork_at, report,
 };
 use orch_ports::{Clock, Ports, Principal};
 
+use crate::key_run;
 use crate::refuse::{check_json, input_error, stream_format};
 use crate::snapshots;
 use crate::stream::{Feed, Start, frames, respond};
@@ -72,6 +75,9 @@ pub(crate) async fn run<P: Ports>(
     let picked = pick_request(&input)?;
     let fork = fork_request(&input, gate.is_some(), &tools)?;
     let named = parts_request(&input, state.intake.parts, fork.is_some())?;
+    if principal.edge_key.is_some() {
+        key_run::check_props(&input)?;
+    }
     let thread = thread_id_of(&input).map_err(|e| input_error(&e))?;
     // A request that names an agent by an alias is about the agent (ADR 0049).
     let agent = state.app.canonical_agent(&AgentId::new(agent_id.as_str()));
@@ -858,6 +864,10 @@ async fn attempt<P: Ports>(
     for warning in &warnings {
         tracing::warn!(%thread, %warning, "part of the run input was ignored");
     }
+    // What an API key may send is its own closed set (ADR 0141): words, as a new message.
+    if principal.edge_key.is_some() {
+        key_run::check_inputs(&inputs, signed_source.as_ref())?;
+    }
     // An answer to a question set (`questions/v1`, ADR 0129) is checked against the contract and
     // the thread's files before anything is written: a refusal is 422 with the contract's code,
     // and the set stays open. Its files go with the message as file parts.
@@ -903,16 +913,25 @@ async fn attempt<P: Ports>(
             content,
             forwarded_props,
         });
-        let now = u64::try_from(state.app.ports().clock().now().as_second()).unwrap_or(0);
-        *signed_prompt = check_prompt_signature(
-            principal,
-            &arrived.intake.signing_clients,
-            arrived.header_signature,
-            PromptIntake {
-                now,
-                received: received.as_ref(),
-            },
-        )?;
+        *signed_prompt = if principal.edge_key.is_some() {
+            // no device signs what a key sends: the person's statement for the key stands in its place, whatever the
+            // header says
+            let received = received.as_ref().ok_or(KeyPledgeRefusal::Forbidden);
+            let received = received.map_err(AppError::from)?;
+            let statement = app.key_statement(principal).await?;
+            Some(key_signed_prompt(statement, received)?)
+        } else {
+            let now = u64::try_from(app.ports().clock().now().as_second()).unwrap_or(0);
+            check_prompt_signature(
+                principal,
+                &arrived.intake.signing_clients,
+                arrived.header_signature,
+                PromptIntake {
+                    now,
+                    received: received.as_ref(),
+                },
+            )?
+        };
     }
     // The client the token was issued to (`azp`, ADR 0087) rides every input that writes the
     // person's words, as the envelope does: to the delegation's outbox row, never the log, so that

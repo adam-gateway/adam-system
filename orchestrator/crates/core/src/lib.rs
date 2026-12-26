@@ -19,6 +19,7 @@ mod comment;
 mod delete;
 mod description;
 mod edge_client;
+mod edge_key;
 mod error;
 mod event;
 mod extension;
@@ -130,6 +131,9 @@ pub use description::{
     check_description, clean_description, messages_since_description,
 };
 pub use edge_client::{ClientKind, DeviceId, EdgeClient, MAX_DEVICE_ID_BYTES, NotADeviceId};
+pub use edge_key::{
+    EdgeKey, EdgeKeyId, EdgeKeyScope, KeptKeyPledge, KeyPledgeRefusal, MAX_KEY_PLEDGES, NotAKeyId,
+};
 pub use error::{BoxError, Classify, ErrorClass, report};
 pub use event::{
     Actor, ActorType, AgentMessageData, AgentStatus, AgentStatusData, AnswerVia, ArtifactData,

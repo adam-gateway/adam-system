@@ -239,6 +239,9 @@ pub struct Config {
     /// `projects` of the configuration file (ADR 0139): `Some` only when the section is there. `None`: every procedure of
     /// a shared project answers `projects_off`.
     pub projects: Option<crate::project_payer::ProjectsSettings>,
+    /// `keyPledges` of the configuration file (ADR 0141): `Some` only when the section is there. `None`: no API key of the
+    /// edge is let in.
+    pub key_pledges: Option<crate::key_payer::KeyPledgesSettings>,
     /// `provisioner` of the configuration file: a person's own agents on the platform. `None`
     /// without the section (it has no variable), and then nothing changes. Redacted in `Debug`.
     pub provisioner: Option<ProvisionerSettings>,
@@ -409,6 +412,7 @@ impl fmt::Debug for Config {
             .field("model_relay", &self.model_relay)
             .field("marketplace", &self.marketplace)
             .field("projects", &self.projects)
+            .field("key_pledges", &self.key_pledges)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "surface-webhook-github-apps")]
         debug.field("github_apps", &self.github_apps);
@@ -946,6 +950,7 @@ impl Config {
             model_relay: resolved.model_relay,
             marketplace: resolved.marketplace,
             projects: resolved.projects,
+            key_pledges: resolved.key_pledges,
             provisioner: resolved.provisioner,
             #[cfg(feature = "surface-webhook-github-apps")]
             github_apps: resolved.github_apps,

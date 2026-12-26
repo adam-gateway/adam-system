@@ -63,6 +63,7 @@
 mod capabilities;
 mod connect;
 mod history;
+mod key_run;
 mod refuse;
 mod run;
 mod snapshots;

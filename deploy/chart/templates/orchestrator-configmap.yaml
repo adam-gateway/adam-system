@@ -389,6 +389,11 @@ data:
     {{- end }}
     {{- end }}
     {{- end }}
+    {{- /* Only when set (ADR 0141): the section's presence is the switch. */}}
+    {{- with .Values.orchestrator.keyPledges }}
+    keyPledges:
+      {{- toYaml . | nindent 6 }}
+    {{- end }}
     {{- if .Values.orchestrator.memory.enabled }}
     memory: {}
     {{- end }}

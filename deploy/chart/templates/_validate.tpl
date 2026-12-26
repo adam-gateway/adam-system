@@ -525,6 +525,18 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- end -}}
 {{- $named = append $named $projectsCa -}}
 {{- end -}}
+{{- $keysCa := "" -}}
+{{- if kindIs "map" .Values.orchestrator.keyPledges -}}
+{{- if kindIs "map" .Values.orchestrator.keyPledges.gateway -}}
+{{- $keysCa = .Values.orchestrator.keyPledges.gateway.caFile | default "" -}}
+{{- end -}}
+{{- end -}}
+{{- if $keysCa -}}
+{{- if not (has $keysCa $paths) -}}
+{{- fail (printf "orchestrator.keyPledges.gateway.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $keysCa) -}}
+{{- end -}}
+{{- $named = append $named $keysCa -}}
+{{- end -}}
 {{- range $f := $ownCas -}}
 {{- if not (has $f $paths) -}}
 {{- fail (printf "orchestrator.ownKeys names the CA file %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $f) -}}
@@ -573,11 +585,23 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if and $projectsCa (not (has $projectsCa $bundlePaths)) -}}
 {{- fail (printf "orchestrator.projects.gateway.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $projectsCa) -}}
 {{- end -}}
+{{- $keysCa := "" -}}
+{{- if kindIs "map" .Values.orchestrator.keyPledges -}}
+{{- if kindIs "map" .Values.orchestrator.keyPledges.gateway -}}
+{{- $keysCa = .Values.orchestrator.keyPledges.gateway.caFile | default "" -}}
+{{- end -}}
+{{- end -}}
+{{- if and $keysCa (not (has $keysCa $bundlePaths)) -}}
+{{- fail (printf "orchestrator.keyPledges.gateway.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $keysCa) -}}
+{{- end -}}
 {{- if $prov.caBundles -}}
-{{- /* no platform to ask: the bundles are read by the model keys' vault and gateway and the projects' gateway alone, and every entry must be a file one of them names */ -}}
+{{- /* no platform to ask: the bundles are read by the model keys' vault and gateway and the gateways of the projects and of the API keys alone, and every entry must be a file one of them names */ -}}
 {{- $ownNamed := list -}}
 {{- if $projectsCa -}}
 {{- $ownNamed = append $ownNamed $projectsCa -}}
+{{- end -}}
+{{- if $keysCa -}}
+{{- $ownNamed = append $ownNamed $keysCa -}}
 {{- end -}}
 {{- if kindIs "map" .Values.orchestrator.ownKeys -}}
 {{- range $where := list "vault" "gateway" -}}
@@ -592,7 +616,7 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail (printf "orchestrator.provisioner.caBundles[%d] must be a map of one of configMap or secret, a key and an absolute path with no '..'" $i) -}}
 {{- end -}}
 {{- if not (has $b.path $ownNamed) -}}
-{{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask, unless orchestrator.ownKeys or orchestrator.projects.gateway names the file" -}}
+{{- fail "orchestrator.provisioner.url is empty but caBundles are set: nothing reads them without a platform to ask, unless orchestrator.ownKeys, orchestrator.projects.gateway or orchestrator.keyPledges.gateway names the file" -}}
 {{- end -}}
 {{- end -}}
 {{- end -}}
@@ -751,6 +775,31 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- end -}}
 {{- if ne (toString .Values.auth.userClaim) "sub" -}}
 {{- fail "orchestrator.projects.gateway needs auth.userClaim: sub: the gateway names the owner by it" -}}
+{{- end -}}
+{{- end -}}
+{{- /* API keys in a person's chats: the edge says which key calls, and the model gateway checks what the person signed for it. */ -}}
+{{- $kp := .Values.orchestrator.keyPledges -}}
+{{- if not (or (kindIs "invalid" $kp) (kindIs "map" $kp)) -}}
+{{- fail "orchestrator.keyPledges must be a map (empty: not written)" -}}
+{{- end -}}
+{{- if $kp -}}
+{{- if not (and (kindIs "map" $kp.gateway) $kp.gateway) -}}
+{{- fail "orchestrator.keyPledges.gateway is required: it checks what a person signed for a key" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $kp.gateway.url) (regexMatch "^https?://[^/@?#\\s]+(/[^?#\\s]*)?$" $kp.gateway.url)) -}}
+{{- fail "orchestrator.keyPledges.gateway.url must be an http:// or https:// URL with a host" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $kp.gateway.audience) $kp.gateway.audience) -}}
+{{- fail "orchestrator.keyPledges.gateway.audience is required: it must equal the gateway's identity.signedAgents.audience" -}}
+{{- end -}}
+{{- if not (include "agentic.leaf" .) -}}
+{{- fail "orchestrator.keyPledges needs orchestrator.leaf.enabled: true: each call to the gateway is signed" -}}
+{{- end -}}
+{{- if not (has (toString .Values.auth.mode) (list "jwt_or_edge" "edge")) -}}
+{{- fail "orchestrator.keyPledges needs auth.mode jwt_or_edge or edge: the edge checks a key and says which it is" -}}
+{{- end -}}
+{{- if and (ne (toString .Values.auth.mode) "edge") (ne (toString .Values.auth.userClaim) "sub") -}}
+{{- fail "orchestrator.keyPledges needs auth.userClaim: sub: the gateway names the person by it" -}}
 {{- end -}}
 {{- end -}}
 {{- with .Values.orchestrator.projects.lineAgent -}}

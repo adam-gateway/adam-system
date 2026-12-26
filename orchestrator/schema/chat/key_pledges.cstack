@@ -1,0 +1,43 @@
+part of "../chat.cstack"
+
+// What a person signs so that one of their API keys may write to their chats. OFF UNLESS THE DEPLOYMENT SETS the top-level
+// `keyPledges`: without it both procedures answer 404 `key_pledges_off`, and no API key opens a chat.
+//
+// The identity provider makes the key and says what it may do. A script has no device, so nobody signs what it sends: the
+// person's device signs once, for the key, the most it may use in a month and the end. The statement goes with every message
+// the key sends, and the model gateway checks it at every call.
+//
+// Only a person signed in on a device of theirs may call these; an API key is answered 403 `key_forbidden`.
+//
+// The closed codes of the problems, each in the message as `<code>: <detail>`:
+//   404 key_pledges_off          the deployment has no `keyPledges` section
+//   403 key_forbidden            the caller is an API key
+//   422 bad_statement            not a statement for this key, by this person, signed by this very device within 5 minutes,
+//                                that ends within a year
+//   409 stale_revision           one with the same or a higher revision is kept: sign again with a higher one
+//   409 key_pledge_limit         the person has 100 at once
+//   503 key_pledges_unavailable  the store or the gateway cannot be reached, and nothing was kept: send the same one again
+
+/// `statement` is the signed envelope in base64url, at most 1024 characters.
+type PutKeyPledgeRequest {
+  statement String
+}
+
+/// What was signed for the key `keyId`. `monthlyLimit` is an amount as text with six decimals, in `currency` (three letters).
+/// `endsAt` and `signedAt` are RFC 3339 text. One that has ended is still listed: the key then only reads.
+type KeyPledgeLine {
+  keyId String
+  revision Int
+  monthlyLimit String
+  currency String
+  endsAt String
+  signedAt String
+}
+
+// GET /api/me/key-pledges. What the caller signed, by key.
+procedure listKeyPledges(): KeyPledgeLine[]
+  @allow(auth() != null)
+
+// PUT /api/me/key-pledges/{keyId}. Keeps the statement for the key, in place of an older one. The gateway reads it first.
+mutation procedure putKeyPledge(keyId: String, body: PutKeyPledgeRequest): KeyPledgeLine
+  @allow(auth() != null)
