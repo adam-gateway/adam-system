@@ -195,6 +195,9 @@ fn card_status_error(
         S::TOO_MANY_REQUESTS => AgentError::RateLimited {
             retry_after: retry_after(headers),
         },
+        S::SERVICE_UNAVAILABLE => {
+            AgentError::not_started().with_source(std::io::Error::other(detail))
+        }
         S::REQUEST_TIMEOUT => AgentError::unreachable(detail),
         s if s.is_server_error() => AgentError::unreachable(detail),
         _ => AgentError::Rejected(detail),

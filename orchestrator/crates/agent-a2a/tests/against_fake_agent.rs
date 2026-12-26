@@ -249,13 +249,18 @@ async fn card_statuses_are_classified_by_what_the_caller_can_do() {
     }
 
     // 503 and 408: the agent (or its proxy) is in trouble, try again later.
+    // A 503 has words of its own: the agent did not start, or has no room.
     for status in ["503 Service Unavailable", "408 Request Timeout"] {
         let raw: &'static str = Box::leak(
             format!("HTTP/1.1 {status}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
                 .into_boxed_str(),
         );
         let err = c.read_card(&serve_raw(raw).await).await.unwrap_err();
-        assert!(matches!(err, AgentError::Unreachable { .. }), "{err:?}");
+        if status.starts_with("503") {
+            assert!(matches!(err, AgentError::NotStarted { .. }), "{err:?}");
+        } else {
+            assert!(matches!(err, AgentError::Unreachable { .. }), "{err:?}");
+        }
         assert!(err.is_retryable());
     }
 

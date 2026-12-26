@@ -142,10 +142,10 @@ pub mod testkit;
 
 pub use account_erase::{AccountErase, EraseError, EraseOutcome};
 pub use agent::{
-    AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError, AgentStream,
-    AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp, PresignedLinks,
-    SendAttachment, SendContent, SendData, SendFile, SendRequest, TaskHandle, TaskSnapshot,
-    UiSupport, Wire, declared_parts_refusal, lists_media_type, parts_refusal,
+    AGENT_NOT_STARTED, AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError,
+    AgentStream, AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp,
+    PresignedLinks, SendAttachment, SendContent, SendData, SendFile, SendRequest, TaskHandle,
+    TaskSnapshot, UiSupport, Wire, declared_parts_refusal, lists_media_type, parts_refusal,
 };
 pub use agent_metrics::{AgentMetrics, MeteredAgentClient};
 pub use agent_schedules::{

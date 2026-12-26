@@ -390,6 +390,11 @@ pub struct Dispatcher<P: Ports, B: RunBindings = NoRunBindings> {
     observing: orch_cell::Cell<std::collections::HashMap<ThreadId, usize>>,
 }
 
+/// The most tries of a message whose agent does not start ([`AgentError::NotStarted`]). The front of a sleeping
+/// agent has waited about a minute for it each time, so three are long enough for a new server and its image, and
+/// the person is told after about three minutes, not after `max_attempts` of them.
+const MAX_STARTS: u32 = 3;
+
 /// The most rounds of one parent's child sessions a dispatcher follows at once (ADR 0072). Each
 /// followed round holds a worker for as long as the round runs, and an agent chooses how many
 /// sessions it opens, so without a bound one agent could take every worker of the process. A row
@@ -2403,7 +2408,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         }
         let retryable = err.is_retryable();
         let operator = report(&err);
-        if retryable && row.counted_attempts() < self.cfg.max_attempts {
+        let max_attempts = match err {
+            AgentError::NotStarted { .. } => self.cfg.max_attempts.min(MAX_STARTS),
+            _ => self.cfg.max_attempts,
+        };
+        if retryable && row.counted_attempts() < max_attempts {
             tracing::warn!(id = %row.id, attempt = row.attempts, error = %operator, class = ?err.class(), "delegation failed; will retry");
             return self
                 .retry(row, self.delay(row.counted_attempts(), &err), operator)
