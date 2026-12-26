@@ -1698,6 +1698,11 @@ fn project(
         // People's own MCP servers (ADR 0046): the egress policy and the keys, only when enabled.
         user_tools: UserToolsSettings::from_file(valid).map_err(document)?,
         links: crate::links::LinksSettings::from_file(valid).map_err(document)?,
+        github_app_links: valid
+            .config
+            .links
+            .as_ref()
+            .and_then(|l| l.github_apps.clone()),
         push: crate::push::PushSettings::from_file(valid).map_err(document)?,
         account_erase: account_erase_settings(valid).map_err(document)?,
         signup: valid.config.signup.clone(),
@@ -6014,6 +6019,18 @@ links:
             let shown = format!("{:?} {:?}", loaded.config, loaded.merged);
             assert!(!shown.contains(CLIENT_SECRET), "{shown}");
             assert!(!shown.contains(KEY), "{shown}");
+        }
+
+        #[test]
+        fn a_persons_own_app_needs_the_provisioner_and_no_secret() {
+            let section = "links: { githubApps: { connectPage: 'https://chat.example.test/connect/github', \
+                           returnUrl: 'https://chat.example.test/connect/github/done' } }\n";
+            let errors = lines(load_file_only(&base(), &format!("{FILE}{section}")));
+            assert_eq!(errors.len(), 1, "{errors:?}");
+            assert!(
+                errors[0].starts_with("links.githubApps: needs the provisioner section"),
+                "{errors:?}"
+            );
         }
 
         #[cfg(feature = "secrets-pg")]

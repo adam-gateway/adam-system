@@ -217,3 +217,64 @@ fn an_unknown_member_is_refused() {
     let text = with(&GOOD.replace("clientId:", "clientID:"));
     assert!(load(&text, &env()).is_err());
 }
+
+const PROVISIONER: &str = "\
+auth:
+  mode: jwt
+  jwt: { issuer: 'https://idp.example/realms/main', audiences: [web], userClaim: sub }
+provisioner:
+  url: http://platform-api:8080
+  kinds: [coder]
+  forms:
+    coder: { kind: coder, model: { endpoint: main } }
+  credentials:
+    type: dev-oidc
+    tokenUrl: http://mock-oidc:8080/token
+    clientId: orchestrator
+    clientSecret: { env: GITHUB_CLIENT_SECRET }
+    user: dev@example.com
+    audience: platform
+    roles: [\"platform:agents.own\"]
+";
+
+const OWN_APP: &str = "\
+links:
+  githubApps:
+    connectPage: https://chat.example.test/connect/github
+    returnUrl: https://chat.example.test/connect/github/done
+";
+
+#[test]
+fn an_app_of_the_persons_own_needs_the_platform_and_nothing_else() {
+    let bare = HEAD.split("secrets:").next().unwrap();
+    let valid = load(&format!("{bare}{PROVISIONER}{OWN_APP}"), &env()).unwrap();
+    let apps = valid.config.links.unwrap().github_apps.unwrap();
+    assert_eq!(
+        apps.connect_page,
+        "https://chat.example.test/connect/github"
+    );
+    assert_eq!(
+        apps.return_url,
+        "https://chat.example.test/connect/github/done"
+    );
+    assert!(valid.secrets.links_github_client_secret.is_none());
+}
+
+#[test]
+fn an_app_of_the_persons_own_is_one_way_and_its_pages_are_plain_addresses() {
+    let bad = GOOD.to_owned()
+        + "  githubApps: { connectPage: 'http://chat.example.test/x', returnUrl: 'https://c.example/y?z=1' }\n";
+    let errors = lines(load(&with(&bad), &env()));
+    for start in [
+        "links.githubApps: goes without links.github",
+        "links.githubApps: needs the provisioner section",
+        "links.githubApps.connectPage: expected an https URL",
+        "links.githubApps.returnUrl: expected an https URL",
+    ] {
+        assert!(
+            errors.iter().any(|e| e.starts_with(start)),
+            "{start}: {errors:?}"
+        );
+    }
+    assert_eq!(errors.len(), 4, "{errors:?}");
+}

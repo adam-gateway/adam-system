@@ -12,6 +12,9 @@
 //! `userToolServers` is **not** needed: linking and people's own MCP servers share the sealed store's keys and
 //! nothing else.
 //!
+//! **`links.githubApps`** is the other way ([`github_apps_for_role`]): the platform makes a GitHub App of the person's
+//! own and keeps its key, so nothing is sealed here and `secrets` is not needed.
+//!
 //! **Which roles build the flow.** Only a process that serves routes (`all`, `control-plane`): the routes
 //! of the links are the control plane's, and a `worker` opens no pool, no HTTP client and no secret store for
 //! them. What a worker does need is the link rows, to tell an agent that lists `identity/v1` which account the
@@ -119,6 +122,47 @@ pub async fn build_for_role(
         return Ok(None);
     }
     build(settings, database_url, direct_url, store).await
+}
+
+/// The flow that makes a GitHub App of the person's own (`links.githubApps`, ADR 0131 decision 8), for a process that
+/// serves routes: the platform's routes behind the provisioner's identity, with nothing sealed or stored here.
+///
+/// # Errors
+/// A configuration error for a provisioner or a page that cannot be built, or for a build with no provisioner.
+#[cfg_attr(not(feature = "provisioner-platform"), allow(unused_variables))]
+pub fn github_apps_for_role(
+    role: Role,
+    pages: &orch_config::LinksGithubApps,
+    provisioner: Option<&crate::provisioner::ProvisionerSettings>,
+) -> Result<Option<orch_app::LinkSettings>, crate::config::ConfigError> {
+    if !role.runs_control_plane() {
+        return Ok(None);
+    }
+    let invalid = |reason: String| crate::config::ConfigError::Invalid {
+        var: "links.githubApps",
+        reason,
+    };
+    #[cfg(feature = "provisioner-platform")]
+    {
+        use std::sync::Arc;
+
+        let settings =
+            provisioner.ok_or_else(|| invalid("needs the provisioner section".into()))?;
+        let platform = Arc::new(crate::provisioner::build(settings)?);
+        let flow = orch_provisioner_platform::PlatformGithubLinks::new(
+            platform,
+            &pages.connect_page,
+            &pages.return_url,
+        )
+        .map_err(|e| invalid(e.to_string()))?;
+        tracing::info!(
+            provider = "github",
+            "people may connect GitHub through an App of their own (links.githubApps)"
+        );
+        Ok(Some(orch_app::LinkSettings::new(Arc::new(flow))))
+    }
+    #[cfg(not(feature = "provisioner-platform"))]
+    Err(invalid("this build has no provisioner".into()))
 }
 
 /// Builds the flow of `settings`: the link rows and the pending authorizations are the tables of the thread

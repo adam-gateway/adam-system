@@ -122,7 +122,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 15] = [
+const CASES: [Case; 16] = [
     Case {
         name: "default",
         values: &[],
@@ -145,6 +145,14 @@ const CASES: [Case; 15] = [
             "orchestrator.links.github.leaseRateLimit.backend=redis",
             "orchestrator.links.github.leaseRateLimit.redis.urlProperty=lease_redis_url",
             "orchestrator.links.github.leaseRateLimit.redis.prefix=lease:",
+        ],
+    },
+    Case {
+        name: "links.githubApps on",
+        values: &["provisioner.values.yaml"],
+        sets: &[
+            "orchestrator.links.githubApps.connectPage=https://app.example.org/connect/github",
+            "orchestrator.links.githubApps.returnUrl=https://app.example.org/connect/github/done",
         ],
     },
     Case {

@@ -3696,6 +3696,23 @@ pub struct Links {
     /// GitHub, through the user authorization of a GitHub App. Absent: GitHub cannot be linked.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github: Option<LinksGithub>,
+    /// GitHub, through a GitHub App of the person's own that the platform makes and keeps the key of (ADR 0131
+    /// decision 8). Needs `provisioner`, and goes without `github`: a deployment links GitHub one way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github_apps: Option<LinksGithubApps>,
+}
+
+/// How a person makes and installs a GitHub App of their own (ADR 0131 decision 8). The orchestrator holds no key,
+/// token or client secret of it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LinksGithubApps {
+    /// The client's page that posts the App's manifest to GitHub. It gets the manifest and the address to post to
+    /// in its fragment. `https`, or `http` on a loopback IP literal, with no query or fragment.
+    pub connect_page: String,
+    /// The page the browser comes back to, exactly the platform's `githubApp.returnUrl`. A request to start a link
+    /// names it. The same shape as `connectPage`.
+    pub return_url: String,
 }
 
 /// The GitHub App a person authorizes to link their account (ADR 0064, decision 4). It is the same App as

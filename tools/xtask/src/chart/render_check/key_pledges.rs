@@ -96,6 +96,10 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             "orchestrator.keyPledges.other=1",
         ),
     ] {
-        plan.refused_says(words, desc, spec(&["-f", &bff_only, "-f", &edge, "--set", set]));
+        plan.refused_says(
+            words,
+            desc,
+            spec(&["-f", &bff_only, "-f", &edge, "--set", set]),
+        );
     }
 }

@@ -1591,6 +1591,10 @@
         "github": {
           "$ref": "#/$defs/LinksGithub",
           "description": "GitHub, through the user authorization of a GitHub App. Absent: GitHub cannot be linked."
+        },
+        "githubApps": {
+          "$ref": "#/$defs/LinksGithubApps",
+          "description": "GitHub, through a GitHub App of the person's own that the platform makes and keeps the key of (ADR 0131 decision 8). Needs `provisioner`, and goes without `github`: a deployment links GitHub one way."
         }
       },
       "type": "object"
@@ -1664,6 +1668,25 @@
         "clientId",
         "clientSecret",
         "redirectUris"
+      ],
+      "type": "object"
+    },
+    "LinksGithubApps": {
+      "additionalProperties": false,
+      "description": "How a person makes and installs a GitHub App of their own (ADR 0131 decision 8). The orchestrator holds no key, token or client secret of it.",
+      "properties": {
+        "connectPage": {
+          "description": "The client's page that posts the App's manifest to GitHub. It gets the manifest and the address to post to in its fragment. `https`, or `http` on a loopback IP literal, with no query or fragment.",
+          "type": "string"
+        },
+        "returnUrl": {
+          "description": "The page the browser comes back to, exactly the platform's `githubApp.returnUrl`. A request to start a link names it. The same shape as `connectPage`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "connectPage",
+        "returnUrl"
       ],
       "type": "object"
     },

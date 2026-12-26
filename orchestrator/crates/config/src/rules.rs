@@ -18,6 +18,7 @@ use url::{Host, Url};
 use crate::error::{ConfigError, ErrorKind};
 use crate::secret::{MAX_SECRET_FILE_BYTES, Resolve, Secret};
 use crate::tree::child;
+use crate::types::LinksGithubApps;
 use crate::types::{
     AccountErase, ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission,
     AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
@@ -4714,10 +4715,40 @@ impl Checker<'_> {
         }
     }
 
+    /// `links.githubApps` (ADR 0131 decision 8): the platform behind it, and two pages of the client.
+    fn links_github_apps(&mut self, cfg: &Config, links: &Links, apps: &LinksGithubApps) {
+        if links.github.is_some() {
+            self.invalid(
+                "links.githubApps",
+                "goes without links.github: a deployment links GitHub one way",
+            );
+        }
+        if cfg.provisioner.is_none() {
+            self.invalid(
+                "links.githubApps",
+                "needs the provisioner section: the platform makes the Apps and keeps their keys",
+            );
+        }
+        for (key, page) in [
+            ("links.githubApps.connectPage", &apps.connect_page),
+            ("links.githubApps.returnUrl", &apps.return_url),
+        ] {
+            if !is_redirect_uri(page) || page.contains('?') {
+                self.invalid(
+                    key,
+                    "expected an https URL, or an http URL on 127.0.0.1 or [::1] with a port, with no credentials, query or fragment",
+                );
+            }
+        }
+    }
+
     /// `links` (ADR 0064): GitHub needs the store that seals the tokens, a client id, the two addresses
     /// of GitHub and the pages the browser may come back to. The client secret is resolved with the
     /// secrets.
     fn links(&mut self, cfg: &Config, links: &Links) {
+        if let Some(apps) = &links.github_apps {
+            self.links_github_apps(cfg, links, apps);
+        }
         let Some(github) = &links.github else {
             return;
         };

@@ -195,6 +195,9 @@ pub struct Config {
     /// then what the composition root builds the flow that links a person's GitHub account from. `None`
     /// without the section (it has no variable). Its `Debug` shows no key and no secret.
     pub links: Option<crate::links::LinksSettings>,
+    /// `links.githubApps` of the configuration file (ADR 0131 decision 8): the client's two pages of the flow that
+    /// makes a GitHub App of the person's own. `None` without the section (it has no variable).
+    pub github_app_links: Option<orch_config::LinksGithubApps>,
     /// `push` of the configuration file (ADR 0077): `Some` only when `push` is configured, and then what the
     /// composition root builds the sealed device vault from. `None` without the section (it has no variable).
     /// Its `Debug` shows no key.
@@ -938,6 +941,7 @@ impl Config {
             artifacts: resolved.artifacts,
             user_tools: resolved.user_tools,
             links: resolved.links,
+            github_app_links: resolved.github_app_links,
             push: resolved.push,
             account_erase: resolved.account_erase,
             signup: resolved.signup,

@@ -22,8 +22,10 @@
 //!   never falls back to the other: in certificate mode a certificate that cannot be had sends
 //!   nothing, and no `Authorization` header is sent.
 
+mod github_links;
 mod oidc;
 
+pub use github_links::PlatformGithubLinks;
 pub use oidc::{OidcClientConfig, OidcClientCredentials};
 
 use orch_cell::Cell;
