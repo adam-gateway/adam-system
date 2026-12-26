@@ -12,6 +12,11 @@
 //! - `x-edge-verified` other than `1`, a missing, blank or oversized `x-edge-sub`, one with a control
 //!   character, an `x-account-id` that is not the same value: [`AuthError::Invalid`].
 //!
+//! **An API key** ([`EdgeAuth::with_keys`], off by default, ADR 0141). The edge stamps `x-edge-kind: key`, the key's id as
+//! `x-api-key-id` and its scopes as `x-edge-scope`, and no device. The principal is then the person **cut** to what the
+//! key's scopes about chats need, with [`Principal::edge_key`]. A stamp that names a key in part, or a key with no such
+//! scope, is refused, and so is every key while they are off: a key is never read as the person.
+//!
 //! The [`Principal`] is the person at the identity provider: `user` is the subject as
 //! [`UserId::new`] reads it (what `auth.jwt.userClaim: sub` makes of the token's), `subject` is the
 //! subject as it is, `client_id` is the stamp's kind, `edge_client` is the stamp's kind and device
@@ -19,7 +24,7 @@
 //! of another shape, is absent; this is the only authenticator that sets it), and `roles` are the ones of `x-edge-roles` when
 //! the edge stamps it (it does not yet), else empty, so the deployment's `auth.defaultRole` applies. It never runs out; the lifetime of a stream bounds it.
 
-use orch_core::{EdgeClient, UserId};
+use orch_core::{EdgeClient, EdgeKey, EdgeKeyId, EdgeKeyScope, UserId};
 use orch_ports::{AuthError, Authenticator, Credentials, EdgeCredentials, Principal, Role};
 
 /// The longest subject taken: the identity provider's `sub` is at most 255 bytes (OIDC Core 2.).
@@ -30,12 +35,23 @@ const MAX_KIND_BYTES: usize = 64;
 /// The edge-stamp authenticator. It holds nothing: what it trusts is the listener it is mounted on,
 /// which only the edge reaches (ADR 0122).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct EdgeAuth;
+pub struct EdgeAuth {
+    keys: bool,
+}
+
+/// The kind the edge stamps on a request made with an API key.
+const KEY_KIND: &str = "key";
 
 impl EdgeAuth {
     /// The authenticator.
     pub fn new() -> Self {
-        EdgeAuth
+        EdgeAuth::default()
+    }
+
+    /// Whether a request the edge admitted by an API key is let in.
+    #[must_use]
+    pub fn with_keys(self, keys: bool) -> Self {
+        EdgeAuth { keys }
     }
 }
 
@@ -77,7 +93,29 @@ fn kind(value: Option<&str>) -> Option<&str> {
     })
 }
 
-fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
+/// The API key of the stamp, `None` when it names none.
+fn key(stamp: &EdgeCredentials<'_>, accepted: bool) -> Result<Option<EdgeKey>, AuthError> {
+    if stamp.kind != Some(KEY_KIND) && stamp.api_key.is_none() {
+        return Ok(None);
+    }
+    if !accepted {
+        return Err(AuthError::invalid_edge("API keys are not accepted here"));
+    }
+    let id = stamp
+        .api_key
+        .filter(|_| stamp.kind == Some(KEY_KIND))
+        .and_then(|id| EdgeKeyId::parse(id).ok())
+        .ok_or_else(|| AuthError::invalid_edge("the edge identity names no usable API key"))?;
+    let scopes = EdgeKeyScope::of_list(stamp.scope.unwrap_or(""));
+    if scopes.is_empty() {
+        return Err(AuthError::invalid_edge(
+            "the API key has no scope for this service",
+        ));
+    }
+    Ok(Some(EdgeKey { id, scopes }))
+}
+
+fn check(stamp: &EdgeCredentials<'_>, keys: bool) -> Result<Principal, AuthError> {
     if !stamp.is_stamped() {
         return Err(AuthError::invalid_edge(
             "the request carries no edge identity",
@@ -110,6 +148,7 @@ fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
             AuthError::invalid_edge("the edge identity names roles that cannot be read")
         })?,
     };
+    let edge_key = key(stamp, keys)?;
     Ok(Principal {
         roles: roles.into_iter().collect(),
         subject: Some(sub.to_owned()),
@@ -119,15 +158,19 @@ fn check(stamp: &EdgeCredentials<'_>) -> Result<Principal, AuthError> {
         // The client of the request, for the thread, the job and their usage: a kind outside the
         // closed set, or a device id of another shape, is absent and never the text that came.
         edge_client: Some(EdgeClient::from_stamp(stamp.kind, stamp.device)),
-        key_scopes: None,
+        key_scopes: edge_key.as_ref().map(|key| {
+            let names = key.scopes.iter().flat_map(|scope| scope.permissions());
+            names.map(|name| (*name).to_owned()).collect()
+        }),
         key_id: None,
+        edge_key,
         ..Principal::of(UserId::new(sub))
     })
 }
 
 impl Authenticator for EdgeAuth {
     async fn authenticate(&self, credentials: &Credentials<'_>) -> Result<Principal, AuthError> {
-        check(&credentials.edge)
+        check(&credentials.edge, self.keys)
     }
 }
 
@@ -148,6 +191,7 @@ mod tests {
             device: Some("dev-1"),
             kind: Some("phone"),
             roles: None,
+            ..EdgeCredentials::default()
         }
     }
 
@@ -353,6 +397,73 @@ mod tests {
             agent.device.map(|d| d.as_str().to_owned()).as_deref(),
             Some("run-0123.a_b")
         );
+    }
+
+    fn key_stamp<'a>(id: Option<&'a str>, scope: Option<&'a str>) -> EdgeCredentials<'a> {
+        EdgeCredentials {
+            device: None,
+            kind: Some("key"),
+            api_key: id,
+            scope,
+            ..stamp("s")
+        }
+    }
+
+    #[tokio::test]
+    async fn a_key_is_the_person_cut_to_the_keys_scopes() {
+        let edge = key_stamp(Some("key_a1"), Some("models chats:read chats:delete"));
+        let principal = check(&edge, true).unwrap();
+        assert_eq!(principal.user.as_str(), "s");
+        let key = principal.edge_key.unwrap();
+        assert_eq!(key.id.as_str(), "key_a1");
+        assert_eq!(
+            key.scopes.into_iter().collect::<Vec<_>>(),
+            [EdgeKeyScope::Read, EdgeKeyScope::Delete]
+        );
+        assert_eq!(
+            principal
+                .key_scopes
+                .unwrap()
+                .into_iter()
+                .collect::<Vec<_>>(),
+            [
+                "agent.read",
+                "artifact.read",
+                "thread.delete",
+                "thread.read"
+            ]
+        );
+        assert!(principal.key_id.is_none());
+        // a person's own request is not cut, whatever scope its token had
+        let person = EdgeCredentials {
+            scope: Some("chats:read"),
+            ..stamp("s")
+        };
+        let person = check(&person, true).unwrap();
+        assert!(person.edge_key.is_none() && person.key_scopes.is_none());
+    }
+
+    #[tokio::test]
+    async fn a_key_is_refused_while_they_are_off_and_when_it_is_not_whole() {
+        let good = key_stamp(Some("key_a1"), Some("chats:read"));
+        assert!(run(good).await.is_err(), "off by default");
+        assert!(check(&good, true).is_ok());
+        for bad in [
+            key_stamp(None, Some("chats:read")),
+            key_stamp(Some(""), Some("chats:read")),
+            key_stamp(Some("ak_1"), Some("chats:read")),
+            key_stamp(Some("key_a1"), None),
+            key_stamp(Some("key_a1"), Some("models usage:read")),
+            // an id on a stamp of another kind: never the person
+            EdgeCredentials {
+                kind: Some("phone"),
+                ..good
+            },
+            EdgeCredentials { kind: None, ..good },
+        ] {
+            assert!(check(&bad, true).is_err(), "{bad:?}");
+            assert!(check(&bad, false).is_err(), "{bad:?}");
+        }
     }
 
     #[test]

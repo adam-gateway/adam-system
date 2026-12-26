@@ -52,6 +52,7 @@ mod own_keys;
 mod person;
 mod platform_api;
 mod policy;
+mod key_pledges;
 mod project_reader;
 mod provisioner;
 mod rate_limit;
@@ -169,6 +170,8 @@ pub enum Section {
     ReportReader,
     /// Shared projects, and the one service that counts their work
     ProjectReader,
+    /// API keys in a person's chats (ADR 0141)
+    KeyPledges,
     Memory,
     /// The sign-up gate and the hook it asks
     Signup,
@@ -690,6 +693,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::ModelRelay => model_relay::plan(plan, chart),
         Section::ReportReader => report_reader::plan(plan, chart),
         Section::ProjectReader => project_reader::plan(plan, chart),
+        Section::KeyPledges => key_pledges::plan(plan, chart),
         Section::Memory => memory::plan(plan),
         Section::Signup => signup::plan(plan, chart),
         Section::PlatformApi => platform_api::plan(plan, chart),

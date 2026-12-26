@@ -1,0 +1,13 @@
+# For `cargo xtask chart render-check`, on top of edge-stamp.values.yaml: API keys in a person's chats, and the model gateway that checks what a
+# person signed for one, with a private CA mounted from `provisioner.caBundles`. Placeholders only.
+orchestrator:
+  keyPledges:
+    gateway:
+      url: https://gateway.example:8443
+      audience: gateway.example
+      caFile: /etc/orchestrator-ca/gateway/ca.crt
+  provisioner:
+    caBundles:
+      - { configMap: gateway-ca, key: ca.crt, path: /etc/orchestrator-ca/gateway/ca.crt }
+auth:
+  userClaim: sub

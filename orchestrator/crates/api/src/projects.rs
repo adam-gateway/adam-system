@@ -92,7 +92,8 @@ pub(crate) fn routes<P: Ports, S: Clone + Send + Sync + 'static>(state: ApiState
         .with_state(state)
 }
 
-async fn read<T: DeserializeOwned>(request: Request) -> ApiResult<T> {
+/// A small JSON body, read whole.
+pub(crate) async fn read<T: DeserializeOwned>(request: Request) -> ApiResult<T> {
     require_json(&request)?;
     let bytes = axum::body::to_bytes(request.into_body(), MAX_BODY_BYTES)
         .await

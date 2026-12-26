@@ -14,6 +14,7 @@ use futures::stream::BoxStream;
 use orch_agui_proto::testkit::assert_json_conforms;
 use orch_api::ApiConfig;
 use orch_app::{AgentDirectory, AgentEntry, App, AppConfig, Dispatcher, DispatcherConfig};
+use orch_auth_edge::EdgeAuth;
 use orch_auth_header::HeaderAuth;
 use orch_core::{AgentId, UserId};
 use orch_ports::memory::{
@@ -74,6 +75,13 @@ pub const NO_CLIENT: &str = "test:no-client";
 
 impl Authenticator for TestAuth {
     async fn authenticate(&self, credentials: &Credentials<'_>) -> Result<Principal, AuthError> {
+        // a request the edge stamped is the edge adapter's, with its API keys (ADR 0141)
+        if credentials.edge.verified.is_some() {
+            return EdgeAuth::new()
+                .with_keys(true)
+                .authenticate(credentials)
+                .await;
+        }
         let mut principal = self.inner.authenticate(credentials).await?;
         principal.client_id = match credentials.bearer {
             Some(token) if token == NO_CLIENT => Some(String::new()),
@@ -316,6 +324,8 @@ pub struct Harness {
     pub cloud_agents: orch_ports::memory::MemoryCloudAgentStore,
     /// Their documents.
     pub project_documents: orch_ports::memory::MemoryProjectDocuments,
+    /// Who counts what an API key uses: a test reads what it was handed.
+    pub key_payer: orch_ports::memory::MemoryKeyPayer,
     pub app: Arc<App<Ports>>,
     server: JoinHandle<()>,
     dispatcher: JoinHandle<()>,
@@ -545,6 +555,7 @@ impl Harness {
         let projects = orch_ports::memory::MemoryProjectStore::new();
         let cloud_agents = orch_ports::memory::MemoryCloudAgentStore::new();
         let project_documents = orch_ports::memory::MemoryProjectDocuments::new();
+        let key_payer = orch_ports::memory::MemoryKeyPayer::new();
         let app = Arc::new(
             App::new(
                 PortSet {
@@ -571,6 +582,10 @@ impl Harness {
                     account_erase: Some(
                         orch_app::AccountEraseSettings::new(30, "", &[7; 32]).unwrap(),
                     ),
+                    key_pledges: Some(orch_app::KeyPledgeSettings::new(
+                        orch_ports::memory::MemoryKeyPledges::new(),
+                        key_payer.clone(),
+                    )),
                     kombi_sharing: Some(orch_app::KombiSharing::new(cloud_agents.clone())),
                     projects: Some(
                         orch_app::Projects::new(projects.clone())
@@ -621,6 +636,7 @@ impl Harness {
             projects,
             cloud_agents,
             project_documents,
+            key_payer,
             app,
             server,
             dispatcher,
@@ -1053,6 +1069,11 @@ fn bstr(out: &mut Vec<u8>, bytes: &[u8]) {
 
 /// `[h'{4: kid, 15: {6: iat, 7: nonce}}', {}, p, sig]` as base64url: what a signing app sends.
 pub fn cose(iat: u64, p: [u8; 32]) -> String {
+    cose_of(iat, &p)
+}
+
+/// The same envelope over any payload.
+pub fn cose_of(iat: u64, payload: &[u8]) -> String {
     let mut protected = Vec::new();
     head(&mut protected, 5, 2);
     head(&mut protected, 0, 4);
@@ -1067,7 +1088,7 @@ pub fn cose(iat: u64, p: [u8; 32]) -> String {
     head(&mut v, 4, 4);
     bstr(&mut v, &protected);
     head(&mut v, 5, 0);
-    bstr(&mut v, &p);
+    bstr(&mut v, payload);
     bstr(&mut v, &[2; 64]);
     URL_SAFE_NO_PAD.encode(v)
 }

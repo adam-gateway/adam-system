@@ -15,6 +15,7 @@ use crate::prompts::PromptRefusal;
 use crate::sharing::SharingMode;
 use crate::teams::TeamPresetRefusal;
 use orch_authz::Permission;
+use orch_core::KeyPledgeRefusal;
 use orch_core::skill_library::SkillLibraryRefusal;
 use orch_user_tools::UserToolRefusal;
 
@@ -141,6 +142,9 @@ pub enum AppError {
     /// the name is taken, the library is full. See [`SkillLibraryRefusal`].
     #[error(transparent)]
     SkillLibrary(#[from] SkillLibraryRefusal),
+    /// A call about the pledges of API keys, or a message such a key sends, is refused (ADR 0141). See [`KeyPledgeRefusal`].
+    #[error(transparent)]
+    KeyPledge(#[from] KeyPledgeRefusal),
     /// A call about a shared project is refused (ADR 0139). See [`ProjectRefusal`].
     #[error(transparent)]
     Project(ProjectRefusal),
@@ -477,6 +481,7 @@ impl Classify for AppError {
             },
             AppError::CloudAgent(refusal) => refusal.class(),
             AppError::SkillLibrary(refusal) => refusal.class(),
+            AppError::KeyPledge(refusal) => refusal.class(),
             AppError::Project(refusal) => refusal.class(),
             AppError::ModelKey(refusal) => refusal.class(),
             AppError::Prompt(refusal) => match refusal {
@@ -562,6 +567,7 @@ impl Classify for AppError {
             | AppError::Account(_)
             | AppError::CloudAgent(_)
             | AppError::SkillLibrary(_)
+            | AppError::KeyPledge(_)
             | AppError::Project(_)
             | AppError::ModelKey(_)
             | AppError::Prompt(_)
@@ -676,6 +682,9 @@ mod tests {
             AppError::SkillLibrary(SkillLibraryRefusal::Off),
             AppError::SkillLibrary(SkillLibraryRefusal::Changed),
             AppError::SkillLibrary(SkillLibraryRefusal::Full),
+            AppError::KeyPledge(KeyPledgeRefusal::Off),
+            AppError::KeyPledge(KeyPledgeRefusal::Missing),
+            AppError::KeyPledge(KeyPledgeRefusal::StaleRevision),
             AppError::Project(ProjectRefusal::Off),
             AppError::Project(ProjectRefusal::Forbidden),
             AppError::Project(ProjectRefusal::StaleRevision),
@@ -804,6 +813,7 @@ mod tests {
                 },
                 AppError::CloudAgent(refusal) => refusal.class(),
                 AppError::SkillLibrary(refusal) => refusal.class(),
+                AppError::KeyPledge(refusal) => refusal.class(),
                 AppError::Project(refusal) => refusal.class(),
                 AppError::ModelKey(refusal) => refusal.class(),
                 AppError::Prompt(refusal) => match refusal {

@@ -14,9 +14,11 @@ use orch_core::{ProjectId, UserId};
 use orch_leaf::Signing;
 use orch_ports::{PersonSpend, ProjectPayer, ProjectPayerError, SpendQuery};
 use reqwest::{Method, StatusCode};
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 
-use crate::client::{BuildError, Client, Down, GatewayConfig, cbor, expect, read, refused};
+use crate::client::{
+    BuildError, Client, Down, GatewayConfig, KeepBody, cbor, expect, read, refused,
+};
 
 /// The gateway's project routes, as a port.
 pub struct HttpProjectPayer {
@@ -33,13 +35,6 @@ impl From<Down> for ProjectPayerError {
     fn from(_: Down) -> Self {
         ProjectPayerError::Unavailable
     }
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct KeepBody<'a> {
-    statement: &'a str,
-    owner_subject: &'a str,
 }
 
 #[derive(Deserialize)]

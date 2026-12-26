@@ -16,6 +16,7 @@
 //! [`sha256`]), and [`requires_signature`], who must sign.
 //!
 //! The owner of a shared project signs a pledge in the same envelope, with another payload: [`read_pledge`].
+//! So does the person who lets an API key write in their chats: [`read_key_pledge`].
 //!
 //! **Pure**: no I/O, no async, no clock (the caller gives `now`). It never verifies a signature.
 //!
@@ -38,11 +39,13 @@
 mod binding;
 mod envelope;
 mod jcs;
+mod key_pledge;
 mod pledge;
 mod presence;
 
 pub use binding::{Binding, Received};
 pub use jcs::{canonical, hash_of, props_hash, sha256};
+pub use key_pledge::{KEY_PLEDGE_TYPE, KeyPledge, MAX_KEY_STATEMENT_LEN, read_key_pledge};
 pub use pledge::{PLEDGE_TYPE, Pledge, PledgeError, read_pledge};
 pub use presence::{
     Checked, MAX_AGE_SECS, MAX_AHEAD_SECS, MAX_BINDING_LEN, MAX_ENVELOPE_LEN, PresenceError,

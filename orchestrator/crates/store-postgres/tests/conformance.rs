@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
-    PgAccountLinks, PgApiKeys, PgPendingAuthorizations, PgPersonBlocks, PgPersonRoles,
-    PgProfileAssignments, PgRateLimiter, PgSignupInvites, PgSignupProofs, PgSkillLibrary, PgStore,
-    PgUserToolServers, PgWakeup,
+    PgAccountLinks, PgApiKeys, PgKeyPledges, PgPendingAuthorizations, PgPersonBlocks,
+    PgPersonRoles, PgProfileAssignments, PgRateLimiter, PgSignupInvites, PgSignupProofs,
+    PgSkillLibrary, PgStore, PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
 
@@ -168,6 +168,14 @@ async fn make_skill_library() -> Option<PgSkillLibrary> {
 }
 
 orch_ports::skill_library_conformance!(make_skill_library);
+
+/// What people signed for their API keys: the table is created by the store's migrations, the adapter shares the store's pool.
+async fn make_key_pledges() -> Option<PgKeyPledges> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgKeyPledges::from_pool(store.pool().clone()))
+}
+
+orch_ports::key_pledges_conformance!(make_key_pledges);
 
 /// The token buckets: the table is created by the store's migrations, the adapter shares the store's pool.
 async fn make_rate_limiter() -> Option<PgRateLimiter> {

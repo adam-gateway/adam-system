@@ -58,6 +58,7 @@ const PARTS: [(Module, &[&str]); 5] = [
             "links",
             "memory",
             "model_keys",
+            "key_pledges",
         ],
     ),
     (Module::Projects, &["projects"]),

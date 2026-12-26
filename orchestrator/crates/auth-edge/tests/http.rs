@@ -241,6 +241,7 @@ async fn the_thread_a_stamped_request_created_says_its_kind_and_never_its_device
             device: Some("dev-1"),
             kind: Some("phone"),
             roles: None,
+            ..orch_ports::EdgeCredentials::default()
         },
         ..Credentials::default()
     };

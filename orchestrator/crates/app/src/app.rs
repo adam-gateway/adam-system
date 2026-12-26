@@ -89,6 +89,7 @@ mod person_roles;
 mod project_agents;
 mod project_copies;
 pub use project_agents::ProjectAgentView;
+mod key_pledges;
 mod project_chats;
 mod project_line;
 mod project_memory;
@@ -119,6 +120,7 @@ pub use devices::{
     address_digest,
 };
 pub use identity::{IdentitySettings, LinkSource};
+pub use key_pledges::{KeyPledgeSettings, KeyPledgeStore};
 pub use lessons::{
     DEFAULT_LESSON_PAGE, LessonThread, LessonsForgotten, LessonsOf, LessonsPage, LessonsPlace,
     LessonsPlaces, ListedLesson, MAX_LESSON_PAGE,
@@ -385,6 +387,9 @@ pub struct AppConfig {
     /// People's own skills (ADR 0140, `cloudAgents.skills.library`). `None` (the default) keeps none, and every call
     /// about them answers `skill_library_off`.
     pub skill_library: Option<crate::SkillLibrarySettings>,
+    /// What people signed for their API keys, and who counts what the keys use (ADR 0141, `keyPledges`). `None` (the default):
+    /// every call about them answers `key_pledges_off`, and no key writes.
+    pub key_pledges: Option<crate::KeyPledgeSettings>,
     /// How the download routes send a file (ADR 0058 A1: `artifacts.s3.downloads`): streamed
     /// through the orchestrator (the default) or redirected to a presigned `GET`. A redirect
     /// happens only while the artifact store can sign ([`App::redirect_ttl`]).
@@ -501,6 +506,7 @@ impl Default for AppConfig {
             projects: None,
             skill_marketplace: None,
             skill_library: None,
+            key_pledges: None,
             downloads: DownloadMode::Stream,
             user_tool_redirect: None,
             usage: UsageSettings::default(),

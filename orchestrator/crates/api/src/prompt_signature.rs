@@ -64,10 +64,7 @@ pub fn check_prompt_signature(
     match outcome {
         Ok(checked) => {
             if checked.binding.as_bytes().len() > MAX_BINDING_LEN {
-                return Err(Problem::bad_request(format!(
-                    "the message's ids are too long to sign: the signature's binding is at most \
-                     {MAX_BINDING_LEN} bytes"
-                )));
+                return Err(binding_too_long());
             }
             let signed =
                 SignedPrompt::new(checked.envelope.to_owned(), binding_of(&checked.binding));
@@ -102,6 +99,31 @@ pub fn check_prompt_signature(
             .with_reason(refusal.client_reason()))
         }
     }
+}
+
+/// What a message an API key sends carries in place of a signature of its own (ADR 0141): the statement the person signed
+/// for the key, with the binding of this very request. Nobody signed the request, so nothing is checked here; the model
+/// gateway checks the statement at every call.
+///
+/// # Errors
+/// The `400` of a binding over [`MAX_BINDING_LEN`] bytes.
+pub fn key_signed_prompt(
+    statement: String,
+    received: &Received<'_>,
+) -> Result<SignedPrompt, Problem> {
+    let binding = Binding::of(received);
+    if binding.as_bytes().len() > MAX_BINDING_LEN {
+        return Err(binding_too_long());
+    }
+    Ok(SignedPrompt::new(statement, binding_of(&binding))
+        .with_message(received.content.clone(), received.forwarded_props.cloned()))
+}
+
+fn binding_too_long() -> Problem {
+    Problem::bad_request(format!(
+        "the message's ids are too long to sign: the signature's binding is at most \
+         {MAX_BINDING_LEN} bytes"
+    ))
 }
 
 fn binding_of(binding: &Binding) -> PromptBinding {

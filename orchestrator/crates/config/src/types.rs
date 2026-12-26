@@ -186,6 +186,11 @@ pub struct Config {
     /// Not finished: leave it out until the page says what is built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projects: Option<Projects>,
+    /// API keys in a person's chats (ADR 0141, `docs/api/config/people/key-pledges.md`). **Off unless the section is
+    /// written**: absent, no key of the edge is let in, and `putKeyPledge` and `listKeyPledges` answer 404
+    /// `key_pledges_off`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_pledges: Option<KeyPledges>,
     /// Optional dac-plane backend for the person's own coding agent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dac_plane_provisioner: Option<DacPlaneProvisioner>,
@@ -3300,6 +3305,14 @@ pub struct SignupHook {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct KillSwitch {}
 
+/// API keys in a person's chats (ADR 0141). The edge checks a key and says what it may do; the section's presence lets it in.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct KeyPledges {
+    /// The model gateway, which checks what a person signed for a key and counts what the key uses.
+    pub gateway: ProjectsGateway,
+}
+
 /// Shared projects (ADR 0139). The section's presence is the switch.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3329,8 +3342,8 @@ pub struct ProjectDocuments {
     pub erase_url: String,
 }
 
-/// The model gateway's internal listener, which the orchestrator calls about a project's pledge and usage. Each call is
-/// signed with the orchestrator's own leaf.
+/// The model gateway's internal listener, which the orchestrator calls about a pledge, of a project or of an API key, and a
+/// project's usage. Each call is signed with the orchestrator's own leaf.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ProjectsGateway {

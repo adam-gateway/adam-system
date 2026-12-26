@@ -97,7 +97,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         ]),
     );
     plan.refused_says(
-        "unless orchestrator.ownKeys or orchestrator.projects.gateway names the file",
+        "unless orchestrator.ownKeys, orchestrator.projects.gateway or orchestrator.keyPledges.gateway names the file",
         "a CA bundle that nothing reads",
         spec(&[
             "-f",

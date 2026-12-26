@@ -33,6 +33,8 @@ pub mod cloud_agents;
 pub mod comments;
 pub mod credential_broker;
 pub mod entitlement;
+pub mod key_payer;
+pub mod key_pledges;
 pub mod key_prover;
 pub mod memory_notes;
 pub mod meters;
@@ -2055,6 +2057,56 @@ macro_rules! profiles_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::profiles::$case(store).await,
                     None => eprintln!("skipped: no store of profile assignments available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `KeyPledges` conformance case (ADR 0141). `$make` is an
+/// `async fn() -> Option<_>` (`None` skips the suite).
+#[macro_export]
+macro_rules! key_pledges_conformance {
+    ($make:path) => {
+        $crate::key_pledges_conformance!(@cases $make;
+            a_pledge_reads_back_whole_and_only_for_its_owner
+            the_highest_revision_wins
+            writers_at_once_leave_the_highest_revision
+            a_person_keeps_so_many_and_no_more
+            erase_person_takes_that_persons_only
+            nothing_printed_holds_a_statement
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(made) => $crate::testkit::key_pledges::$case(made).await,
+                    None => eprintln!("skipped: no store of pledges available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `KeyPayer` conformance case (ADR 0141). `$make` is an `async fn() -> Option<F>`
+/// returning a fresh, isolated [`KeyPayerFixture`](key_payer::KeyPayerFixture) (`None` skips the suite).
+#[macro_export]
+macro_rules! key_payer_conformance {
+    ($make:path) => {
+        $crate::key_payer_conformance!(@cases $make;
+            a_statement_arrives_whole
+            each_failure_has_its_class
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(made) => $crate::testkit::key_payer::$case(made).await,
+                    None => eprintln!("skipped: no payer available"),
                 }
             }
         )*

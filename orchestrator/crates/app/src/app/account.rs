@@ -47,14 +47,16 @@ use hmac::{Hmac, Mac};
 use jiff::{SignedDuration, Timestamp};
 use orch_core::{AccountId, ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
-    Clock, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore, PersonRoles, Ports,
-    Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError, SignupInvites, SignupProofs,
-    SkillLibrary, StoreError, ThreadListing, ThreadStore, Topic, UsageLedger,
+    Clock, KeyPledges, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore,
+    PersonRoles, Ports, Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError,
+    SignupInvites, SignupProofs, SkillLibrary, StoreError, ThreadListing, ThreadStore, Topic,
+    UsageLedger,
 };
 use orch_user_tools::OwnServers;
 use sha2::Sha256;
 
 use super::App;
+use super::key_pledges::KeyPledgeStore;
 use super::limits::ProfileStore;
 use super::memory::PersonMemoryStore;
 use super::person_roles::PersonRolesStore;
@@ -100,12 +102,13 @@ pub struct EraseStores {
     pub(super) sharing: KombiSharing,
     pub(super) projects: Projects,
     pub(super) skills: Arc<dyn SkillLibraryStore>,
+    pub(super) key_pledges: Arc<dyn KeyPledgeStore>,
 }
 
 impl EraseStores {
     /// The stores of memory notes and grants, sign-up invitations, limit profiles, seen roles and own model keys
     /// (their rows, trail and vault id: what holds nothing at a vault or a gateway goes when `ownKeys` is off), the person's memberships of
-    /// other people's cloud agents and of shared projects, and their own skills. API keys
+    /// other people's cloud agents and of shared projects, their own skills and what they signed for their API keys at the identity provider. The API keys of this service
     /// are not here: [`AppConfig::api_keys`](crate::AppConfig) is not a section an operator turns off.
     /// Kill-switch blocks are not here on purpose: a block that stands must hold when the switch is on again.
     #[allow(clippy::too_many_arguments)]
@@ -119,6 +122,7 @@ impl EraseStores {
         sharing: KombiSharing,
         projects: Projects,
         skills: impl SkillLibrary,
+        key_pledges: impl KeyPledges,
     ) -> Self {
         EraseStores {
             memory: Arc::new(memory),
@@ -130,6 +134,7 @@ impl EraseStores {
             sharing,
             projects,
             skills: Arc::new(skills),
+            key_pledges: Arc::new(key_pledges),
         }
     }
 }
@@ -512,7 +517,8 @@ impl<P: Ports> App<P> {
             + self.erase_answer_reports_of(user).await?
             + self.erase_safety_stops_of(user).await?
             + self.erase_profile_of(user).await?
-            + self.erase_skills_of(user).await?;
+            + self.erase_skills_of(user).await?
+            + self.erase_key_pledges_of(user).await?;
         // The seen roles are deleted but never counted: the request that erases wrote them itself (the identity layer
         // records a person's roles on each call), so they are no sign that an account existed.
         self.erase_person_roles_of(user).await?;

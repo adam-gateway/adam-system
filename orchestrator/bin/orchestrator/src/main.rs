@@ -11,6 +11,7 @@ mod config;
 mod credentials;
 #[cfg(feature = "surface-webhook-github-apps")]
 mod github_apps;
+mod key_payer;
 mod limits;
 mod links;
 mod local;

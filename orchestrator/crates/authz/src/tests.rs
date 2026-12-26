@@ -7,6 +7,7 @@ fn user(email: &str) -> UserId {
 fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
         edge_client: None,
+        edge_key: None,
         key_scopes: None,
         key_id: None,
         subject: None,

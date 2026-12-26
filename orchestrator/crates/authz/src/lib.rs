@@ -548,6 +548,11 @@ pub trait Requester {
         None
     }
 
+    /// The API key the edge checked, when the request is made with one ([`Principal::edge_key`]).
+    fn edge_key(&self) -> Option<&orch_core::EdgeKey> {
+        None
+    }
+
     /// The identity provider's subject ([`Principal::subject`]): `None` for a requester that has no token
     /// (a bare [`UserId`], the proxy). Told to the operator's sign-up hook and to nothing else.
     fn subject(&self) -> Option<&str> {
@@ -580,6 +585,10 @@ impl Requester for Principal {
 
     fn roles(&self) -> Vec<&Role> {
         self.roles.iter().collect()
+    }
+
+    fn edge_key(&self) -> Option<&orch_core::EdgeKey> {
+        self.edge_key.as_ref()
     }
 
     fn edge_client(&self) -> Option<&orch_core::EdgeClient> {

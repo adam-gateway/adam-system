@@ -26,6 +26,16 @@ The address is `http` or `https`. This is the rule of the orchestrator's connect
 
 Any other answer is `Unavailable`. A test serves these routes and runs the port's conformance cases over HTTP.
 
+## What a person signed for an API key
+
+`HttpKeyPayer` implements the `KeyPayer` port over the same internal API, with the same signature.
+
+| Call | Request | Does |
+|---|---|---|
+| `keep` | `PUT /internal/keys/{key}/pledge` with the statement and the person | Has the gateway check the statement. 400 and 422 are `Refused`, 409 is `Stale`. Retried once. |
+
+Any other answer is `Unavailable`.
+
 ## Golden files
 
 The golden files in `tests/golden` are the gateway's own, one per route and answer. The gateway's repository holds the originals. A test makes the adapter send each request and checks it against the file.

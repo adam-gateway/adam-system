@@ -137,6 +137,12 @@ fn jwt(cfg: &Config) -> Result<orch_auth_jwt::JwtAuth, ConfigError> {
     })
 }
 
+/// The edge's stamp. It takes an API key only when what people sign for theirs can be kept (`keyPledges`, ADR 0141).
+#[cfg(feature = "auth-edge")]
+fn edge(cfg: &Config) -> orch_auth_edge::EdgeAuth {
+    orch_auth_edge::EdgeAuth::new().with_keys(cfg.key_pledges.is_some())
+}
+
 impl ConfiguredAuth {
     /// The authenticator `cfg` asks for. A process that serves no routes gets none.
     ///
@@ -176,13 +182,13 @@ impl ConfiguredAuth {
                 "auth-jwt"
             })),
             #[cfg(feature = "auth-edge")]
-            AuthMode::Edge => Ok(ConfiguredAuth::Edge(orch_auth_edge::EdgeAuth::new())),
+            AuthMode::Edge => Ok(ConfiguredAuth::Edge(edge(cfg))),
             #[cfg(not(feature = "auth-edge"))]
             AuthMode::Edge => Err(missing("auth-edge")),
             #[cfg(all(feature = "auth-edge", feature = "auth-jwt"))]
             AuthMode::JwtOrEdge => Ok(ConfiguredAuth::JwtOrEdge(orch_ports::ByCredential {
                 bearer: jwt(cfg)?,
-                header: orch_auth_edge::EdgeAuth::new(),
+                header: edge(cfg),
             })),
             #[cfg(not(all(feature = "auth-edge", feature = "auth-jwt")))]
             AuthMode::JwtOrEdge => Err(missing(if cfg!(feature = "auth-jwt") {

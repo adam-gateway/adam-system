@@ -16,6 +16,7 @@
 //! offer repeats it); `forget`, `forget_all` and `set_cap` are retried once, after 200 ms, on a transport error or a 503.
 
 mod client;
+mod key_payer;
 mod project_payer;
 
 use std::collections::BTreeMap;
@@ -29,6 +30,7 @@ use serde::{Deserialize, Serialize};
 
 pub use client::{BuildError, GatewayConfig};
 use client::{CALL_TIMEOUT, Client, Down, cbor, expect, read, refused, unavailable};
+pub use key_payer::HttpKeyPayer;
 pub use project_payer::HttpProjectPayer;
 
 /// The time a check may take: the gateway's own budget is 20 s (3 s for the vault, 10 s for the provider, and a

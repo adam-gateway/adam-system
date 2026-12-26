@@ -131,6 +131,9 @@ impl<P: Ports> App<P> {
             .get_thread(None, id)
             .await?
             .ok_or(AppError::NotFound)?;
+        if super::access::hidden_from_key(&access, &root) {
+            return Err(AppError::NotFound);
+        }
         match access.check(
             Permission::ThreadDelete,
             &Resource::Thread { owner: &root.owner },

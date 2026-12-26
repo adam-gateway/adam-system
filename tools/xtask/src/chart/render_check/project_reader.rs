@@ -218,7 +218,7 @@ fn gateway(plan: &mut Plan, chart: &Chart) {
             &["--set-json", "orchestrator.provisioner.caBundles=[]"],
         ),
         (
-            "unless orchestrator.ownKeys or orchestrator.projects.gateway names the file",
+            "unless orchestrator.ownKeys, orchestrator.projects.gateway or orchestrator.keyPledges.gateway names the file",
             "a CA bundle that the projects gateway does not name",
             &["--set", "orchestrator.projects.gateway.caFile=null"],
         ),

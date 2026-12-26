@@ -4788,6 +4788,7 @@ dependencies = [
  "orch-agui-proto",
  "orch-api",
  "orch-app",
+ "orch-auth-edge",
  "orch-auth-header",
  "orch-cell",
  "orch-core",

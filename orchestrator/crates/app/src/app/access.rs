@@ -10,6 +10,12 @@ use super::downloads::ReadableFile;
 use super::{App, artifact_key, denied_agent};
 use crate::{Access, AppError, Denied, Permission, Requester, Resource};
 
+/// Whether `thread` is a private chat (`temporary-chat-v1`) and the caller an API key: a script never reaches what its person
+/// chose to keep nowhere (ADR 0141). To a key it does not exist.
+pub(super) fn hidden_from_key(access: &Access<'_>, thread: &ThreadRecord) -> bool {
+    access.is_api_key() && thread.temporary
+}
+
 impl<P: Ports> App<P> {
     /// The thread `id` when it exists and `who` may act on it (`thread.write`); `None` when
     /// nothing has this id; otherwise what acting on someone else's thread is
@@ -58,6 +64,9 @@ impl<P: Ports> App<P> {
         permission: Permission,
         thread: ThreadRecord,
     ) -> Result<ThreadRecord, AppError> {
+        if hidden_from_key(access, &thread) {
+            return Err(AppError::NotFound);
+        }
         match access.check(
             permission,
             &Resource::Thread {
@@ -78,6 +87,9 @@ impl<P: Ports> App<P> {
         access: &Access<'_>,
         thread: ThreadRecord,
     ) -> Result<ThreadRecord, AppError> {
+        if hidden_from_key(access, &thread) {
+            return Err(AppError::NotFound);
+        }
         let resource = Resource::Thread {
             owner: &thread.owner,
         };

@@ -1299,6 +1299,20 @@
       ],
       "type": "object"
     },
+    "KeyPledges": {
+      "additionalProperties": false,
+      "description": "API keys in a person's chats (ADR 0141). The edge checks a key and says what it may do; the section's presence lets it in.",
+      "properties": {
+        "gateway": {
+          "$ref": "#/$defs/ProjectsGateway",
+          "description": "The model gateway, which checks what a person signed for a key and counts what the key uses."
+        }
+      },
+      "required": [
+        "gateway"
+      ],
+      "type": "object"
+    },
     "KillSwitch": {
       "additionalProperties": false,
       "description": "The kill switch (issue #295). The section as a whole is off until it is written, and it has no key today: the section's presence is the switch. It is a struct, not a flag, so that a key can be added without changing the file's shape.",
@@ -2201,7 +2215,7 @@
     },
     "ProjectsGateway": {
       "additionalProperties": false,
-      "description": "The model gateway's internal listener, which the orchestrator calls about a project's pledge and usage. Each call is signed with the orchestrator's own leaf.",
+      "description": "The model gateway's internal listener, which the orchestrator calls about a pledge, of a project or of an API key, and a project's usage. Each call is signed with the orchestrator's own leaf.",
       "properties": {
         "audience": {
           "description": "The name every signed call is bound to. **It must equal the gateway's own `identity.signedAgents.audience`.**",
@@ -4148,6 +4162,10 @@
         "pollSecs": 2
       },
       "description": "The inbox worker: timers and stored reports."
+    },
+    "keyPledges": {
+      "$ref": "#/$defs/KeyPledges",
+      "description": "API keys in a person's chats (ADR 0141, `docs/api/config/people/key-pledges.md`). **Off unless the section is written**: absent, no key of the edge is let in, and `putKeyPledge` and `listKeyPledges` answer 404 `key_pledges_off`."
     },
     "killSwitch": {
       "$ref": "#/$defs/KillSwitch",
