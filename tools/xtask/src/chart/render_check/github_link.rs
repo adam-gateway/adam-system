@@ -413,4 +413,49 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             "orchestrator.links.github.leaseRateLimit.redis.prefix=a b",
         ]),
     );
+    own_app(plan, chart);
+}
+
+/// GitHub through an App of the person's own (`orchestrator.links.githubApps`).
+fn own_app(plan: &mut Plan, chart: &Chart) {
+    let platform = chart.file("tests/provisioner.values.yaml");
+    let page = "orchestrator.links.githubApps.connectPage=https://app.example.org/connect/github";
+    let back =
+        "orchestrator.links.githubApps.returnUrl=https://app.example.org/connect/github/done";
+    let on = ["-f", &platform, "--set", page, "--set", back];
+    plan.require(spec(&on));
+    plan.check(
+        "an App of the person's own: the two pages, and no secret of it",
+        spec(&on),
+        |out| {
+            let cfg = &config_of(out, "config.yaml");
+            Ok(all_in(
+                cfg,
+                &[
+                    "^links:$",
+                    "^  githubApps:$",
+                    r#"^    connectPage: "https://app.example.org/connect/github"$"#,
+                    r#"^    returnUrl: "https://app.example.org/connect/github/done"$"#,
+                ],
+            )? && lacks(out, "links-github")?)
+        },
+    );
+    plan.refuses(
+        "refused: an App of the person's own without the platform",
+        spec(&["--set", page, "--set", back]),
+    );
+    plan.refuses(
+        "refused: an App of the person's own with no page to come back to",
+        spec(&["-f", &platform, "--set", page]),
+    );
+    plan.refuses(
+        "refused: an App of the person's own beside links.github",
+        spec(
+            &[
+                &on[..],
+                &["--set", "orchestrator.links.github.enabled=true"],
+            ]
+            .concat(),
+        ),
+    );
 }

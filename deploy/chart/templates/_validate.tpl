@@ -1311,6 +1311,21 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail (printf "auth.defaultRole: %q holds admin: the default role is every person's whose credential names no role (with an edge mode, every person the edge verified, ADR 0119), and admin is never given by default" $defaultRole) -}}
 {{- end -}}
 {{- end -}}
+{{- /* GitHub through an App of the person's own (`links.githubApps`): the orchestrator's own rules. */ -}}
+{{- $la := .Values.orchestrator.links.githubApps -}}
+{{- if or $la.connectPage $la.returnUrl -}}
+{{- if .Values.orchestrator.links.github.enabled -}}
+{{- fail "orchestrator.links.githubApps goes without orchestrator.links.github: a deployment links GitHub one way" -}}
+{{- end -}}
+{{- if not (include "agentic.provisioner" .) -}}
+{{- fail "orchestrator.links.githubApps needs orchestrator.provisioner.url: the platform makes the Apps and keeps their keys" -}}
+{{- end -}}
+{{- range $k := list "connectPage" "returnUrl" -}}
+{{- if not (regexMatch "^https://[^/?#@[:space:]]+(/[^?#[:space:]]*)?$" (toString (index $la $k))) -}}
+{{- fail (printf "orchestrator.links.githubApps.%s must be an https URL without credentials, query or fragment" $k) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* The GitHub link (ADR 0064, `links.github`): the rules of the orchestrator's own configuration check, so a bad value is found at render and not as an exit 78 at start. */ -}}
 {{- $lg := .Values.orchestrator.links.github -}}
 {{- if not (kindIs "bool" $lg.enabled) -}}

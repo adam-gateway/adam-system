@@ -1057,14 +1057,21 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
     .await?;
     // The accounts a person may link (ADR 0064): built only when `links.github` is configured, and only by a
     // process that serves routes (`all`, `control-plane`). A worker builds nothing for them.
-    let links = crate::links::build_for_role(
-        cfg.role,
-        cfg.links.as_ref(),
-        &cfg.database_url,
-        cfg.database_direct_url.as_deref(),
-        &store,
-    )
-    .await?;
+    let links = match &cfg.github_app_links {
+        Some(pages) => {
+            crate::links::github_apps_for_role(cfg.role, pages, cfg.provisioner.as_ref())?
+        }
+        None => {
+            crate::links::build_for_role(
+                cfg.role,
+                cfg.links.as_ref(),
+                &cfg.database_url,
+                cfg.database_direct_url.as_deref(),
+                &store,
+            )
+            .await?
+        }
+    };
     // The devices a person may register for push (ADR 0077): built only when `push` is configured, and only by
     // a process that serves routes (the devices, the presence of a stream) or runs workers (the dispatcher that
     // sends).

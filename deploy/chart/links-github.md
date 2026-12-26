@@ -14,3 +14,11 @@ Off by default: no `links` key and no property asked of the AWS secret. On, it n
 | `leaseRateLimit.redis.caConfigMap` (`name`, `key`) | `redis.caFile` | A ConfigMap key with the PEM CA of a `rediss://` server. Mounted at `/run/secrets/lease-redis-ca` |
 
 The render refuses what the orchestrator refuses. `cargo xtask chart render-check` asserts the render and each refusal. Layer `tests/links-github.values.yaml` to try it. The agents' keys are in [the person section](person.md).
+
+## An App of the person's own
+
+`orchestrator.links.githubApps` renders `links.githubApps` ([the keys](../../docs/api/config/people/links-github-apps.md)). On when `connectPage` is set. It needs `orchestrator.provisioner.url` and goes without `links.github`.
+
+| Value | Rule |
+|---|---|
+| `connectPage`, `returnUrl` | `https` addresses without credentials, query or fragment. `returnUrl` is the platform's `githubApp.returnUrl`, exactly |

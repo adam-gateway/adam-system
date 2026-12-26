@@ -68,6 +68,8 @@ pub(super) struct Resolved {
     /// `links` (ADR 0064): the GitHub App a person links their account through, with the keys of
     /// `secrets` that seal the tokens (no variable).
     pub(super) links: Option<crate::links::LinksSettings>,
+    /// `links.githubApps` (ADR 0131 decision 8): the two pages of the client (no variable).
+    pub(super) github_app_links: Option<orch_config::LinksGithubApps>,
     /// `push` (ADR 0077): the key of the address digests and the VAPID identity, with the keys of `secrets`
     /// that seal the addresses (no variable).
     pub(super) push: Option<crate::push::PushSettings>,

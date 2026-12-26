@@ -736,6 +736,11 @@ orchestrator:
   # with a port. `leaseRateLimit.backend` empty: `postgres` with `replicas` above 1, else `memory`; `redis` needs `redis.urlProperty` (README.md,
   # "The GitHub link"). The agents' `leaseKey` is `orchestrator.person.agents.<id>.leaseKeyProperty`.
   links:
+    # The other way to link GitHub: an App of the person's own, which the platform makes and keeps the key of (ADR 0131 decision 8). On when
+    # `connectPage` is set. Needs `provisioner.url`, and goes without `github`. `returnUrl` is the platform's `githubApp.returnUrl`, exactly.
+    githubApps:
+      connectPage: ""
+      returnUrl: ""
     github:
       enabled: false
       clientId: ""
