@@ -379,7 +379,7 @@ jobs:
   # The one required status: red when either half is, and it names which.
   check:
     needs: [lint, test]
-    if: always() && github.event.action != 'closed'
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     runs-on: ubuntu-latest
     steps:
       - name: Lint and test
@@ -869,7 +869,7 @@ jobs:
   # the verdict on the whole workflow, so it covers `check` and the gated jobs (and the push) as well.
   gate:
     name: gate
-    if: always() && github.event.action != 'closed'
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     needs: [changes, check, store-floor, embed, embed-targets, pooler, image, image-push, bump]
     runs-on: ubuntu-latest
     steps:

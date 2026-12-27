@@ -210,7 +210,7 @@ jobs:
   # when one of them failed or was cancelled.
   gate:
     name: gate
-    if: always() && github.event.action != 'closed'
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     needs: [changes, mocks, scripts]
     runs-on: ubuntu-latest
     steps:
