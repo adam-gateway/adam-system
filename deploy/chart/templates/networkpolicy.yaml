@@ -127,6 +127,15 @@ spec:
             matchLabels:
               {{- toYaml .matchLabels | nindent 14 }}
         {{- end }}
+        {{- range .Values.networkPolicy.hookCallers }}
+        # The gateway that brings GitHub's webhooks (`networkPolicy.hookCallers`).
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: {{ .namespace | quote }}
+          podSelector:
+            matchLabels:
+              {{- toYaml .matchLabels | nindent 14 }}
+        {{- end }}
       ports:
         - protocol: TCP
           port: 8080

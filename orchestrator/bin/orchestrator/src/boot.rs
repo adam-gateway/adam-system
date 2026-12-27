@@ -956,7 +956,10 @@ fn app_config_of(
     // Which Kombi an App's GitHub event is for (ADR 0136): the inbox worker's, so built wherever the section is.
     #[cfg(feature = "surface-webhook-github-apps")]
     if let Some(settings) = &cfg.github_apps {
-        app_config.github_targets = Some(crate::github_apps::targets(settings));
+        app_config.github_targets = Some(crate::github_apps::targets(
+            settings,
+            orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone()),
+        ));
     }
     Ok(app_config)
 }

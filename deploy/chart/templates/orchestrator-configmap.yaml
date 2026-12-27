@@ -419,6 +419,15 @@ data:
       allowedHosts:
         {{- toYaml .Values.orchestrator.mcp.allowedHosts | nindent 8 }}
     {{- end }}
+    {{- /* The events of people's own GitHub Apps (ADR 0136), as given. The pod has no API token of its own to log in to OpenBao with: it is the
+           projected one the provisioner logs in with. */}}
+    {{- if has "webhook-github-apps" .Values.orchestrator.surfaces }}
+    {{- $apps := deepCopy .Values.orchestrator.webhooks.githubApps }}
+    {{- $_ := set $apps.openbao "serviceAccountTokenFile" (include "agentic.provisioner.tokenFile" .) }}
+    webhooks:
+      githubApps:
+        {{- toYaml $apps | nindent 8 }}
+    {{- end }}
     {{- if .Values.orchestrator.killSwitch.enabled }}
     killSwitch: {}
     {{- end }}

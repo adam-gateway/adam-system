@@ -4059,7 +4059,7 @@
         },
         "defaultAgent": {
           "default": "coder",
-          "description": "Where an event goes when the App is the person's and no label names a Kombi: an agent id (default `coder`, the agent the deployment provisions).",
+          "description": "Where an event goes when the App is the person's, no label names a Kombi and the person has none that runs commands: an agent id (default `coder`, the agent the deployment provisions).",
           "maxLength": 64,
           "minLength": 1,
           "type": "string"

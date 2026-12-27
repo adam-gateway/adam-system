@@ -1,0 +1,15 @@
+# The events of people's own GitHub Apps on (ADR 0136), for `cargo xtask chart render-check` and `config-check`: layered over
+# provisioner.values.yaml, whose projected token it uses. Placeholders only.
+orchestrator:
+  surfaces: [agui, thread-tools, webhook-github-apps]
+  webhooks:
+    githubApps:
+      openbao:
+        address: https://openbao.another.svc:8200
+        authRole: orchestrator-github-webhooks
+      limits: { startsPerHour: 5, startsPerSenderPerHour: 2 }
+networkPolicy:
+  hookCallers:
+    - namespace: gateway-system
+      matchLabels:
+        gateway.example/name: public

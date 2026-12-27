@@ -19,8 +19,8 @@
 | `webhooks.githubApps.readTimeoutSecs` | 1 to 60, `10` | none |
 | `webhooks.githubApps.maxAgeSecs` | 60 to 2592000, `259200`; older events are dropped | none |
 | `webhooks.githubApps.triggers` | list of `OWNER`, `MEMBER`, `COLLABORATOR`, `CONTRIBUTOR`; `[OWNER, MEMBER, COLLABORATOR]`; who may start work | none |
-| `webhooks.githubApps.label` | lower-case letters, digits and `-`, `kombi`; the label that starts a run, and `<label>:<name>` that picks a Kombi | none |
+| `webhooks.githubApps.label` | lower-case letters, digits and `-`, `kombi`; the label that starts a run, and `<label>:<name>` that picks a Kombi by its id or title | none |
 | `webhooks.githubApps.mention` | bool, `true`; whether a mention of the bot starts a run | none |
-| `webhooks.githubApps.defaultAgent` | agent id, `coder`; where an event of a person's App goes when no label names a Kombi | none |
+| `webhooks.githubApps.defaultAgent` | agent id, `coder`; where an event of a person's App goes when no label names a Kombi and the person has none that runs commands | none |
 | `webhooks.githubApps.limits` | `{startsPerHour 10, startsPerSenderPerHour 3, deliveriesPerHour 600}`, each ≥ 1; the per-sender limit is at most the other | none |
 | `memory` | `{}` ([ADR 0091](../../../architecture/09-architecture-decisions.md), [memory](../../memory-v1.md)). **Off by default**: absent, no note is kept and its procedures answer 404 `memory_disabled`. Written: a person keeps their own notes; an agent has no grant until given | none |

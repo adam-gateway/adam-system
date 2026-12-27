@@ -209,6 +209,19 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- fail (printf "networkPolicy.callers[%d].matchLabels must be a map of labels selecting the caller's pods: a peer with no pod selector admits every pod of the namespace" $i) -}}
 {{- end -}}
 {{- end -}}
+{{- /* The gateway that brings GitHub's webhooks (`networkPolicy.hookCallers`): the same rules again, and only with the surface. */ -}}
+{{- $hookCallers := default list .Values.networkPolicy.hookCallers -}}
+{{- if not (kindIs "slice" $hookCallers) -}}
+{{- fail (printf "networkPolicy.hookCallers must be a list of { namespace, matchLabels }, got %s" (kindOf $hookCallers)) -}}
+{{- end -}}
+{{- if and $hookCallers (not (has "webhook-github-apps" .Values.orchestrator.surfaces)) -}}
+{{- fail "networkPolicy.hookCallers is set without webhook-github-apps in orchestrator.surfaces: it would open the API port for nothing" -}}
+{{- end -}}
+{{- range $i, $c := $hookCallers -}}
+{{- if not (and (kindIs "map" $c) (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" (toString (default "" $c.namespace))) (kindIs "map" $c.matchLabels) $c.matchLabels) -}}
+{{- fail (printf "networkPolicy.hookCallers[%d] must have a namespace name and matchLabels: without either it admits nothing, or every pod of the namespace" $i) -}}
+{{- end -}}
+{{- end -}}
 {{- if and .Values.networkPolicy.enabled (not .Values.edge.enabled) (not (include "agentic.callers" .)) -}}
 {{- fail "edge.enabled: false with networkPolicy.enabled needs networkPolicy.bff or networkPolicy.callers (a namespace and matchLabels each): the orchestrator would then admit no caller at all, and the BFF or the edge in front of it is what calls it" -}}
 {{- end -}}
@@ -536,6 +549,13 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail (printf "orchestrator.keyPledges.gateway.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $keysCa) -}}
 {{- end -}}
 {{- $named = append $named $keysCa -}}
+{{- end -}}
+{{- $hooksCa := dig "openbao" "caFile" "" (default dict .Values.orchestrator.webhooks.githubApps) -}}
+{{- if $hooksCa -}}
+{{- if not (has $hooksCa $paths) -}}
+{{- fail (printf "orchestrator.webhooks.githubApps.openbao.caFile is %q, but no orchestrator.provisioner.caBundles entry mounts a file there" $hooksCa) -}}
+{{- end -}}
+{{- $named = append $named $hooksCa -}}
 {{- end -}}
 {{- range $f := $ownCas -}}
 {{- if not (has $f $paths) -}}
@@ -1660,9 +1680,30 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- /* Surfaces: the edge routes agui and the resource API; thread-tools is in-cluster; mcp is routed by an edge that is not this chart's. */ -}}
 {{- range .Values.orchestrator.surfaces -}}
-{{- if not (has . (list "agui" "thread-tools" "mcp")) -}}
-{{- fail (printf "orchestrator.surfaces: %q is not served by this chart: the webhooks need keys and routes of the edge it does not have yet (ADR 0041)" .) -}}
+{{- if not (has . (list "agui" "thread-tools" "mcp" "webhook-github-apps")) -}}
+{{- fail (printf "orchestrator.surfaces: %q is not served by this chart: the older webhooks need keys and routes of the edge it does not have yet (ADR 0041)" .) -}}
 {{- end -}}
+{{- end -}}
+{{- /* The events of people's own GitHub Apps (ADR 0136): the orchestrator checks the section at start; here, what the chart itself wires. */ -}}
+{{- $hooks := .Values.orchestrator.webhooks.githubApps -}}
+{{- if has "webhook-github-apps" .Values.orchestrator.surfaces -}}
+{{- if not (include "agentic.provisioner" .) -}}
+{{- fail "orchestrator.surfaces: webhook-github-apps needs orchestrator.provisioner.url: the platform knows which App a webhook is of" -}}
+{{- end -}}
+{{- if not (and (kindIs "map" $hooks) (kindIs "map" $hooks.openbao)) -}}
+{{- fail "orchestrator.webhooks.githubApps.openbao is required with the surface webhook-github-apps: where the Apps' webhook secrets are read" -}}
+{{- end -}}
+{{- if not (regexMatch "^https://[^/?#@[:space:]]+$" (toString $hooks.openbao.address)) -}}
+{{- fail "orchestrator.webhooks.githubApps.openbao.address must be an https:// URL of a host alone: the pod's token travels to it" -}}
+{{- end -}}
+{{- if not $hooks.openbao.authRole -}}
+{{- fail "orchestrator.webhooks.githubApps.openbao.authRole is required: a role whose policy reads the Apps' webhook secrets and nothing else" -}}
+{{- end -}}
+{{- if hasKey $hooks.openbao "serviceAccountTokenFile" -}}
+{{- fail "orchestrator.webhooks.githubApps.openbao.serviceAccountTokenFile is the chart's to write: the provisioner's projected token" -}}
+{{- end -}}
+{{- else if $hooks -}}
+{{- fail "orchestrator.webhooks.githubApps is set without webhook-github-apps in orchestrator.surfaces: it would be ignored" -}}
 {{- end -}}
 {{- $hosts := .Values.orchestrator.mcp.allowedHosts -}}
 {{- if and (has "mcp" .Values.orchestrator.surfaces) (not (and (kindIs "slice" $hosts) $hosts)) -}}
