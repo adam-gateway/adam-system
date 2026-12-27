@@ -355,22 +355,6 @@ async fn the_public_schema_takes_no_identity_and_forwards_none() {
     assert_eq!(seen["principal"], Value::Null);
 }
 
-/// The value with each 16-byte string written as the text of a UUID, as JSON has it.
-fn uuids_as_text(value: ciborium::Value) -> ciborium::Value {
-    use ciborium::Value as Cbor;
-    match value {
-        Cbor::Bytes(bytes) => Cbor::Text(uuid::Uuid::from_slice(&bytes).unwrap().to_string()),
-        Cbor::Array(items) => Cbor::Array(items.into_iter().map(uuids_as_text).collect()),
-        Cbor::Map(fields) => Cbor::Map(
-            fields
-                .into_iter()
-                .map(|(name, value)| (name, uuids_as_text(value)))
-                .collect(),
-        ),
-        other => other,
-    }
-}
-
 #[tokio::test]
 async fn json_and_cbor_answer_the_same_value() {
     let router = signed_in(internal());
@@ -387,16 +371,8 @@ async fn json_and_cbor_answer_the_same_value() {
     assert_eq!(response.status(), 200);
     assert_eq!(response.headers()[header::CONTENT_TYPE], "application/cbor");
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let cbor: ciborium::Value = ciborium::de::from_reader(bytes.as_ref()).unwrap();
-    // A `Uuid` is its 16 bytes in CBOR and its text in JSON; everything else is written the same way.
-    let id = cbor
-        .as_map()
-        .unwrap()
-        .iter()
-        .find(|(name, _)| name.as_text() == Some("id"))
-        .and_then(|(_, id)| id.as_bytes());
-    assert_eq!(id.map(Vec::len), Some(16));
-    let cbor = uuids_as_text(cbor).deserialized::<Value>().unwrap();
+    // the call names no contract, so its ids are text in CBOR too
+    let cbor: Value = ciborium::de::from_reader(bytes.as_ref()).unwrap();
     let (_, json, _) = call(&router, "getThread", &json!({"threadId": THREAD})).await;
     assert_eq!(cbor, json);
 }
