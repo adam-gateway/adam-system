@@ -3161,7 +3161,9 @@ impl Projector {
     }
 
     /// Who spent the tokens of a path: the nearest ask (`ask`, named after the asked agent), else the
-    /// nearest sub-agent step the projection holds (`subagent`, named by its label), else the agent.
+    /// nearest sub-agent step the projection holds (`subagent`, named by its label), else a sub-agent
+    /// named after the agent when the step the call names is no longer held (a helper started in the
+    /// background outlives the step that started it), else the agent.
     fn usage_by(&self, agent: &str, path: &[String]) -> Value {
         for id in path.iter().rev() {
             if ask_number(id).is_some() {
@@ -3172,6 +3174,9 @@ impl Projector {
             {
                 return json!({"kind": "subagent", "name": step.data.label});
             }
+        }
+        if path.last().is_some_and(|id| !self.steps.contains_key(id)) {
+            return json!({"kind": "subagent", "name": agent});
         }
         json!({"kind": "agent", "name": agent})
     }

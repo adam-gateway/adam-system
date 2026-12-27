@@ -3696,6 +3696,12 @@ impl Checker<'_> {
                     self.invalid(format!("{at}.{key}"), "1 to 253 characters");
                 }
             }
+            if m.context_window.is_some_and(|n| !(1..1 << 53).contains(&n)) {
+                self.invalid(
+                    format!("{at}.contextWindow"),
+                    "expected 1 to 9007199254740991 tokens",
+                );
+            }
             // the alias the endpoint serves is a name too: an own name belongs to a person's key
             if m.model.starts_with("own.") {
                 self.invalid(

@@ -367,6 +367,38 @@ fn a_call_under_a_sub_agent_step_is_said_under_its_subagent_by_its_name() {
     );
 }
 
+/// A helper started in the background: its step ends at once and its calls go on. The chat's context ring reads the
+/// agent's own calls, so a helper's must never be said as one.
+#[test]
+fn a_call_under_an_ended_step_is_a_sub_agents_and_not_the_agents() {
+    let frames = project(&[
+        user(1, "go"),
+        status(2, AgentStatus::Working, None),
+        call(3, "t1", "c1", &[], 90, 5),
+        subagent_step(4, "t1/tool:c2", StepState::Running, StepPhase::Start),
+        subagent_step(5, "t1/tool:c2", StepState::Completed, StepPhase::End),
+        call(6, "t1", "c2", &["t1/tool:c2"], 6, 1),
+        status(7, AgentStatus::Completed, None),
+        thread(8, ThreadState::Done),
+    ]);
+    let by: Vec<Value> = customs(&frames, "vymalo.usage")
+        .iter()
+        .map(|c| c["by"].clone())
+        .collect();
+    assert_eq!(
+        by,
+        [
+            json!({"kind": "agent", "name": "plain"}),
+            json!({"kind": "subagent", "name": "plain"})
+        ]
+    );
+    // the run still counts the helper's tokens
+    assert_eq!(
+        lines(&frames).last().unwrap(),
+        "RUN_FINISHED run-1 success usage=[m:96/6]  id:8"
+    );
+}
+
 #[test]
 fn a_run_without_usage_says_none_and_a_failed_run_says_what_it_spent() {
     let none = project(&[

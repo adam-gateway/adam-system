@@ -265,6 +265,16 @@ fn each_mistake_is_named_by_its_key() {
             "own.",
         ),
         (
+            with(JWT_SUB, &GOOD.replace("model: alias-1", "model: alias-1, contextWindow: 0")),
+            "cloudAgents.models[0].contextWindow",
+            "at least 1",
+        ),
+        (
+            with(JWT_SUB, &GOOD.replace("model: alias-1", "model: alias-1, contextWindow: 9007199254740992")),
+            "cloudAgents.models[0].contextWindow",
+            "1 to 9007199254740991",
+        ),
+        (
             with(JWT_SUB, &GOOD.replace("id: m1", "id: M1")),
             "cloudAgents.models[0].id",
             "a-z",

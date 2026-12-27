@@ -648,11 +648,12 @@ impl StepLedger {
     }
 
     /// The path of what runs inside the step `id` (a model call, ADR 0056): the step's own path and
-    /// the step, at most the last [`MAX_STEP_DEPTH`] ids, when the step is open; empty when it is not
-    /// (never reported, or ended: the agent's own call).
+    /// the step, at most the last [`MAX_STEP_DEPTH`] ids, when the step is open; the step alone when it is
+    /// not (never reported, or ended). A helper started in the background works on after the step that
+    /// started it ended, so such a call is still not the agent's own.
     pub(crate) fn path_into(&self, id: &str) -> Vec<String> {
         let Some(open) = self.open.get(id) else {
-            return Vec::new();
+            return vec![id.to_owned()];
         };
         let mut path = open.path.clone();
         path.push(id.to_owned());

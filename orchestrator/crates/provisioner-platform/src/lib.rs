@@ -87,6 +87,9 @@ pub struct CloudAgentModel {
     pub endpoint: String,
     /// The alias the endpoint serves (`model.model` of the platform's form).
     pub model: String,
+    /// The model's context window in tokens (`model.contextWindow` of the platform's form). `None`: the
+    /// deployment's form keeps its own.
+    pub context_window: Option<u64>,
 }
 
 /// How to reach the Platform API.
@@ -894,7 +897,7 @@ impl PlatformProvisioner {
         );
         // Merge, never replace: the deployment's form may set more of `model` (such as `auth:
         // injector`, which the platform requires of a keyless endpoint). Only the person's choice
-        // of endpoint and alias is written over it.
+        // of endpoint and alias is written over it, with that model's own window when it names one.
         let configured = object
             .entry("model")
             .or_insert_with(|| json!({}))
@@ -902,6 +905,9 @@ impl PlatformProvisioner {
             .ok_or(CloudAgentsError::Invalid)?;
         configured.insert("endpoint".into(), json!(model.endpoint));
         configured.insert("model".into(), json!(model.model));
+        if let Some(window) = model.context_window {
+            configured.insert("contextWindow".into(), json!(window));
+        }
         let agent = object
             .entry("agent")
             .or_insert_with(|| json!({}))

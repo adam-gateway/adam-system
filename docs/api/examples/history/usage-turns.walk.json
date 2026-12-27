@@ -6,12 +6,20 @@
         "usage": {
           "groups": [
             {
-              "calls": 10,
-              "inputTokens": 1115,
+              "calls": 5,
+              "inputTokens": 555,
               "kind": "agent",
               "name": "plain",
-              "outputTokens": 100,
-              "totalTokens": 1215
+              "outputTokens": 50,
+              "totalTokens": 605
+            },
+            {
+              "calls": 5,
+              "inputTokens": 560,
+              "kind": "subagent",
+              "name": "plain",
+              "outputTokens": 50,
+              "totalTokens": 610
             }
           ],
           "latest": {
@@ -19,14 +27,14 @@
               "kind": "agent",
               "name": "plain"
             },
-            "call": "c22",
+            "call": "c21",
             "contextWindow": 1000,
-            "inputTokens": 122,
+            "inputTokens": 121,
             "model": "m",
             "outputTokens": 10,
             "provider": "openai",
             "task": "t0",
-            "totalTokens": 132
+            "totalTokens": 131
           },
           "tasks": [
             {
@@ -174,7 +182,7 @@
               "agent": "plain",
               "at": "2027-01-15T08:00:38Z",
               "by": {
-                "kind": "agent",
+                "kind": "subagent",
                 "name": "plain"
               },
               "call": "c27",
@@ -183,7 +191,9 @@
               "job": 6,
               "model": "m",
               "outputTokens": 10,
-              "path": [],
+              "path": [
+                "t/s5"
+              ],
               "provider": "openai",
               "task": "t1",
               "totalTokens": 137
@@ -308,12 +318,20 @@
         "usage": {
           "groups": [
             {
-              "calls": 8,
-              "inputTokens": 872,
+              "calls": 4,
+              "inputTokens": 434,
               "kind": "agent",
               "name": "plain",
-              "outputTokens": 80,
-              "totalTokens": 952
+              "outputTokens": 40,
+              "totalTokens": 474
+            },
+            {
+              "calls": 4,
+              "inputTokens": 438,
+              "kind": "subagent",
+              "name": "plain",
+              "outputTokens": 40,
+              "totalTokens": 478
             }
           ],
           "latest": {
@@ -321,14 +339,14 @@
               "kind": "agent",
               "name": "plain"
             },
-            "call": "c17",
+            "call": "c16",
             "contextWindow": 1000,
-            "inputTokens": 117,
+            "inputTokens": 116,
             "model": "m",
             "outputTokens": 10,
             "provider": "openai",
             "task": "t1",
-            "totalTokens": 127
+            "totalTokens": 126
           },
           "tasks": [
             {
@@ -476,7 +494,7 @@
               "agent": "plain",
               "at": "2027-01-15T08:00:31Z",
               "by": {
-                "kind": "agent",
+                "kind": "subagent",
                 "name": "plain"
               },
               "call": "c22",
@@ -485,7 +503,9 @@
               "job": 5,
               "model": "m",
               "outputTokens": 10,
-              "path": [],
+              "path": [
+                "t/s4"
+              ],
               "provider": "openai",
               "task": "t0",
               "totalTokens": 132
@@ -612,12 +632,20 @@
         "usage": {
           "groups": [
             {
-              "calls": 6,
-              "inputTokens": 639,
+              "calls": 3,
+              "inputTokens": 318,
               "kind": "agent",
               "name": "plain",
-              "outputTokens": 60,
-              "totalTokens": 699
+              "outputTokens": 30,
+              "totalTokens": 348
+            },
+            {
+              "calls": 3,
+              "inputTokens": 321,
+              "kind": "subagent",
+              "name": "plain",
+              "outputTokens": 30,
+              "totalTokens": 351
             }
           ],
           "latest": {
@@ -625,14 +653,14 @@
               "kind": "agent",
               "name": "plain"
             },
-            "call": "c12",
+            "call": "c11",
             "contextWindow": 1000,
-            "inputTokens": 112,
+            "inputTokens": 111,
             "model": "m",
             "outputTokens": 10,
             "provider": "openai",
             "task": "t0",
-            "totalTokens": 122
+            "totalTokens": 121
           },
           "tasks": [
             {
@@ -779,7 +807,7 @@
               "agent": "plain",
               "at": "2027-01-15T08:00:24Z",
               "by": {
-                "kind": "agent",
+                "kind": "subagent",
                 "name": "plain"
               },
               "call": "c17",
@@ -788,7 +816,9 @@
               "job": 4,
               "model": "m",
               "outputTokens": 10,
-              "path": [],
+              "path": [
+                "t/s3"
+              ],
               "provider": "openai",
               "task": "t1",
               "totalTokens": 127
@@ -914,12 +944,20 @@
         "usage": {
           "groups": [
             {
-              "calls": 4,
-              "inputTokens": 416,
+              "calls": 2,
+              "inputTokens": 207,
               "kind": "agent",
               "name": "plain",
-              "outputTokens": 40,
-              "totalTokens": 456
+              "outputTokens": 20,
+              "totalTokens": 227
+            },
+            {
+              "calls": 2,
+              "inputTokens": 209,
+              "kind": "subagent",
+              "name": "plain",
+              "outputTokens": 20,
+              "totalTokens": 229
             }
           ],
           "latest": {
@@ -927,14 +965,14 @@
               "kind": "agent",
               "name": "plain"
             },
-            "call": "c7",
+            "call": "c6",
             "contextWindow": 1000,
-            "inputTokens": 107,
+            "inputTokens": 106,
             "model": "m",
             "outputTokens": 10,
             "provider": "openai",
             "task": "t1",
-            "totalTokens": 117
+            "totalTokens": 116
           },
           "tasks": [
             {
@@ -1082,7 +1120,7 @@
               "agent": "plain",
               "at": "2027-01-15T08:00:17Z",
               "by": {
-                "kind": "agent",
+                "kind": "subagent",
                 "name": "plain"
               },
               "call": "c12",
@@ -1091,7 +1129,9 @@
               "job": 3,
               "model": "m",
               "outputTokens": 10,
-              "path": [],
+              "path": [
+                "t/s2"
+              ],
               "provider": "openai",
               "task": "t0",
               "totalTokens": 122
@@ -1216,12 +1256,20 @@
         "usage": {
           "groups": [
             {
-              "calls": 2,
-              "inputTokens": 203,
+              "calls": 1,
+              "inputTokens": 101,
               "kind": "agent",
               "name": "plain",
-              "outputTokens": 20,
-              "totalTokens": 223
+              "outputTokens": 10,
+              "totalTokens": 111
+            },
+            {
+              "calls": 1,
+              "inputTokens": 102,
+              "kind": "subagent",
+              "name": "plain",
+              "outputTokens": 10,
+              "totalTokens": 112
             }
           ],
           "latest": {
@@ -1229,14 +1277,14 @@
               "kind": "agent",
               "name": "plain"
             },
-            "call": "c2",
+            "call": "c1",
             "contextWindow": 1000,
-            "inputTokens": 102,
+            "inputTokens": 101,
             "model": "m",
             "outputTokens": 10,
             "provider": "openai",
             "task": "t0",
-            "totalTokens": 112
+            "totalTokens": 111
           },
           "tasks": [
             {
@@ -1372,7 +1420,7 @@
               "agent": "plain",
               "at": "2027-01-15T08:00:10Z",
               "by": {
-                "kind": "agent",
+                "kind": "subagent",
                 "name": "plain"
               },
               "call": "c7",
@@ -1381,7 +1429,9 @@
               "job": 2,
               "model": "m",
               "outputTokens": 10,
-              "path": [],
+              "path": [
+                "t/s1"
+              ],
               "provider": "openai",
               "task": "t1",
               "totalTokens": 117
@@ -1602,7 +1652,7 @@
               "agent": "plain",
               "at": "2027-01-15T08:00:03Z",
               "by": {
-                "kind": "agent",
+                "kind": "subagent",
                 "name": "plain"
               },
               "call": "c2",
@@ -1611,7 +1661,9 @@
               "job": 1,
               "model": "m",
               "outputTokens": 10,
-              "path": [],
+              "path": [
+                "t/s0"
+              ],
               "provider": "openai",
               "task": "t0",
               "totalTokens": 112

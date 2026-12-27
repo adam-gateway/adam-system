@@ -287,13 +287,12 @@ pub fn build_with_cloud_agents(
             cloud
                 .platform_models
                 .iter()
-                .map(
-                    |(id, endpoint, model)| orch_provisioner_platform::CloudAgentModel {
-                        id: id.clone(),
-                        endpoint: endpoint.clone(),
-                        model: model.clone(),
-                    },
-                )
+                .map(|m| orch_provisioner_platform::CloudAgentModel {
+                    id: m.id.clone(),
+                    endpoint: m.endpoint.clone(),
+                    model: m.model.clone(),
+                    context_window: m.context_window,
+                })
                 .collect(),
         );
     }
