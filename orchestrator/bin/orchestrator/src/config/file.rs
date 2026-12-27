@@ -4842,7 +4842,7 @@ cloudAgents:
   forms:
     folder: { agent: { kind: folder, files: {} }, audience: ['*'], idleTimeout: 10m }
   models:
-    - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
+    - { id: m1, label: Model one, endpoint: gateway, model: alias-1, contextWindow: 1000000 }
   toolServers: [websearch]
 ";
         let limit = "  limit: { tierHeader: x-edge-tier, tiers: { gold: 7 }, unknown: 2 }\n";
@@ -4868,7 +4868,13 @@ cloudAgents:
         );
         assert_eq!(
             settings.platform_models,
-            [("m1".to_owned(), "gateway".to_owned(), "alias-1".to_owned())]
+            [orch_config::CloudAgentModel {
+                id: "m1".to_owned(),
+                label: "Model one".to_owned(),
+                endpoint: "gateway".to_owned(),
+                model: "alias-1".to_owned(),
+                context_window: Some(1_000_000),
+            }]
         );
         // no limit unless the deployment sets one
         assert!(settings.limits.is_none());

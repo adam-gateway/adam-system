@@ -227,7 +227,7 @@ fn a_call_under_an_open_step_has_the_path_a_child_of_that_step_would_have() {
 }
 
 #[test]
-fn an_unknown_or_ended_step_is_the_agents_own_call() {
+fn a_call_under_an_unknown_or_ended_step_still_names_the_step() {
     let (_, cmds) = feed(
         Snapshot::new(Working),
         &[
@@ -237,7 +237,12 @@ fn an_unknown_or_ended_step_is_the_agents_own_call() {
             usage(UsageUpdate::Call(call("c2", Some("t1/tool:c2")))),
         ],
     );
-    assert!(calls(&cmds).iter().all(|c| c.path.is_empty()));
+    // a helper started in the background works on after the step that started it ended: its calls are not the agent's own
+    let paths: Vec<Vec<String>> = calls(&cmds).iter().map(|c| c.path.clone()).collect();
+    assert_eq!(
+        paths,
+        vec![vec!["t1/never".to_owned()], vec!["t1/tool:c2".to_owned()]]
+    );
 }
 
 #[test]

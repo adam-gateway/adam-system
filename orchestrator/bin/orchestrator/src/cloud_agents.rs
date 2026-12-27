@@ -43,9 +43,9 @@ pub struct CloudAgentsSettings {
     /// `cloudAgents.forms`: the platform's form of each kind, to which the person's text is merged.
     #[cfg_attr(not(feature = "provisioner-platform"), allow(dead_code))]
     pub forms: BTreeMap<CloudAgentKind, serde_json::Value>,
-    /// `cloudAgents.models`, as the platform wants them: the id, the endpoint and the alias.
+    /// `cloudAgents.models`, as the file gives them: the adapter reads the id, the endpoint, the alias and the window.
     #[cfg_attr(not(feature = "provisioner-platform"), allow(dead_code))]
-    pub platform_models: Vec<(String, String, String)>,
+    pub platform_models: Vec<orch_config::CloudAgentModel>,
 }
 
 impl CloudAgentsSettings {
@@ -128,11 +128,7 @@ impl CloudAgentsSettings {
             limits,
             tier_header,
             forms,
-            platform_models: section
-                .models
-                .iter()
-                .map(|m| (m.id.clone(), m.endpoint.clone(), m.model.clone()))
-                .collect(),
+            platform_models: section.models.clone(),
         }))
     }
 }

@@ -280,6 +280,7 @@ fn config(url: &str) -> PlatformConfig {
             id: "m1".to_owned(),
             endpoint: "gateway".to_owned(),
             model: "alias-1".to_owned(),
+            context_window: None,
         }])
         .with_poll_interval(Duration::from_millis(20))
         .without_system_proxy()
@@ -359,6 +360,7 @@ async fn the_forms_model_keys_survive_next_to_the_chosen_endpoint_and_model() {
             id: "m1".to_owned(),
             endpoint: "gateway".to_owned(),
             model: "alias-1".to_owned(),
+            context_window: None,
         }])
         .with_poll_interval(Duration::from_millis(20))
         .without_system_proxy();
@@ -635,6 +637,7 @@ async fn a_platform_that_refuses_or_fails_is_told_apart() {
             id: "m1".to_owned(),
             endpoint: "gateway".to_owned(),
             model: "alias-1".to_owned(),
+            context_window: None,
         }])
         .without_system_proxy();
     let p = PlatformProvisioner::new(wrong).unwrap();
@@ -699,6 +702,7 @@ async fn an_update_changes_the_model_of_an_agent_made_before() {
         id: id.to_owned(),
         endpoint: "gateway".to_owned(),
         model: alias.to_owned(),
+        context_window: None,
     };
     let with = |models: Vec<CloudAgentModel>| {
         let cfg = PlatformConfig::new(url.as_str(), SecretString::from(TOKEN.to_owned()))
@@ -726,6 +730,44 @@ async fn an_update_changes_the_model_of_an_agent_made_before() {
             json!({"auth": "injector", "contextWindow": 57_344, "endpoint": "gateway", "model": alias})
         );
         assert_eq!(sent["name"], id(1, "aaaaaa").to_string());
+    }
+}
+
+/// The form's window is one model's. A model that names its own is sent with it, or its agent would summarise
+/// at another model's limit and report itself full; a change of model changes the window both ways.
+#[tokio::test]
+async fn each_model_is_sent_with_its_own_context_window() {
+    let (url, platform) = serve();
+    let mut defaults = folder_defaults();
+    defaults["model"] = json!({"auth": "injector", "contextWindow": 57_344});
+    let model = |id: &str, context_window: Option<u64>| CloudAgentModel {
+        id: id.to_owned(),
+        endpoint: "gateway".to_owned(),
+        model: id.to_owned(),
+        context_window,
+    };
+    let cfg = PlatformConfig::new(url.as_str(), SecretString::from(TOKEN.to_owned()))
+        .with_cloud_agent_form(CloudAgentKind::Folder, defaults)
+        .with_cloud_agent_models(vec![model("small", None), model("large", Some(1_000_000))])
+        .with_poll_interval(Duration::from_millis(20))
+        .without_system_proxy();
+    let p = PlatformProvisioner::new(cfg).unwrap();
+    let sent = || platform.bodies.with(|b| b.last().unwrap()["model"].clone());
+    let mut f = form("One");
+    f.model = "large".to_owned();
+    p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &f, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        sent(),
+        json!({"auth": "injector", "contextWindow": 1_000_000, "endpoint": "gateway", "model": "large"})
+    );
+    for (picked, window) in [("small", 57_344), ("large", 1_000_000)] {
+        f.model = picked.to_owned();
+        p.update(&owner(1), &account(1), &id(1, "aaaaaa"), &f)
+            .await
+            .unwrap();
+        assert_eq!(sent()["contextWindow"], window, "{picked}");
     }
 }
 

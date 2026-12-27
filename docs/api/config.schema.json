@@ -699,6 +699,12 @@
       "additionalProperties": false,
       "description": "A model a person may pick for a cloud agent.",
       "properties": {
+        "contextWindow": {
+          "description": "The model's context window in tokens (`model.contextWindow` of the form), written over the one the kind's form names. Absent: the form's, which every model without one of its own shares.",
+          "format": "uint64",
+          "minimum": 1,
+          "type": "integer"
+        },
         "endpoint": {
           "description": "The platform's `ModelEndpoint` by name (`model.endpoint` of the form).",
           "maxLength": 253,

@@ -13,7 +13,7 @@ After each model call the agent sends a `TaskStatusUpdateEvent` with state `work
 | Member | Meaning |
 |---|---|
 | `call` | Required. Unique in the task, 128 bytes at most. |
-| `stepId` | The [steps/v1](../steps-v1.md) step the call ran under (a sub-agent's). Else the agent's own call. |
+| `stepId` | The [steps/v1](../steps-v1.md) step the call ran under (a sub-agent's), also after that step ended. Absent: the agent's own call. |
 | `provider`, `model` | Labels, 128 bytes at most. `model` is required. |
 | `inputTokens`, `outputTokens`, `totalTokens` | Required, AG-UI `TokenUsage` accounting. `totalTokens` is their sum. |
 | `reasoningTokens`, `cachedInputTokens`, `cacheWriteInputTokens` | Parts of output or input, never additions. |

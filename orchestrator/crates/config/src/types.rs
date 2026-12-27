@@ -583,6 +583,11 @@ pub struct CloudAgentModel {
     /// The alias the endpoint serves (`model.model` of the form).
     #[schemars(length(min = 1, max = 253))]
     pub model: String,
+    /// The model's context window in tokens (`model.contextWindow` of the form), written over the one the
+    /// kind's form names. Absent: the form's, which every model without one of its own shares.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schemars(range(min = 1))]
+    pub context_window: Option<u64>,
 }
 
 /// The limit of cloud agents per person, by tier (ADR 0131, decision 4). The names and numbers are the
