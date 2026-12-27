@@ -17,7 +17,7 @@ Every request of the orchestrator to such a server carries all of these, once ea
 - **Never where somebody else has written.** That is a [GitHub run](../hook-threads-v1.md), a thread a GitHub review was written in, or an imported conversation. It is also a thread in which another agent of the team, or one that was asked, is a Kombi somebody else made. Forks and helper threads of these count too. It is for good: the words stay in the agent's context. The server's tools are then not on the endpoint.
 - **Never to a server a person added.**
 
-In a chat of a [shared project](../shared-projects-v1/services.md#documents) one server alone gets the stamp, with one header more. So does the server of [a chat's files](../config/tools/chat-documents.md), in every chat, also where somebody else has written: what it opens there is what everybody in the chat already sees.
+In a chat of a [shared project](../shared-projects-v1/services.md#documents) one server alone gets the stamp, with one header more. So does the server of [a chat's files](../config/tools/chat-documents.md), in every chat, also where somebody else has written. What it opens there is what everybody in the chat already sees.
 
 ## What the server must check
 
