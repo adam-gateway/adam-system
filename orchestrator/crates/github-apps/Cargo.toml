@@ -24,6 +24,8 @@ url.workspace = true
 
 [dev-dependencies]
 axum.workspace = true
+jiff.workspace = true
+orch-ports = { workspace = true, features = ["testkit"] }
 tokio = { workspace = true, features = ["fs", "macros", "net", "rt-multi-thread", "sync", "time", "test-util"] }
 
 [lints]

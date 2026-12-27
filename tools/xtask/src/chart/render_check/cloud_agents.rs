@@ -122,8 +122,8 @@ fn documents(plan: &mut Plan, chart: &Chart) {
         "a document server with no address",
         on(&["--set", "orchestrator.toolServers.documents.url="]),
     );
-    project_documents(plan, &on);
-    chat_documents(plan, &on);
+    project_documents(plan, on);
+    chat_documents(plan, on);
 }
 
 /// The same server for the files of chats (ADR 0142).

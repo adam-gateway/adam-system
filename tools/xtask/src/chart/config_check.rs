@@ -122,7 +122,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 16] = [
+const CASES: [Case; 17] = [
     Case {
         name: "default",
         values: &[],
@@ -154,6 +154,11 @@ const CASES: [Case; 16] = [
             "orchestrator.links.githubApps.connectPage=https://app.example.org/connect/github",
             "orchestrator.links.githubApps.returnUrl=https://app.example.org/connect/github/done",
         ],
+    },
+    Case {
+        name: "webhooks.githubApps on",
+        values: &["provisioner.values.yaml", "github-webhooks.values.yaml"],
+        sets: &[],
     },
     Case {
         name: "links.github and person on",

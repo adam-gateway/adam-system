@@ -296,7 +296,8 @@ orchestrator:
   # What is mounted (docs/api/config.md, `server.surfaces`). The edge routes agui and the resource API
   # to the web; thread-tools is reached by the agents inside the cluster, never through the edge.
   # `mcp` (memory.md) serves outside agents at `/mcp` with a person's own API key: it needs `mcp.allowedHosts`, and a route of your own edge.
-  # The webhooks need keys and edge routes this chart does not have yet: refused.
+  # `webhook-github-apps` (github-webhooks.md) takes the events of people's own GitHub Apps at `/github/apps/{hook}/webhook`: it needs `webhooks.githubApps`,
+  # and a route of your own edge. The two older webhooks (`webhook-generic`, `webhook-github`) need keys this chart does not have: refused.
   surfaces: [agui, thread-tools]
   # The path every route of the orchestrator is served under (`server.basePath`, docs/api/config.md), so that several services can
   # share one host behind a gateway: `/chat` serves `/chat/api/...`, `/chat/agui/...` and the rest, and nothing at the old paths.
@@ -806,6 +807,13 @@ orchestrator:
   # default: no `memory` key, and every call about it answers 404. An agent keeps lessons of its own only with `person` on and its own switches.
   memory:
     enabled: false
+  # The events of people's own GitHub Apps (`webhooks.githubApps` of the configuration, ADR 0136; github-webhooks.md), read only with `webhook-github-apps` in
+  # `surfaces`. OFF while empty. The map is written as it is, with the keys of docs/api/config/agents/mcp-and-webhooks.md. It needs `provisioner.url`. The
+  # chart writes `openbao.serviceAccountTokenFile` itself: the provisioner's projected token, so the role's audience is `provisioner.token.audience`. Give the
+  # role a policy of its own that reads the Apps' webhook secrets and nothing else. A `caFile` is mounted from `provisioner.caBundles`.
+  #   githubApps: { openbao: { address: "https://bao.example:8200", authRole: orchestrator-github-webhooks, caFile: /etc/orchestrator-ca/openbao/ca.crt } }
+  webhooks:
+    githubApps: {}
   # The MCP server at `/mcp` (`mcp` of the configuration; memory.md), read only with `mcp` in `surfaces`. `allowedHosts`: the names a client calls
   # it by, `host[:port]`. Only people's own API keys get in.
   mcp:
@@ -1673,6 +1681,10 @@ networkPolicy:
   # mode of `auth.mode` (ADR 0119), list only the platform's edge's pods: a stamp is a header, and every caller can write one
   # (ADR 0122). Never an agent here: agents are `agentCallers`.
   callers: []
+  # The pods that bring GitHub's webhooks to the API port (`webhook-github-apps`, github-webhooks.md): the public gateway that serves the one path
+  # `/github/apps/`. A list of `{ namespace, matchLabels }`, each with both, as `callers`; refused without that surface. A NetworkPolicy sees no path, so
+  # these pods reach the whole port: route no other path to it from a gateway that does not strip a client's edge stamp (`auth.mode`, ADR 0122).
+  hookCallers: []
   # The pods that reach the web's port when this chart's edge is off (`web.apiOrigin`): the ingress or gateway of the deployment that
   # serves the web's host. A list of `{ namespace, matchLabels }`, each with both, as `callers`. Required with `web.apiOrigin` and
   # the policies on, refused without `web.apiOrigin`. With the edge on, the web admits this chart's edge only.

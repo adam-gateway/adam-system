@@ -4246,8 +4246,8 @@ pub struct WebhookGithubApps {
     /// Whether a mention of the App's bot starts a run (default true).
     #[serde(default = "default_true")]
     pub mention: bool,
-    /// Where an event goes when the App is the person's and no label names a Kombi: an agent id (default
-    /// `coder`, the agent the deployment provisions).
+    /// Where an event goes when the App is the person's, no label names a Kombi and the person has none that
+    /// runs commands: an agent id (default `coder`, the agent the deployment provisions).
     #[serde(default = "default_github_apps_agent")]
     #[schemars(length(min = 1, max = 64))]
     pub default_agent: String,

@@ -40,6 +40,7 @@ mod external_database;
 mod external_edge;
 mod files_host;
 mod github_link;
+mod github_webhooks;
 mod injector;
 mod key_pledges;
 mod kill_switch;
@@ -160,6 +161,8 @@ pub enum Section {
     ExternalEdge,
     /// The GitHub link (`orchestrator.links.github`)
     GithubLink,
+    /// The events of people's own GitHub Apps (`orchestrator.webhooks.githubApps`)
+    GithubWebhooks,
     /// The lease Redis CA and the `person` section
     Person,
     /// Erasing an account, and the one service that may ask for it (ADR 0098)
@@ -690,6 +693,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::ShippedValues => shipped_values::plan(plan, chart),
         Section::ExternalEdge => external_edge::plan(plan, chart),
         Section::GithubLink => github_link::plan(plan, chart),
+        Section::GithubWebhooks => github_webhooks::plan(plan, chart),
         Section::Person => person::plan(plan, chart),
         Section::AccountErase => account_erase::plan(plan, chart),
         Section::KillSwitch => kill_switch::plan(plan, chart),
@@ -918,7 +922,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link person account-erase kill-switch model-relay report-reader project-reader key-pledges memory commands signup platform-api binary-check"
+             external-edge github-link github-webhooks person account-erase kill-switch model-relay report-reader project-reader key-pledges memory commands signup platform-api binary-check"
         );
     }
 

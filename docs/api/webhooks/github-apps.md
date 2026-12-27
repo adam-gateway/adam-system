@@ -20,7 +20,7 @@ Each person's GitHub App posts its events to `POST /github/apps/{hook}/webhook` 
 
 ## What starts work
 
-Only an `OWNER`, `MEMBER` or `COLLABORATOR` starts or continues a run, by the label `kombi` (or `kombi:<name>`) or a mention of the bot. Anyone else only notifies. The App's own events are never stored.
+Only an `OWNER`, `MEMBER` or `COLLABORATOR` starts or continues a run, by the label `kombi` (or `kombi:<name>`) or a mention of the bot. Anyone else only notifies. The App's own events are never stored. GitHub lets only people with triage rights set a label, so the label is trusted as a collaborator's. An issue template is the exception: GitHub sets its labels for whoever opens the issue. Never put the start label in a template of a public repository.
 
 Per App and hour: 10 starts, 3 starts per sender, 600 deliveries acted on. Past a limit a start is stored as a notification. The counts come from stored rows, with no timer. Each value is in `GithubAppsConfig`.
 
@@ -38,9 +38,11 @@ The inbox worker routes each stored event to the owner of the App, and to nobody
 
 | Decision | Does |
 |---|---|
-| `start` | Puts the message in the owner's run for the issue or pull request, or starts one on the Kombi the App is for: the App's own, else the one `kombi:<name>` names, else `webhooks.githubApps.defaultAgent`. |
+| `start` | Puts the message in the owner's run for the issue or pull request, or starts one on the Kombi the App is for: the App's own, else the owner's Kombi `kombi:<name>` names, else the owner's first Kombi that runs commands, else `webhooks.githubApps.defaultAgent`. |
 | `continue` | Wakes the run that pushed the pull request: the run whose gate watches the CI of the review's head commit. No such run: nothing starts. |
 | `notify`, `ci`, `ignored` | Starts nothing. |
+
+`<name>` is a Kombi's id, or its title in lower case with `-` between the words: `kombi:release-notes` is "Release notes". A name that is no Kombi of the owner is taken as an agent's id, under the rules any chat has.
 
 The message has a typed part written by the orchestrator from fields checked for their shape, then what the person wrote in a quote that cannot be closed, after a line that says it is data. It carries the idempotency key `github-app:{hook}:{delivery}`.
 

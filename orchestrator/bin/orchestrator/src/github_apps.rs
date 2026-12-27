@@ -5,7 +5,7 @@
 //! |---|---|
 //! | `GithubAppRegistry` | [`PlatformGithubApps`](orch_github_apps::PlatformGithubApps): the platform's registry (`provisioner`'s URL and credentials), then OpenBao for the App's webhook secrets (read only) |
 //! | `GithubDeliveryLedger` | the orchestrator's own Postgres (`PgStore`) |
-//! | `GithubTargets` | [`KombiTargets`](orch_github_apps::KombiTargets) |
+//! | `GithubTargets` | [`OwnKombis`](orch_github_apps::OwnKombis) over the person's Kombis in Postgres |
 //!
 //! **Which roles build what.** The route is a control plane's (`all`, `control-plane`). The targets are the inbox
 //! worker's and are built wherever the section is, so a worker that shares the file routes what a control plane
@@ -27,7 +27,7 @@ pub struct GithubAppsSettings {
     pub openbao: OpenBaoSettings,
     /// The start label, and the prefix of `<label>:<name>`.
     pub label: String,
-    /// Where an event of a person's App goes when no label names a Kombi.
+    /// Where an event of a person's App goes when no label names a Kombi and the person has none that runs commands.
     pub default_agent: String,
 }
 
@@ -98,10 +98,16 @@ impl GithubAppsSettings {
 
 /// Which Kombi an event is for: the inbox worker's port, built wherever the section is.
 #[cfg(feature = "surface-webhook-github-apps")]
-pub fn targets(settings: &GithubAppsSettings) -> std::sync::Arc<orch_github_apps::KombiTargets> {
-    std::sync::Arc::new(orch_github_apps::KombiTargets::new(
-        settings.label.clone(),
-        Some(orch_core::AgentId::new(&settings.default_agent)),
+pub fn targets<S: orch_ports::CloudAgentStore>(
+    settings: &GithubAppsSettings,
+    kombis: S,
+) -> std::sync::Arc<orch_github_apps::OwnKombis<S>> {
+    std::sync::Arc::new(orch_github_apps::OwnKombis::new(
+        orch_github_apps::KombiTargets::new(
+            settings.label.clone(),
+            Some(orch_core::AgentId::new(&settings.default_agent)),
+        ),
+        kombis,
     ))
 }
 
