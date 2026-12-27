@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.65.0](https://github.com/vymalo/another-agentic-system/compare/v0.64.0...v0.65.0) (2026-12-27)
+
+
+### Features
+
+* **cloud-agents:** a person's own agent may run commands, off until a form offers it, behind a proof ([#1399](https://github.com/vymalo/another-agentic-system/issues/1399)) ([cb21e78](https://github.com/vymalo/another-agentic-system/commit/cb21e7832ea7d35a74d27ed2cf8e2453c470efe7))
+
+
+### Continuous Integration
+
+* leave no job waiting once a pull request is closed ([#1402](https://github.com/vymalo/another-agentic-system/issues/1402)) ([619cfd4](https://github.com/vymalo/another-agentic-system/commit/619cfd4b9fbfedb28b06acd575b9c35ff80971bd))
+* stop a pull request's runs when it closes ([#1401](https://github.com/vymalo/another-agentic-system/issues/1401)) ([ec59676](https://github.com/vymalo/another-agentic-system/commit/ec596768018c32cedc84ca8d5a63c2f4840472cf))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-cb21e78 ([3d56bee](https://github.com/vymalo/another-agentic-system/commit/3d56bee6e61afce0270deb835fbe9bf7ede5b272))
+* **deploy:** bump searxng-mcp to sha-ec59676 ([cc89ffe](https://github.com/vymalo/another-agentic-system/commit/cc89ffe185dea2c808bf6de04546b611bac9e19f))
+
 ## [0.64.0](https://github.com/vymalo/another-agentic-system/compare/v0.63.0...v0.64.0) (2026-12-27)
 
 
