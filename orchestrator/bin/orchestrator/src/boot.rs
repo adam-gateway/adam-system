@@ -1720,6 +1720,7 @@ fn control_plane_router(
         public_limit_store,
         browser_auth,
         cors_allowed_origins: cfg.cors_allowed_origins.clone(),
+        compress_chat_lists: cfg.compress_chat_lists,
         min_client_version: cfg
             .min_client_version
             .as_deref()

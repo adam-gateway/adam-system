@@ -281,6 +281,8 @@ pub struct Config {
     /// `server.minClientVersion`: the lowest application version served. `None`: no client is
     /// refused.
     pub min_client_version: Option<String>,
+    /// `server.compressChatLists`: the lists of chats are gzipped for a client that accepts it.
+    pub compress_chat_lists: bool,
     /// `server.publicOrigin` (ADR 0087): the audience a person's signed prompt is made for, which
     /// the model gateway checks; the orchestrator does not read it for the envelope. `None` when
     /// the file gives none or an empty one, which a file that lists a signing client may not.
@@ -375,6 +377,7 @@ impl fmt::Debug for Config {
             .field("public_limit_backend", &self.public_limit_backend)
             .field("cors_allowed_origins", &self.cors_allowed_origins)
             .field("min_client_version", &self.min_client_version)
+            .field("compress_chat_lists", &self.compress_chat_lists)
             .field("public_origin", &self.public_origin)
             .field("route_prefix", &self.route_prefix)
             .field("chat_parts", &self.chat_parts)
@@ -969,6 +972,7 @@ impl Config {
             public_limit_backend: resolved.public_limit_backend,
             cors_allowed_origins: resolved.cors_allowed_origins,
             min_client_version: resolved.min_client_version,
+            compress_chat_lists: resolved.compress_chat_lists,
             public_origin: resolved.public_origin,
             route_prefix: resolved.route_prefix,
             chat_parts: resolved.chat_parts.0,

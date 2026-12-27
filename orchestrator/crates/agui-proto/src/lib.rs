@@ -22,6 +22,7 @@ mod input;
 mod message;
 mod patch;
 mod run;
+pub mod short;
 
 #[cfg(feature = "compact")]
 pub mod compact;

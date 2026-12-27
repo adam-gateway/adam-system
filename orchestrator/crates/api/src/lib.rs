@@ -206,6 +206,9 @@ pub struct ApiConfig {
     /// the old paths (a `404`): a hard cutover. The links the API hands out (`Location`, a kept
     /// file's address) carry it. [`ApiConfig::check`] refuses a path the router cannot nest.
     pub base_path: Option<String>,
+    /// `server.compressChatLists`: the lists of chats are gzipped for a client that accepts it
+    /// ([`orch_rpc::compress_chat_lists`]). Off by default.
+    pub compress_chat_lists: bool,
 }
 
 /// How often one person may search their threads by default (ADR 0068): a burst of 20, then two a second, per
@@ -233,6 +236,7 @@ impl Default for ApiConfig {
             signing_clients: Vec::new(),
             host_authorities: None,
             base_path: None,
+            compress_chat_lists: false,
         }
     }
 }
@@ -1095,7 +1099,13 @@ pub fn router_with_surfaces<P: Ports>(
     let internal = guarded.merge(me).merge(files);
     // The identity layer wraps every non-health path, unknown ones included: the procedures at
     // `/rpc/...` (CrateStack negotiates CBOR, JSON and compact keys itself): the only API.
-    let api = orch_rpc::chat_router(internal)
+    let calls = orch_rpc::chat_router(internal);
+    let calls = if cfg.compress_chat_lists {
+        orch_rpc::compress_chat_lists(calls)
+    } else {
+        calls
+    };
+    let api = calls
         .fallback(routes::not_found)
         .method_not_allowed_fallback(routes::method_not_allowed)
         .layer(from_fn_with_state(

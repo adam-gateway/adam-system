@@ -16,7 +16,7 @@ fullnameOverride: another-agentic
 # `server.publicUrl`. REQUIRED.
 host: ""
 
-# The orchestrator's `server.publicOrigin` and `server.minClientVersion`. Each is written only when set.
+# The orchestrator's `server.publicOrigin`, `server.minClientVersion` and `server.compressChatLists`. Each is written only when set.
 server:
   # The canonical API origin, the audience of a person's signed prompt (ADR 0087): `https://host`, lower case, no path, query,
   # fragment, credentials or trailing slash. https only. REQUIRED when `auth.signingClients` lists a client. Empty: no key.
@@ -24,6 +24,8 @@ server:
   # The lowest application version served (docs/api/client-version.md): one to four dotted numbers, such as `4.0.0`. A client that
   # states a lower version in `X-Client-Version`, an unreadable one or none gets 426. Empty: no key, no client is refused.
   minClientVersion: ""
+  # Gzip the lists of chats for a client that accepts it (docs/api/config/server/compress-chat-lists.md). Off: no key.
+  compressChatLists: false
 
 # App-claimed HTTPS links for the Android and iOS Tauri apps (ADR 0047). The association documents are public static
 # files at `https://<host>/.well-known/`; the chart refuses to render until both identities below are known. The Android

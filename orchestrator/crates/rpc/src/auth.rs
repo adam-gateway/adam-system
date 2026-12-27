@@ -6,6 +6,9 @@
 //! owner key, which `@allow(auth() != null)` tests), and whole, as JSON text, in the extension
 //! [`PRINCIPAL_KEY`], from which a procedure rebuilds it for the handlers. [`PublicAuth`] is nobody.
 
+use axum::extract::Request;
+use axum::middleware::Next;
+use axum::response::Response;
 use cratestack::{AuthProvider, CratestackContext, CratestackError, RequestContext, Value};
 use orch_ports::Principal;
 
@@ -13,6 +16,39 @@ use crate::error::internal;
 
 /// The extension of the context that holds the caller's [`Principal`] as JSON text.
 pub const PRINCIPAL_KEY: &str = "orch.principal";
+
+/// The extension of the context that says the caller asked for short live pieces.
+const SHORT_PIECES_KEY: &str = "orch.short_pieces";
+
+/// Whether `query` asks for short live pieces ([`orch_agui_proto::short::QUERY`]).
+fn asks_for_short_pieces(query: Option<&str>) -> bool {
+    query.is_some_and(|query| {
+        query
+            .split('&')
+            .any(|pair| pair == orch_agui_proto::short::QUERY)
+    })
+}
+
+/// The mark of a request that asks for short live pieces.
+#[derive(Debug, Clone, Copy)]
+struct ShortPieces;
+
+/// Marks a request whose query asks for short live pieces. CrateStack hands [`ChatAuth`] no query of a call, but it hands
+/// on the extensions.
+pub(crate) async fn mark_short_pieces(mut request: Request, next: Next) -> Response {
+    if asks_for_short_pieces(request.uri().query()) {
+        request.extensions_mut().insert(ShortPieces);
+    }
+    next.run(request).await
+}
+
+/// Whether the caller of `ctx` asked for short live pieces.
+pub(crate) fn short_pieces(ctx: &CratestackContext) -> bool {
+    matches!(
+        ctx.extensions.get(SHORT_PIECES_KEY),
+        Some(Value::Bool(true))
+    )
+}
 
 /// The context of an authenticated caller.
 ///
@@ -58,7 +94,12 @@ impl AuthProvider for ChatAuth {
             .extensions
             .get::<Principal>()
             .ok_or_else(|| CratestackError::Unauthorized("sign in".to_owned()))?;
-        context_of(principal)
+        let mut ctx = context_of(principal)?;
+        if request.extensions.get::<ShortPieces>().is_some() {
+            ctx.extensions
+                .insert(SHORT_PIECES_KEY.to_owned(), Value::Bool(true));
+        }
+        Ok(ctx)
     }
 }
 
@@ -90,6 +131,23 @@ mod tests {
         let ctx = context_of(&principal).unwrap();
         assert!(ctx.is_authenticated());
         assert_eq!(principal_of(&ctx).unwrap(), principal);
+    }
+
+    #[test]
+    fn only_the_exact_query_asks_for_short_pieces() {
+        for yes in ["short-pieces=true", "a=b&short-pieces=true"] {
+            assert!(asks_for_short_pieces(Some(yes)), "{yes}");
+        }
+        for no in [
+            "",
+            "short-pieces",
+            "short-pieces=false",
+            "short-pieces=1",
+            "xshort-pieces=true",
+        ] {
+            assert!(!asks_for_short_pieces(Some(no)), "{no}");
+        }
+        assert!(!asks_for_short_pieces(None));
     }
 
     #[test]

@@ -29,7 +29,9 @@ use axum::middleware::{Next, from_fn};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use cratestack_codec_json::compact::{json_from_compact, json_to_compact};
-use cratestack_core::compact::{COMPACT_JSON, Direction, KeyNode, KeyTables};
+use cratestack_core::compact::{
+    COMPACT_CBOR, COMPACT_CBOR_SEQ, COMPACT_JSON, Direction, KeyNode, KeyTables,
+};
 use cratestack_core::{
     CONTRACT_HEADER, ContractLock, ContractSelector, Schema, client_contract_digest, digest_hex,
 };
@@ -567,4 +569,59 @@ async fn a_made_up_digest_is_still_refused() {
         "{}",
         String::from_utf8_lossy(&answer)
     );
+}
+
+/// Forty rows of a list.
+async fn long_list(request: Request) -> Response {
+    let body = to_bytes(echo(request).await.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    let row: Value = serde_json::from_slice(&body).unwrap();
+    axum::Json(vec![row; 40]).into_response()
+}
+
+/// `server.compressChatLists` holds for an app's own call too: compact keys and a sequence, whose length the server does
+/// not state.
+#[tokio::test]
+async fn a_list_in_compact_keys_is_gzipped_when_it_is_on() {
+    let calls = orch_rpc::chat_router(Router::new().route("/api/threads", get(long_list)));
+    let router = orch_rpc::compress_chat_lists(calls).layer(from_fn(identity));
+    let (_, hex) = INSTALLED_APP
+        .into_iter()
+        .find(|(name, _)| *name == "listThreads")
+        .unwrap();
+    let ask = |encoding: &'static str| {
+        let request = Request::builder()
+            .method(Method::POST)
+            .uri("/rpc/procedure.listThreads")
+            .header(header::CONTENT_TYPE, COMPACT_CBOR)
+            .header(header::ACCEPT, COMPACT_CBOR_SEQ)
+            .header(header::ACCEPT_ENCODING, encoding)
+            .header(
+                CONTRACT_HEADER,
+                ContractSelector::of(&digest(hex)).to_header_value(),
+            )
+            .body(Body::from(vec![0xa0]))
+            .unwrap();
+        let router = router.clone();
+        async move {
+            let response = router.oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            assert_eq!(
+                response.headers()[header::CONTENT_TYPE],
+                COMPACT_CBOR_SEQ,
+                "compact keys"
+            );
+            let encoding = response.headers().get(header::CONTENT_ENCODING).cloned();
+            let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+            (encoding, body)
+        }
+    };
+    let (none, plain) = ask("identity").await;
+    assert_eq!(none, None);
+    let (gzip, small) = ask("br, gzip").await;
+    assert_eq!(gzip.unwrap(), "gzip");
+    let mut read = Vec::new();
+    std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&small[..]), &mut read).unwrap();
+    assert_eq!(read, plain);
 }

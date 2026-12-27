@@ -2741,6 +2741,10 @@
           "description": "The path every route of the orchestrator is served under but the probes (`/healthz`, `/readyz`) and the metrics (`/metrics`), so that several services can share one host behind an edge. Default `/`: the routes are where they always were (`/api`, `/agui`, ...). `/chat` serves `/chat/api/...`, `/chat/agui/...` and the rest, and nothing at the old paths. It starts with `/`, has no trailing slash (but `/` itself), and no empty, `.` or `..` segment, query, fragment, percent sign or space. See `docs/api/config.md`.",
           "type": "string"
         },
+        "compressChatLists": {
+          "description": "Gzip the lists of chats (`listThreads`, `listThreadChanges`, `listProjectThreads`, `searchThreads`) for a client whose `Accept-Encoding` takes it. No other answer and no stream is ever compressed. Default `false`.",
+          "type": "boolean"
+        },
         "cors": {
           "$ref": "#/$defs/ServerCors",
           "description": "Calls from a page of another origin (CORS, ADR 0047): the desktop and mobile apps, or a web served elsewhere. Absent: no CORS header is sent, and a browser refuses every cross-origin call, which is what the web on the edge's own origin needs."

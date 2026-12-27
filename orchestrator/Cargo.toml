@@ -131,6 +131,8 @@ bytes = "1"
 # provider aws-lc-rs, the one backend of this process.
 object_store = { version = "0.14", default-features = false, features = ["aws"] }
 percent-encoding = "2"
+# gzip of the chat lists (`server.compressChatLists`), pure Rust; the version the lock already held
+flate2 = "1.1.11"
 # The SVG sanitizer (ADR 0032, `orch-svg-clean`): the XML reader `object_store` already brings.
 quick-xml = { version = "0.41", default-features = false }
 axum = "0.8.9"

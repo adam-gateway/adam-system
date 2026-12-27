@@ -13,6 +13,7 @@ use cratestack::{CratestackContext, CratestackError, Value};
 use futures::stream::BoxStream;
 use futures::{Stream, StreamExt};
 use orch_agui_proto::compact::{Decoder, Item};
+use orch_agui_proto::short::Shortener;
 use orch_ports::Principal;
 use tower::ServiceExt;
 use tracing::Instrument;
@@ -38,6 +39,25 @@ pub enum Frame {
     Cursor(i64),
     /// A keep-alive.
     Keepalive,
+}
+
+impl Frame {
+    /// The frame as `shortener` writes it: a live piece that only continues the last one is its words
+    /// alone. With no shortener (the client did not ask), and for a resume point, it is as it was.
+    #[must_use]
+    pub fn shortened(self, shortener: &mut Option<Shortener>) -> Self {
+        match (self, shortener) {
+            (Frame::Event { id: None, event }, Some(shortener)) => Frame::Event {
+                id: None,
+                event: shortener.shorten(event),
+            },
+            (Frame::Event { id, event }, Some(shortener)) => {
+                shortener.whole(&event);
+                Frame::Event { id, event }
+            }
+            (frame, _) => frame,
+        }
+    }
 }
 
 /// One item of a file answer, before it takes the shape of a schema's `FileFrame` (ADR 0133).
