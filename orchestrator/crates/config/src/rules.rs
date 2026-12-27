@@ -35,8 +35,8 @@ use crate::types::{
     ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person, Projects, ProjectsGateway, Prompt, Provisioner,
     ProvisionerCredentials, Push, PushWebPush, RetentionAge, RetentionFiles, SecretRef,
     SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit, SharingRateLimitBackend,
-    Signup, SignupMode, Surface, ToolServer, ToolServerSigning, UrlRef, UserSecrets,
-    UserToolServers, WebhookGithubApps,
+    Signup, SignupMode, SignupOwnAgents, Surface, ToolServer, ToolServerSigning, UrlRef,
+    UserSecrets, UserToolServers, WebhookGithubApps,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -3494,6 +3494,48 @@ impl Checker<'_> {
         }
     }
 
+    /// What the form of a coder a person makes must say (ADR 0131): its commands run in pods of their own, and
+    /// it works with nobody's GitHub or with that of its person. An App in the deployment's form would be the
+    /// App of every person's coder.
+    fn cloud_coder_form(&mut self, at: &str, form: &serde_json::Map<String, serde_json::Value>) {
+        let field = |key: &str| form.get("agent").and_then(|a| a.get(key));
+        if field("github").is_some() {
+            self.invalid(
+                format!("{at}.agent.github"),
+                "names one GitHub App for every person's coder: leave it out and set githubAccount",
+            );
+        }
+        if !field("githubAccount")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|account| matches!(account, "none" | "personIfConnected"))
+        {
+            self.invalid(
+                format!("{at}.agent.githubAccount"),
+                "required: none, or personIfConnected (the App of the person who made the coder)",
+            );
+        }
+        if !field("runPodSizeClass")
+            .and_then(serde_json::Value::as_str)
+            .is_some_and(|class| !class.trim().is_empty())
+        {
+            self.invalid(
+                format!("{at}.agent.runPodSizeClass"),
+                "required: a coder's commands run in pods of their own, of this size class of the platform",
+            );
+        }
+        let skills = field("files")
+            .and_then(serde_json::Value::as_object)
+            .into_iter()
+            .flat_map(|files| files.keys())
+            .find(|path| *path != "instructions.md" && !path.starts_with("skills/"));
+        if skills.is_some() {
+            self.invalid(
+                format!("{at}.agent.files"),
+                "a coder takes files under skills/ alone",
+            );
+        }
+    }
+
     fn cloud_agents(&mut self, cfg: &Config, section: &CloudAgents) {
         if cfg.provisioner.is_none() {
             self.invalid(
@@ -3504,17 +3546,13 @@ impl Checker<'_> {
         if section.forms.is_empty() {
             self.invalid(
                 "cloudAgents.forms",
-                "name the form of at least one kind (folder)",
+                "name the form of at least one kind (folder, coder)",
             );
         }
         for (kind, form) in &section.forms {
             let at = format!("cloudAgents.forms.{}", kind.as_str());
             if *kind == CloudAgentKindName::Coder {
-                self.invalid(
-                    &at,
-                    "a coder cloud agent needs the GitHub App flow, which is not built yet: \
-                     leave coder out",
-                );
+                self.cloud_coder_form(&at, form);
             }
             if let Some(key) = [
                 "name",
@@ -4325,6 +4363,12 @@ impl Checker<'_> {
                     ),
                 );
             }
+        }
+        if signup.mode != SignupMode::Verify && signup.own_agents != SignupOwnAgents::Every {
+            self.invalid(
+                "signup.ownAgents",
+                "is for signup.mode verify: invite_only asks for no proof",
+            );
         }
         match signup.mode {
             SignupMode::Verify if signup.hook.is_none() => self.invalid(

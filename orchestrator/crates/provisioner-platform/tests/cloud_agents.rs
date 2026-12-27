@@ -19,7 +19,7 @@ use axum::routing::get;
 use orch_core::{Classify, CloudAgentKind, CloudAgentState, ErrorClass};
 use orch_ports::testkit::cloud_agents::{account, form, id, owner};
 use orch_ports::{AgentKind, CloudAgents, CloudAgentsError};
-use orch_provisioner_platform::{CloudAgentModel, PlatformConfig, PlatformProvisioner};
+use orch_provisioner_platform::{BuildError, CloudAgentModel, PlatformConfig, PlatformProvisioner};
 use secrecy::SecretString;
 use serde_json::{Value, json};
 
@@ -275,7 +275,7 @@ fn folder_defaults() -> Value {
 
 fn config(url: &str) -> PlatformConfig {
     PlatformConfig::new(url, SecretString::from(TOKEN.to_owned()))
-        .with_form(AgentKind::Folder, folder_defaults())
+        .with_cloud_agent_form(CloudAgentKind::Folder, folder_defaults())
         .with_cloud_agent_models(vec![CloudAgentModel {
             id: "m1".to_owned(),
             endpoint: "gateway".to_owned(),
@@ -354,7 +354,7 @@ async fn the_forms_model_keys_survive_next_to_the_chosen_endpoint_and_model() {
     let mut defaults = folder_defaults();
     defaults["model"] = json!({"auth": "injector", "endpoint": "ignored", "model": "ignored"});
     let cfg = PlatformConfig::new(url.as_str(), SecretString::from(TOKEN.to_owned()))
-        .with_form(AgentKind::Folder, defaults)
+        .with_cloud_agent_form(CloudAgentKind::Folder, defaults)
         .with_cloud_agent_models(vec![CloudAgentModel {
             id: "m1".to_owned(),
             endpoint: "gateway".to_owned(),
@@ -545,6 +545,71 @@ async fn a_model_the_deployment_does_not_offer_and_a_coder_are_refused_before_an
     assert!(platform.requests.with(|r| r.is_empty()));
 }
 
+/// The deployment's form of a coder a person makes.
+fn coder_defaults() -> Value {
+    json!({
+        "agent": {
+            "kind": "coder",
+            "githubAccount": "personIfConnected",
+            "runPodSizeClass": "standard",
+            "workers": 1,
+            "files": {"skills/base.md": "Be brief.\n"},
+        },
+        "model": {"auth": "injector"},
+        "idleTimeout": "10m",
+    })
+}
+
+#[tokio::test]
+async fn a_coder_is_made_from_its_own_form_with_the_persons_words_added() {
+    let (url, platform) = serve();
+    // the deployment's own coder is another form, and no person's coder is made from it
+    let p = PlatformProvisioner::new(
+        config(&url)
+            .with_form(
+                AgentKind::Coder,
+                json!({"agent": {"kind": "coder", "github": {"appId": "deployment"}}}),
+            )
+            .with_cloud_agent_form(CloudAgentKind::Coder, coder_defaults()),
+    )
+    .unwrap();
+    let mut f = form("Builder");
+    f.kind = CloudAgentKind::Coder;
+    let name = id(1, "aaaaaa");
+    p.create(&owner(1), &account(1), &name, &f, None)
+        .await
+        .unwrap();
+    let sent = platform.bodies.with(|b| b[0].clone());
+    let agent = &sent["agent"];
+    assert_eq!(agent["kind"], "coder");
+    assert_eq!(agent["githubAccount"], "personIfConnected");
+    assert_eq!(agent["runPodSizeClass"], "standard");
+    assert_eq!(agent["workers"], 1);
+    assert!(agent.get("github").is_none(), "{agent}");
+    assert_eq!(agent["files"]["instructions.md"], f.instructions_md(&name));
+    assert_eq!(agent["files"]["skills/base.md"], "Be brief.\n");
+    assert_eq!(sent["account"], account(1).as_str());
+    assert_eq!(sent["model"]["endpoint"], "gateway");
+    assert_eq!(sent["model"]["auth"], "injector");
+    assert!(sent.get("audience").is_none());
+    let listed = p.list(&owner(1)).await.unwrap();
+    assert_eq!(listed[0].kind, CloudAgentKind::Coder);
+}
+
+#[tokio::test]
+async fn a_cloud_agent_form_that_names_what_the_adapter_sets_is_refused() {
+    let err = PlatformProvisioner::new(
+        config("http://localhost:1")
+            .with_cloud_agent_form(CloudAgentKind::Coder, json!({"account": "x"})),
+    )
+    .err()
+    .unwrap();
+    assert!(
+        matches!(err, BuildError::BadCloudAgentForm(CloudAgentKind::Coder)),
+        "{err:?}"
+    );
+}
+
 #[tokio::test]
 async fn a_delete_reads_the_etag_and_sends_it() {
     let (p, platform) = rig();
@@ -565,7 +630,7 @@ async fn a_delete_reads_the_etag_and_sends_it() {
 async fn a_platform_that_refuses_or_fails_is_told_apart() {
     let (url, _) = serve();
     let wrong = PlatformConfig::new(&url, SecretString::from("wrong".to_owned()))
-        .with_form(AgentKind::Folder, folder_defaults())
+        .with_cloud_agent_form(CloudAgentKind::Folder, folder_defaults())
         .with_cloud_agent_models(vec![CloudAgentModel {
             id: "m1".to_owned(),
             endpoint: "gateway".to_owned(),

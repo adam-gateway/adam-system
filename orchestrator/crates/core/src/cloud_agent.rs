@@ -64,7 +64,7 @@ pub const ID_OWNER_CHARS: usize = 24;
 pub enum CloudAgentKind {
     /// adam-agent serving the person's instructions as a folder.
     Folder,
-    /// adam-coder, with a GitHub App of its own (ADR 0131, decision 8).
+    /// adam-coder, which runs commands in pods of their own, with its person's GitHub App or none (ADR 0131, decision 8).
     Coder,
 }
 

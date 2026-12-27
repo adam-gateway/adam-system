@@ -4,4 +4,26 @@ A person's own cloud agents ([ADR 0131](../../../architecture/09-architecture-de
 
 | Key | Meaning |
 |---|---|
-| `forms` | the platform's agent form of each kind a person may make. Only `folder` is accepted today . The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, the model's `endpoint` and `model` and the folder's `instructions.md`; a form may not hold them. A form may hold a `model` mapping with other platform settings, such as `auth: injector` (the platform refuses a keyless endpoint without it); the orchestrator merges the person's `endpoint` and `model` into it and keeps every other key. `agent.kind` must be the key's kind. **Leave `audience` out**: the orchestrator never sends one, so the platform lists a person's agent to administrators alone and its owner reaches it through the orchestrator's procedures. **Every form carries `idleTimeout`** ([ADR 0132](../../../architecture/09-architecture-decisions.md)): digits and `s`, `m` or `h` (`10m`), `1m` to `24h`, the platform's bounds for `spec.scaling.idleTimeout`; a form without it, or with another value, stops the process at start. A person's input never sets or removes it |
+| `forms` | the platform's agent form of each kind a person may make. `folder` is an agent with the person's instructions, `coder` one that also runs commands ([below](#a-coder-a-person-makes)). The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, the model's `endpoint` and `model` and the folder's `instructions.md`; a form may not hold them. A form may hold a `model` mapping with other platform settings, such as `auth: injector` (the platform refuses a keyless endpoint without it); the orchestrator merges the person's `endpoint` and `model` into it and keeps every other key. `agent.kind` must be the key's kind. **Leave `audience` out**: the orchestrator never sends one, so the platform lists a person's agent to administrators alone and its owner reaches it through the orchestrator's procedures. **Every form carries `idleTimeout`** ([ADR 0132](../../../architecture/09-architecture-decisions.md)): digits and `s`, `m` or `h` (`10m`), `1m` to `24h`, the platform's bounds for `spec.scaling.idleTimeout`; a form without it, or with another value, stops the process at start. A person's input never sets or removes it |
+
+## A coder a person makes
+
+**Off** while `forms` has no `coder`. With it, a person may pick the kind `coder` in `createCloudAgent`. The orchestrator adds the person's instructions and skills to the coder's own. It is not shared: `cloud_agent_not_shareable`.
+
+```yaml
+cloudAgents:
+  forms:
+    folder: { agent: { kind: folder, files: {} }, idleTimeout: 10m }
+    coder:
+      agent: { kind: coder, githubAccount: personIfConnected, runPodSizeClass: standard, workers: 1 }
+      idleTimeout: 10m
+```
+
+| Key of `forms.coder.agent` | Rule |
+|---|---|
+| `runPodSizeClass` | required: the commands run in pods of their own, of this size class of the platform |
+| `githubAccount` | required: `personIfConnected` (the App of the person who made it, nobody's until they connect one) or `none` |
+| `github` | refused: one App in the form would be the App of every person's coder |
+| `files` | `skills/...` alone |
+
+**Before you turn it on**, ask for a proof before a person's first command: [`signup.ownAgents: commands`](../../signup/verify.md#a-persons-own-agents). And let the platform keep each coder to its own pods (the operator chart's `runPods.ownPodsOnly`).

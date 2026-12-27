@@ -154,14 +154,80 @@ fn a_form_model_may_carry_auth_beside_the_persons_choice() {
     load(&with(JWT_SUB, &section), &env()).unwrap();
 }
 
+const CODER: &str = "\
+cloudAgents:
+  forms:
+    folder: { agent: { kind: folder, files: {} }, idleTimeout: 10m }
+    coder: { agent: { kind: coder, githubAccount: personIfConnected, runPodSizeClass: standard, workers: 1 }, idleTimeout: 10m }
+  models:
+    - { id: m1, label: Model one, endpoint: gateway, model: alias-1 }
+";
+
+#[test]
+fn a_coder_form_says_where_its_commands_run_and_names_no_app() {
+    let valid = load(&with(JWT_SUB, CODER), &env()).unwrap();
+    assert_eq!(
+        valid
+            .config
+            .cloud_agents
+            .unwrap()
+            .forms
+            .keys()
+            .copied()
+            .collect::<Vec<_>>(),
+        [CloudAgentKindName::Folder, CloudAgentKindName::Coder]
+    );
+    load(
+        &with(JWT_SUB, &CODER.replace("personIfConnected", "none")),
+        &env(),
+    )
+    .unwrap();
+    let at = "cloudAgents.forms.coder.agent";
+    for (from, to, key, words) in [
+        (
+            ", runPodSizeClass: standard",
+            "",
+            "runPodSizeClass",
+            "required",
+        ),
+        (
+            "runPodSizeClass: standard",
+            "runPodSizeClass: ''",
+            "runPodSizeClass",
+            "required",
+        ),
+        (
+            "githubAccount: personIfConnected, ",
+            "",
+            "githubAccount",
+            "required",
+        ),
+        ("personIfConnected", "everyone", "githubAccount", "required"),
+        (
+            "workers: 1",
+            "github: { appId: x }",
+            "github",
+            "every person's coder",
+        ),
+        ("workers: 1", "files: { mcp.json: x }", "files", "skills/"),
+    ] {
+        let got = lines(load(&with(JWT_SUB, &CODER.replace(from, to)), &env()));
+        assert!(
+            got.iter()
+                .any(|l| l.contains(&format!("{at}.{key}")) && l.contains(words)),
+            "{key} / {words} in {got:#?}"
+        );
+    }
+}
+
 #[test]
 fn each_mistake_is_named_by_its_key() {
     let cases: Vec<(String, &str, &str)> = vec![
         (with(JWT_SUB, GOOD).replace(PROVISIONER, ""), "cloudAgents", "provisioner"),
         (
             with(JWT_SUB, &GOOD.replace("folder: {", "coder: {").replace("kind: folder", "kind: coder")),
-            "cloudAgents.forms.coder",
-            "GitHub App",
+            "cloudAgents.forms.coder.agent.runPodSizeClass",
+            "pods of their own",
         ),
         (
             with(JWT_SUB, &GOOD.replace("audience: ['*']", "title: X")),

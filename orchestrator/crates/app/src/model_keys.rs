@@ -1482,9 +1482,9 @@ impl<S: ModelKeyStore, V: ModelKeyVault, G: ModelKeyGateway> Erased for Service<
     }
 }
 
-/// Which Kombi an agent id is and what model it runs on, read from the rows of the person's own cloud agents. It is
+/// Which Kombi an agent id is, of what kind, and what model it runs on, read from the rows of the person's own cloud agents. It is
 /// the one question a run must answer before it goes out on an own model, and it needs the rows only: a process that
-/// serves no routes builds it too.
+/// serves no routes builds it too. The proof before a first run reads the kind here.
 #[derive(Clone)]
 pub struct KombiModels {
     inner: Arc<dyn KombiModelSource>,
@@ -1497,29 +1497,27 @@ impl fmt::Debug for KombiModels {
 }
 
 trait KombiModelSource: Send + Sync {
-    fn model_of<'a>(
+    fn form_of<'a>(
         &'a self,
         id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>>;
+    ) -> BoxFuture<'a, Result<Option<(UserId, orch_core::CloudAgentForm)>, AppError>>;
 }
 
 struct StoreKombis<S>(S);
 
 impl<S: orch_ports::CloudAgentStore> KombiModelSource for StoreKombis<S> {
-    fn model_of<'a>(
+    fn form_of<'a>(
         &'a self,
         id: &'a str,
-    ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>> {
+    ) -> BoxFuture<'a, Result<Option<(UserId, orch_core::CloudAgentForm)>, AppError>> {
         Box::pin(async move {
             let Ok(id) = orch_core::CloudAgentId::parse(id) else {
                 return Ok(None);
             };
-            Ok(self
-                .0
+            self.0
                 .find(&id)
                 .await
-                .map_err(|e| AppError::from(orch_ports::StoreError::internal(e.to_string())))?
-                .map(|(owner, form)| (owner, form.model)))
+                .map_err(|e| AppError::from(orch_ports::StoreError::internal(e.to_string())))
         })
     }
 }
@@ -1537,7 +1535,17 @@ impl KombiModels {
     /// # Errors
     /// The store's failures.
     pub async fn model_of(&self, id: &str) -> Result<Option<(UserId, String)>, AppError> {
-        self.inner.model_of(id).await
+        let found = self.inner.form_of(id).await?;
+        Ok(found.map(|(owner, form)| (owner, form.model)))
+    }
+
+    /// The kind of the Kombi `id`; `None` for an id that is no Kombi.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn kind_of(&self, id: &str) -> Result<Option<orch_core::CloudAgentKind>, AppError> {
+        let found = self.inner.form_of(id).await?;
+        Ok(found.map(|(_, form)| form.kind))
     }
 }
 

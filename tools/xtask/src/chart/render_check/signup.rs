@@ -33,7 +33,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
                     r#"^    url: "https://verify\.example\.org/first-run"$"#,
                     r"^    secret: \{ file: /run/secrets/orchestrator/signup-hook-secret \}$",
                 ],
-            )? && lacks(cfg, "inviteDays|timeoutMs")?
+            )? && lacks(cfg, "inviteDays|timeoutMs|ownAgents")?
                 && plain_secret_in_config(cfg)?.is_empty())
         },
     );
@@ -62,6 +62,13 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         "sign-up gate on, the hook's time set: written as given",
         on_with(&timeout),
         |out| all_in(&config_of(out, "config.yaml"), &["^    timeoutMs: 5000$"]),
+    );
+    let commands = ["--set", "orchestrator.signup.ownAgents=commands"];
+    plan.require(on_with(&commands));
+    plan.check(
+        "sign-up gate on, for a person's own agents that run commands: written as given",
+        on_with(&commands),
+        |out| all_in(&config_of(out, "config.yaml"), &["^  ownAgents: commands$"]),
     );
     let invite = [
         "--set",
@@ -143,6 +150,21 @@ fn refusals(plan: &mut Plan, on_with: &dyn Fn(&[&str]) -> super::Spec) {
             "orchestrator.signup.hook.timeoutMs",
             "a hook that may take a minute",
             &["--set", "orchestrator.signup.hook.timeoutMs=60000"],
+        ),
+        (
+            "orchestrator.signup.ownAgents must be every or commands",
+            "own agents nobody knows",
+            &["--set", "orchestrator.signup.ownAgents=coder"],
+        ),
+        (
+            "orchestrator.signup.ownAgents is for orchestrator.signup.mode verify",
+            "own agents with invite_only",
+            &[
+                "--set",
+                "orchestrator.signup.mode=invite_only",
+                "--set",
+                "orchestrator.signup.ownAgents=commands",
+            ],
         ),
         (
             "orchestrator.signup.inviteDays",

@@ -409,7 +409,8 @@ orchestrator:
   # URL and credential make the agent on the platform. `forms.folder` is the deployment's defaults for the platform's folder form (it
   # must hold `idleTimeout`); the person's instructions, model, title and description are merged in. Never set `audience` there: the chart
   # refuses it, so a person's agent is listed to administrators alone on the platform and to its owner through the orchestrator. No limit
-  # of agents per person unless `limit` is set.
+  # of agents per person unless `limit` is set. `forms.coder` lets a person make an agent that runs commands: read
+  # docs/api/config/platform/cloud-agents.md first.
   #
   # cloudAgents:
   #   forms:
@@ -817,6 +818,8 @@ orchestrator:
     enabled: false
     mode: verify
     inviteDays: null
+    # Which of a person's own agents need the proof of `verify`: `every` or `commands`. null: not written (every one).
+    ownAgents: null
     hook:
       url: ""
       secretProperty: ""

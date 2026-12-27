@@ -376,7 +376,8 @@ impl ProvisionedKind {
 pub enum CloudAgentKindName {
     /// adam-agent with the person's instructions.
     Folder,
-    /// adam-coder with a GitHub App of its own. Not built yet: the file refuses it.
+    /// adam-coder, which runs commands in pods of their own. It works with the GitHub App of the person
+    /// who made it, or with none.
     Coder,
 }
 
@@ -397,6 +398,8 @@ pub struct CloudAgents {
     /// The platform's agent form of each kind a person may make, at least one. The orchestrator sets
     /// `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's
     /// `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's.
+    /// A `coder` form names `agent.runPodSizeClass` and `agent.githubAccount`, and never a GitHub App: it would be
+    /// everybody's.
     /// **Every form carries `idleTimeout`** (ADR 0132): a string such as `10m`, `^[1-9][0-9]*[smh]$`,
     /// from `1m` to `24h`. It is passed to the platform unchanged and a person's input never sets it.
     #[schemars(length(min = 1, max = 2))]
@@ -3243,6 +3246,24 @@ pub enum SignupMode {
     Verify,
 }
 
+/// Which of a person's own agents need a proof with `signup.mode: verify` (`signup.ownAgents`). Closed.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum SignupOwnAgents {
+    /// Every one.
+    #[default]
+    Every,
+    /// Those that run commands: every one but a cloud agent of the kind `folder`. The deployment says with it that
+    /// its `cloudAgents.forms.folder` makes an agent that runs none.
+    Commands,
+}
+
+impl SignupOwnAgents {
+    fn is_every(&self) -> bool {
+        *self == SignupOwnAgents::Every
+    }
+}
+
 /// The sign-up gate (issue #295). The section as a whole is off until it is written.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3259,6 +3280,10 @@ pub struct Signup {
     /// admits them only when it says `allow`. With `mode: verify` it is required.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hook: Option<SignupHook>,
+    /// Which of a person's own agents need a proof with `mode: verify`: `every` (the default) or `commands`, which lets
+    /// a cloud agent of the kind `folder` run without one. Refused with `invite_only`, which asks for no proof.
+    #[serde(default, skip_serializing_if = "SignupOwnAgents::is_every")]
+    pub own_agents: SignupOwnAgents,
 }
 
 impl Default for Signup {
@@ -3267,6 +3292,7 @@ impl Default for Signup {
             mode: SignupMode::InviteOnly,
             invite_days: DEFAULT_SIGNUP_INVITE_DAYS,
             hook: None,
+            own_agents: SignupOwnAgents::Every,
         }
     }
 }

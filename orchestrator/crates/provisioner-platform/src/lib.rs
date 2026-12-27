@@ -103,6 +103,9 @@ pub struct PlatformConfig {
     pub server_ca_pem: Option<String>,
     /// The agent form of each kind, without `name`, `owner`, `account` and `suspend`.
     pub forms: HashMap<AgentKind, Value>,
+    /// The form of each kind of cloud agent a person may make (ADR 0131), without what the adapter sets. It is
+    /// apart from [`forms`](Self::forms): the deployment's own coder and a coder a person makes differ.
+    pub cloud_agent_forms: HashMap<CloudAgentKind, Value>,
     /// The models a cloud agent's form may name (ADR 0131), by the id the person's form carries.
     pub cloud_agent_models: Vec<CloudAgentModel>,
     /// How long one request may take.
@@ -149,6 +152,7 @@ impl PlatformConfig {
             auth,
             server_ca_pem: None,
             forms: HashMap::new(),
+            cloud_agent_forms: HashMap::new(),
             cloud_agent_models: Vec::new(),
             timeout: Duration::from_secs(5),
             ready_timeout: Duration::from_secs(120),
@@ -165,9 +169,15 @@ impl PlatformConfig {
         self
     }
 
-    /// Sets the models a cloud agent's form may name (ADR 0131). The form of a cloud agent is
-    /// [`with_form`](Self::with_form) of [`AgentKind::Folder`]: the deployment's defaults, which the
-    /// person's instructions, model, title and description are merged into.
+    /// Sets the form of the cloud agents of `kind` (ADR 0131, a JSON object): the deployment's defaults, which
+    /// the person's instructions, model, title, description and skills are merged into.
+    #[must_use]
+    pub fn with_cloud_agent_form(mut self, kind: CloudAgentKind, form: Value) -> Self {
+        self.cloud_agent_forms.insert(kind, form);
+        self
+    }
+
+    /// Sets the models a cloud agent's form may name (ADR 0131).
     #[must_use]
     pub fn with_cloud_agent_models(mut self, models: Vec<CloudAgentModel>) -> Self {
         self.cloud_agent_models = models;
@@ -238,6 +248,11 @@ pub enum BuildError {
     /// A form is not a JSON object, or sets a field the adapter owns.
     #[error("the form of {0:?} must be a JSON object without name, owner, account or suspend")]
     BadForm(AgentKind),
+    /// The same of the form of a cloud agent.
+    #[error(
+        "the cloud agent form of {0:?} must be a JSON object without name, owner, account or suspend"
+    )]
+    BadCloudAgentForm(CloudAgentKind),
     /// The HTTP client could not be built.
     #[error("cannot build the platform HTTP client")]
     Http(#[source] BoxError),
@@ -357,6 +372,7 @@ pub struct PlatformProvisioner {
     auth: PlatformAuth,
     clock: Arc<dyn Clock>,
     forms: HashMap<AgentKind, Value>,
+    cloud_agent_forms: HashMap<CloudAgentKind, Value>,
     cloud_agent_models: Vec<CloudAgentModel>,
     ready_timeout: Duration,
     poll_interval: Duration,
@@ -381,14 +397,18 @@ impl PlatformProvisioner {
         if !ok {
             return Err(BuildError::BadUrl);
         }
-        for (kind, form) in &cfg.forms {
-            let object = form.as_object().ok_or(BuildError::BadForm(*kind))?;
-            if ["name", "owner", "account", "suspend"]
-                .iter()
-                .any(|k| object.contains_key(*k))
-            {
-                return Err(BuildError::BadForm(*kind));
-            }
+        let bad = |form: &Value| {
+            form.as_object().is_none_or(|object| {
+                ["name", "owner", "account", "suspend"]
+                    .iter()
+                    .any(|k| object.contains_key(*k))
+            })
+        };
+        if let Some((kind, _)) = cfg.forms.iter().find(|(_, form)| bad(form)) {
+            return Err(BuildError::BadForm(*kind));
+        }
+        if let Some((kind, _)) = cfg.cloud_agent_forms.iter().find(|(_, form)| bad(form)) {
+            return Err(BuildError::BadCloudAgentForm(*kind));
         }
         let mut roots = Vec::new();
         if let Some(pem) = &cfg.server_ca_pem {
@@ -415,6 +435,7 @@ impl PlatformProvisioner {
             auth: cfg.auth,
             clock: cfg.clock,
             forms: cfg.forms,
+            cloud_agent_forms: cfg.cloud_agent_forms,
             cloud_agent_models: cfg.cloud_agent_models,
             ready_timeout: cfg.ready_timeout,
             poll_interval: cfg.poll_interval,
@@ -831,7 +852,7 @@ fn slug_of(body: &Value) -> Option<&str> {
 }
 
 impl PlatformProvisioner {
-    /// The platform's form of the cloud agent `id`: the deployment's folder form with the person's
+    /// The platform's form of the cloud agent `id`: the deployment's form of its kind with the person's
     /// parts merged in. The audience is never set (administrators only in the platform's registry):
     /// a person's own agents are listed to them through the orchestrator alone.
     fn cloud_agent_form(
@@ -841,7 +862,7 @@ impl PlatformProvisioner {
         id: &CloudAgentId,
         form: &CloudAgentForm,
     ) -> Result<Value, CloudAgentsError> {
-        if form.kind != CloudAgentKind::Folder || id.owner() != owner.as_str() {
+        if id.owner() != owner.as_str() {
             return Err(CloudAgentsError::Invalid);
         }
         let model = self
@@ -850,8 +871,8 @@ impl PlatformProvisioner {
             .find(|m| m.id == form.model)
             .ok_or(CloudAgentsError::Invalid)?;
         let mut body = self
-            .forms
-            .get(&AgentKind::Folder)
+            .cloud_agent_forms
+            .get(&form.kind)
             .cloned()
             .ok_or(CloudAgentsError::Invalid)?;
         let object = body.as_object_mut().ok_or(CloudAgentsError::Invalid)?;
@@ -886,7 +907,7 @@ impl PlatformProvisioner {
             .or_insert_with(|| json!({}))
             .as_object_mut()
             .ok_or(CloudAgentsError::Invalid)?;
-        agent.insert("kind".into(), json!("folder"));
+        agent.insert("kind".into(), json!(form.kind.as_str()));
         let files = agent
             .entry("files")
             .or_insert_with(|| json!({}))

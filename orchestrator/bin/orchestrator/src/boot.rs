@@ -766,10 +766,14 @@ fn app_config_of(
                 }
                 .into());
             };
-            app_config.proof = Some(orch_app::ProofSettings::new(
+            let proof = orch_app::ProofSettings::new(
                 orch_store_postgres::PgSignupProofs::from_pool(store.pool().clone()),
                 Arc::new(signup_hook(hook)?),
-            ));
+            );
+            app_config.proof = Some(match signup.own_agents {
+                orch_config::SignupOwnAgents::Every => proof,
+                orch_config::SignupOwnAgents::Commands => proof.for_commands_only(),
+            });
             tracing::info!("a first run asks the operator's hook (signup.mode verify)");
         }
         Some(signup) => {

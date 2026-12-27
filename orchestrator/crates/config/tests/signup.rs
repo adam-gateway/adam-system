@@ -7,7 +7,7 @@ mod support;
 
 use orch_config::{
     DEFAULT_SIGNUP_HOOK_TIMEOUT_MS, DEFAULT_SIGNUP_INVITE_DAYS, MAX_SIGNUP_INVITE_DAYS, Signup,
-    SignupMode,
+    SignupMode, SignupOwnAgents,
 };
 use support::{Fake, lines, load};
 
@@ -222,5 +222,26 @@ fn verify_without_a_hook_is_refused_naming_it() {
     assert!(
         errors.iter().any(|l| l.contains("signup.hook")),
         "{errors:?}"
+    );
+}
+
+#[test]
+fn which_of_a_persons_own_agents_need_a_proof_is_a_setting_of_verify_alone() {
+    let own = |text: &str| {
+        let valid = load(&format!("{MINIMAL}{text}"), &hook_env()).unwrap();
+        valid.config.signup.unwrap().own_agents
+    };
+    assert_eq!(own(VERIFY), SignupOwnAgents::Every);
+    assert_eq!(
+        own(&format!("{VERIFY}  ownAgents: commands\n")),
+        SignupOwnAgents::Commands
+    );
+    let got = lines(load(
+        &format!("{MINIMAL}signup: {{ ownAgents: commands }}\n"),
+        &env(),
+    ));
+    assert!(
+        got.iter().any(|l| l.contains("signup.ownAgents")),
+        "{got:#?}"
     );
 }

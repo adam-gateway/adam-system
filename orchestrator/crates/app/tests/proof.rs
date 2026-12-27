@@ -13,17 +13,21 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_app::{
-    AgentScope, AppConfig, AppError, Creation, GateLayer, Inbound, KillSwitchSettings, NewThread,
-    Permission, Policy, ProofSettings, Provisioning, Requester, RoleGrant, SignupRefusal,
+    AgentDirectory, AgentEntry, AgentScope, AppConfig, AppError, Creation, GateLayer, Inbound,
+    KillSwitchSettings, KombiModels, NewThread, Permission, Policy, ProofSettings, Provisioning,
+    Requester, RoleGrant, SignupRefusal,
 };
 use orch_core::{
     Actor, AgentId, AgentTaskState, AgentUpdate, AskLimits, AskOutcome, Caller, Classify,
-    ErrorClass, EventBody, Input, Mention, SandboxDeclaration, SandboxSize, ThreadId, ThreadState,
-    Unproven, UserId,
+    CloudAgentForm, CloudAgentId, CloudAgentKind, ErrorClass, EventBody, Input, Mention,
+    SandboxDeclaration, SandboxSize, ThreadId, ThreadState, Unproven, UserId,
 };
-use orch_ports::memory::{Call, MemoryPersonBlocks, MemoryProvisioner, MemorySignupProofs};
+use orch_ports::memory::{
+    Call, MemoryCloudAgentStore, MemoryPersonBlocks, MemoryProvisioner, MemorySignupProofs,
+};
 use orch_ports::{
-    AgentKind, AgentProvisioner as _, Principal, Role, SignupProofs as _, ThreadStore as _,
+    AgentEndpoint, AgentKind, AgentProvisioner as _, CloudAgentStore as _, Principal, Role,
+    SignupProofs as _, ThreadStore as _,
 };
 use orch_signup_hook::{FirstRun, FirstRunHook, HookError, Verdict};
 use support::*;
@@ -372,6 +376,65 @@ async fn an_agent_of_ones_own_is_not_made_before_the_proof() {
     unproven(&start(&app, &alice, "coder").await.unwrap_err());
     assert_eq!(made.state(&owner, AgentKind::Coder).await.unwrap(), None);
     assert_eq!(mode.asked().len(), 1);
+}
+
+/// The mode with `signup.ownAgents: commands`: the folder agent a person made is open, their coder is not.
+#[tokio::test]
+async fn a_coder_a_person_made_needs_the_proof_and_a_folder_agent_does_not() {
+    let owner_key = Provisioning::owner_of(&alice());
+    let rows = MemoryCloudAgentStore::new();
+    let mut ids = BTreeMap::new();
+    for (kind, suffix) in [
+        (CloudAgentKind::Folder, "aaaaaa"),
+        (CloudAgentKind::Coder, "bbbbbb"),
+    ] {
+        let id = CloudAgentId::new(owner_key.as_str(), suffix).unwrap();
+        let form = CloudAgentForm {
+            kind,
+            ..orch_ports::testkit::cloud_agents::form("mine")
+        };
+        rows.insert(
+            &alice(),
+            &id,
+            &form,
+            orch_ports::Clock::now(&orch_ports::SystemClock),
+        )
+        .await
+        .unwrap();
+        ids.insert(kind, id);
+    }
+    for (commands_only, asked) in [(true, [0, 1]), (false, [1, 1])] {
+        for (kind, asked) in [CloudAgentKind::Folder, CloudAgentKind::Coder]
+            .into_iter()
+            .zip(asked)
+        {
+            let w = world();
+            let mode = Mode::new(no());
+            let mut cfg = mode.config();
+            if commands_only {
+                cfg.proof = cfg.proof.map(ProofSettings::for_commands_only);
+            }
+            cfg.kombi_models = Some(KombiModels::new(rows.clone()));
+            let agents = ids.values().map(|id| AgentEntry {
+                endpoint: AgentEndpoint::a2a(
+                    AgentId::new(id.as_str()),
+                    "https://mine.example.com/.well-known/agent-card.json".to_owned(),
+                    None,
+                ),
+                name: "Mine".to_owned(),
+            });
+            let app = w.app_with_directory(cfg, AgentDirectory::new(agents.collect()));
+            let got = start(&app, &alice(), ids[&kind].as_str()).await;
+            assert_eq!(
+                mode.asked().len(),
+                asked,
+                "{kind:?} {commands_only}: {got:?}"
+            );
+            if asked == 1 {
+                unproven(&got.unwrap_err());
+            }
+        }
+    }
 }
 
 async fn apply(app: &TestApp, id: ThreadId, input: Input) {

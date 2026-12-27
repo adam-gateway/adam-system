@@ -1430,6 +1430,14 @@ missing identity must fail the render rather than silently serve a link another 
 {{- if not (kindIs "invalid" $su.inviteDays) -}}
 {{- include "agentic.checkWhole" (dict "name" "orchestrator.signup.inviteDays" "value" $su.inviteDays "min" 1 "max" 90) -}}
 {{- end -}}
+{{- if not (kindIs "invalid" $su.ownAgents) -}}
+{{- if not (has (toString $su.ownAgents) (list "every" "commands")) -}}
+{{- fail (printf "orchestrator.signup.ownAgents must be every or commands, got %v" $su.ownAgents) -}}
+{{- end -}}
+{{- if ne (toString $su.mode) "verify" -}}
+{{- fail "orchestrator.signup.ownAgents is for orchestrator.signup.mode verify: invite_only asks for no proof" -}}
+{{- end -}}
+{{- end -}}
 {{- if $su.hook.url -}}
 {{- if not (regexMatch "^https://[^/?#@[:space:]]+([/?][^#[:space:]]*)?$" (toString $su.hook.url)) -}}
 {{- fail (printf "orchestrator.signup.hook.url must be an https URL with a host, no user name or password and no fragment, got %v" $su.hook.url) -}}
