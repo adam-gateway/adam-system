@@ -1,7 +1,7 @@
 //! The examples of the shared projects contract (`docs/api/examples/shared-projects/calls.json`) are what the schema and
 //! the route table say: each procedure has exactly one, its arguments reach the handler as the example's request, and its
 //! answer reads as the procedure's type and comes back unchanged.
-#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used)]
+#![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use std::collections::BTreeSet;
 
@@ -125,6 +125,54 @@ async fn an_example_is_what_its_procedure_sends_and_answers() {
         let text = String::from_utf8_lossy(&bytes);
         assert_eq!(status, StatusCode::OK, "{name}: {text}");
         let mut got: Value = serde_json::from_slice(&bytes).unwrap();
+        orch_rpc::route::strip_nulls(&mut got);
+        assert_eq!(got, answer, "{name}");
+    }
+}
+
+/// The app makes these calls by their names: plain CBOR both ways, no `Cratestack-Contract`, and an answer read as JSON
+/// values, which hold no bytes. So the ids of every answer are text.
+#[tokio::test]
+async fn a_call_by_name_in_cbor_reads_the_same_answer() {
+    for example in examples() {
+        let name = example["procedure"].as_str().unwrap().to_owned();
+        let route = PROJECTS.iter().find(|route| route.name == name).unwrap();
+        let args = arguments(route, &example);
+        let answer = example.get("answer").cloned().unwrap_or_else(|| json!({}));
+        let accept = if answer.is_array() {
+            "application/cbor-seq"
+        } else {
+            "application/cbor"
+        };
+        let mut body = Vec::new();
+        ciborium::into_writer(&args, &mut body).unwrap();
+        let internal = Router::new().fallback(move |request| handler(example.clone(), request));
+        let call = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/rpc/procedure.{name}"))
+            .header(header::CONTENT_TYPE, "application/cbor")
+            .header(header::ACCEPT, accept)
+            .body(Body::from(body))
+            .unwrap();
+        let response = orch_rpc::chat_router(internal)
+            .layer(from_fn(identity))
+            .oneshot(call)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK, "{name}");
+        let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+        let mut rest = bytes.as_ref();
+        let mut items = Vec::new();
+        while !rest.is_empty() {
+            let item: Value = ciborium::from_reader(&mut rest)
+                .unwrap_or_else(|error| panic!("{name} is not plain values: {error}"));
+            items.push(item);
+        }
+        let mut got = if answer.is_array() {
+            Value::Array(items)
+        } else {
+            items.remove(0)
+        };
         orch_rpc::route::strip_nulls(&mut got);
         assert_eq!(got, answer, "{name}");
     }
