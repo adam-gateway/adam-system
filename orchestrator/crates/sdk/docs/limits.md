@@ -6,5 +6,5 @@ The generated types read and write the REST API's JSON with these exceptions, wh
 - **A list that may be absent is `Json`.** The schema language has no optional list (`String[]?` does not parse) and a required list fails to read when missing. Such members (`aliases`, `tags`, `audience`, ...) are `Json?`.
 - **A union is `Json`:** `handoffApproval`, `place`, the AG-UI events and `RunAgentInput`.
 - **`null` and absent are one.** `patchThread` cannot clear `model` or `reasoningEffort` with `null`, as the REST body can.
-- **Timestamps are `String`**, RFC 3339 text, because `DateTime` writes the fraction differently.
+- **An id that is always a UUID is `Uuid`, a time is `DateTime`.** Compare times as instants: `DateTime` writes a fraction of 3, 6 or 9 digits, and the REST side trims its zeros. An id of another form stays `String`.
 - **Names with a dot or hyphen are `String`**, not an enum: `Permission.permission`, `TeamMember.history`.

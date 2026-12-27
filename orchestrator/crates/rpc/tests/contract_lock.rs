@@ -40,6 +40,9 @@ use orch_ports::Principal;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+/// The id of the thread every handler here answers.
+const THREAD: &str = "0192b3a4-0000-7000-8000-000000000001";
+
 fn schema_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../schema")
 }
@@ -402,7 +405,7 @@ async fn echo(request: Request) -> Response {
 
 fn thread(seen: &Value) -> Value {
     json!({
-        "id": "t1", "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
+        "id": THREAD, "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
         "state": "queued", "createdAt": "2026-12-05T00:00:00Z", "updatedAt": "2026-12-05T00:00:00Z",
         "lastSeq": 7, "tools": seen,
         "main": true,
@@ -470,10 +473,10 @@ async fn app_call(
 fn arguments(procedure: &str) -> Value {
     match procedure {
         "listThreads" => json!({}),
-        "getThread" => json!({"threadId": "t1"}),
-        "patchThread" => json!({"threadId": "t1", "body": {"title": "renamed"}}),
-        "arrangeThread" => json!({"threadId": "t1", "body": {"pinned": true}}),
-        "forkThread" => json!({"threadId": "t1", "body": {"after": 1}}),
+        "getThread" => json!({"threadId": THREAD}),
+        "patchThread" => json!({"threadId": THREAD, "body": {"title": "renamed"}}),
+        "arrangeThread" => json!({"threadId": THREAD, "body": {"pinned": true}}),
+        "forkThread" => json!({"threadId": THREAD, "body": {"after": 1}}),
         "searchThreads" => json!({"body": {"q": "plan"}}),
         other => panic!("{other}"),
     }
@@ -541,7 +544,7 @@ async fn an_installed_app_of_an_older_release_is_served_and_reads_the_answer() {
         let named = json_from_compact(&tables, node, &body).unwrap();
         let named: Value = serde_json::from_slice(&named).unwrap();
         let thread = named.as_array().map_or(&named, |items| &items[0]);
-        assert_eq!(thread["id"], "t1", "{procedure}: {thread}");
+        assert_eq!(thread["id"], THREAD, "{procedure}: {thread}");
         assert_eq!(thread["lastSeq"], 7, "{procedure}: {thread}");
         assert!(
             thread.get("main").is_none() && thread.get("team").is_none(),
@@ -551,7 +554,7 @@ async fn an_installed_app_of_an_older_release_is_served_and_reads_the_answer() {
         // WRITE: what the app sent reached the handler under the names of the current contract
         if procedure == "patchThread" {
             let seen = &thread["tools"];
-            assert_eq!(seen["path"], "/api/threads/t1", "{seen}");
+            assert_eq!(seen["path"], format!("/api/threads/{THREAD}"), "{seen}");
             assert_eq!(seen["body"], json!({"title": "renamed"}), "{seen}");
         }
     }
@@ -624,4 +627,152 @@ async fn a_list_in_compact_keys_is_gzipped_when_it_is_on() {
     let mut read = Vec::new();
     std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&small[..]), &mut read).unwrap();
     assert_eq!(read, plain);
+}
+
+// ------------------------------------------------------------------ ids and times, for the apps that know them as text
+
+/// The digests of three procedures of the last contract whose ids and times were `String` (2026-12-26), pinned for the
+/// same reason as [`INSTALLED_APP`].
+const TEXT_IDS: [(&str, &str); 3] = [
+    (
+        "getThread",
+        "59ee2fdef61fdc0ec44fc91e3424791014197d78261ded6822a1c019b7ed91ab",
+    ),
+    (
+        "listThreads",
+        "bcb5c7de38768324d16c453c6ab0485933f20b14d2c7871cdb717174a1cf568f",
+    ),
+    (
+        "listThreadChanges",
+        "c4c77aff0450730407ec295a44ddf8962d4267d49136e944e0833c464c0e93e9",
+    ),
+];
+
+/// A thread forked from another one: an id in the answer, and one in a struct inside it.
+fn forked() -> Value {
+    let mut thread = thread(&json!([]));
+    thread["forkedFrom"] = json!({"threadId": THREAD, "seq": 3, "kind": "fork"});
+    thread
+}
+
+fn with_ids() -> Router {
+    let changes = || async {
+        axum::Json(json!({
+            "changed": [forked()], "removed": [THREAD], "cursor": "c", "more": false, "reset": false,
+        }))
+    };
+    let calls = Router::new()
+        .route(
+            "/api/threads",
+            get(|| async { axum::Json(json!([forked()])) }),
+        )
+        .route("/api/thread-changes", get(changes))
+        .route("/api/threads/{id}", get(|| async { axum::Json(forked()) }));
+    orch_rpc::chat_router(calls).layer(from_fn(identity))
+}
+
+/// The ids in a CBOR value, however deep: how many are the thread's 16 bytes, and how many its text. Every other byte
+/// string is a failure.
+fn count_ids(value: &ciborium::Value, bytes: &mut usize, text: &mut usize) {
+    use ciborium::Value as Cbor;
+    match value {
+        Cbor::Bytes(id) => {
+            assert_eq!(uuid::Uuid::from_slice(id).unwrap().to_string(), THREAD);
+            *bytes += 1;
+        }
+        Cbor::Text(id) if id == THREAD => *text += 1,
+        Cbor::Array(items) => items.iter().for_each(|item| count_ids(item, bytes, text)),
+        Cbor::Map(fields) => fields
+            .iter()
+            .for_each(|(_, item)| count_ids(item, bytes, text)),
+        _ => {}
+    }
+}
+
+/// Calls `procedure` in CBOR as the client whose contract is `selector`, and counts the ids of the answer.
+async fn ids_of(
+    procedure: &str,
+    selector: &[u8; 32],
+    compact: bool,
+    id: ciborium::Value,
+) -> (usize, usize) {
+    let (sent, accepted) = match (compact, procedure) {
+        (true, "listThreads") => (COMPACT_CBOR, COMPACT_CBOR_SEQ),
+        (true, _) => (COMPACT_CBOR, COMPACT_CBOR),
+        (false, "listThreads") => ("application/cbor", "application/cbor-seq"),
+        (false, _) => ("application/cbor", "application/cbor"),
+    };
+    let name = if compact {
+        ciborium::Value::from(0)
+    } else {
+        ciborium::Value::from("threadId")
+    };
+    let args = if procedure == "getThread" {
+        vec![(name, id)]
+    } else {
+        Vec::new()
+    };
+    let mut body = Vec::new();
+    ciborium::ser::into_writer(&ciborium::Value::Map(args), &mut body).unwrap();
+    let request = Request::builder()
+        .method(Method::POST)
+        .uri(format!("/rpc/procedure.{procedure}"))
+        .header(header::CONTENT_TYPE, sent)
+        .header(header::ACCEPT, accepted)
+        .header(
+            CONTRACT_HEADER,
+            ContractSelector::of(selector).to_header_value(),
+        )
+        .body(Body::from(body))
+        .unwrap();
+    let response = with_ids().oneshot(request).await.unwrap();
+    let status = response.status();
+    let content_type = response.headers()[header::CONTENT_TYPE].clone();
+    let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "{procedure}: {}",
+        String::from_utf8_lossy(&body)
+    );
+    assert_eq!(content_type, accepted, "{procedure}");
+    let (mut bytes, mut text) = (0, 0);
+    let mut rest = body.as_ref();
+    while !rest.is_empty() {
+        let item: ciborium::Value = ciborium::de::from_reader(&mut rest).unwrap();
+        count_ids(&item, &mut bytes, &mut text);
+    }
+    (bytes, text)
+}
+
+/// An app that was built when ids were `String` sends text and reads text, in the answer, in a struct inside it and in
+/// a list, with numbered and with named members. An app built with today's contract reads 16 bytes in the same places.
+#[tokio::test]
+async fn an_app_that_knows_ids_as_text_is_sent_text_and_a_current_one_16_bytes() {
+    let current = cratestack_core::op_contract_digests(&read_schema(&schema_dir(), "chat"));
+    for (procedure, hex) in TEXT_IDS {
+        let ids = if procedure == "listThreadChanges" {
+            3
+        } else {
+            2
+        };
+        let op = format!("procedure.{procedure}");
+        let (_, today) = current.iter().find(|(name, _)| *name == op).unwrap();
+        let id = uuid::Uuid::parse_str(THREAD).unwrap();
+        for compact in [true, false] {
+            let old = ids_of(procedure, &digest(hex), compact, THREAD.into()).await;
+            assert_eq!(
+                old,
+                (0, ids),
+                "{procedure}, compact {compact}: (bytes, text)"
+            );
+            let id = ciborium::Value::Bytes(id.as_bytes().to_vec());
+            let new = ids_of(procedure, today, compact, id).await;
+            assert_eq!(
+                new,
+                (ids, 0),
+                "{procedure}, compact {compact}: (bytes, text)"
+            );
+        }
+    }
 }

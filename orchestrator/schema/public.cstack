@@ -8,7 +8,7 @@ datasource db {
   provider = "none"
 }
 
-transport rpc
+transport rpc packed
 
 import "shared/sharing.cstack"
 import "shared/agui.cstack"
@@ -32,14 +32,17 @@ procedure getPublicSharedThread(token: String): SharedThread
 // GET /agui/public/shared/{token}/history
 procedure getPublicSharedThreadHistory(token: String, before: Int?, limit: Int?, since: Int?, after: Int?): HistoryPage
   @allow(true)
+  @no_share
 
 // GET /agui/public/shared/{token}/connect
 procedure connectPublicSharedThread(token: String, lastEventId: Int?, mode: ConnectMode?): AguiFrame[]
   @allow(true)
   @stream
+  @no_share
 
 // GET /api/public/shared/{token}/artifacts/{sha256}[?download=1]: a file of a public thread, only when
 // `sharing.public.files` says so and only one the thread's log names.
 procedure readPublicSharedArtifact(token: String, sha256: String, download: Boolean?): FileFrame[]
   @allow(true)
   @stream
+  @no_share

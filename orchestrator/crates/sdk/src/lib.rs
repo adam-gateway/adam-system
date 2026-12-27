@@ -30,7 +30,8 @@
 #[cfg(feature = "codec-json")]
 pub use cratestack::client_rust::JsonCodec;
 pub use cratestack::client_rust::{
-    AuthorizationRequest, CborCodec, ClientConfig, ClientError, CratestackClient, RequestAuthorizer,
+    AuthorizationRequest, CborCodec, ClientConfig, ClientError, CompactStart, CratestackClient,
+    RequestAuthorizer,
 };
 pub use url::Url;
 

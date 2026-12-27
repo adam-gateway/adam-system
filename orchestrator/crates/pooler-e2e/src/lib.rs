@@ -74,11 +74,16 @@ fn holds_string(value: &Value, needle: &str) -> bool {
     }
 }
 
+/// The id a script names, as the client's calls take it.
+fn uuid(id: &str) -> Result<uuid::Uuid, Fail> {
+    id.parse().map_err(|e| format!("{id} is not a UUID: {e}"))
+}
+
 async fn thread_of(client: &chat::client::Client, thread: &str) -> Result<chat::Thread, Fail> {
     client
         .procedures()
         .get_thread(&chat::procedures::get_thread::Args {
-            threadId: thread.to_owned(),
+            threadId: uuid(thread)?,
         })
         .await
         .map_err(|e| format!("getThread {thread}: {e}"))
@@ -178,7 +183,7 @@ pub async fn execute(
             let (thread, title) = (arg(args, 1, "THREAD")?, arg(args, 2, "TITLE")?);
             let patched = procedures
                 .patch_thread(&chat::procedures::patch_thread::Args {
-                    threadId: thread.clone(),
+                    threadId: uuid(&thread)?,
                     body: chat::ThreadPatch {
                         title: Some(title.clone()),
                         description: None,
@@ -196,6 +201,7 @@ pub async fn execute(
         "title" => thread_of(&client, &arg(args, 1, "THREAD")?).await?.title,
         "list" => {
             let (thread, title) = (arg(args, 1, "THREAD")?, arg(args, 2, "TITLE")?);
+            let id = uuid(&thread)?;
             let mut listing = procedures
                 .list_threads(&chat::procedures::list_threads::Args {
                     limit: None,
@@ -209,7 +215,7 @@ pub async fn execute(
             let mut found = false;
             while let Some(item) = listing.recv().await {
                 let item = item.map_err(|e| format!("listThreads: {e}"))?;
-                found |= item.id == thread && item.title == title;
+                found |= item.id == id && item.title == title;
             }
             if !found {
                 return Err(format!(
@@ -223,7 +229,7 @@ pub async fn execute(
             // A file is a stream of frames (ADR 0133): the head, then the pieces of the JSON document.
             let mut frames = procedures
                 .export_thread(&chat::procedures::export_thread::Args {
-                    threadId: thread.clone(),
+                    threadId: uuid(&thread)?,
                     webRevision: None,
                 })
                 .await

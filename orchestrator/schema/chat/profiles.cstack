@@ -8,12 +8,12 @@ part of "../chat.cstack"
 //
 // The person's key (the owner key: normally the e-mail) is in the body, never in the path.
 
-/// `assignedBy` is the operator's key. Times are RFC 3339 text.
+/// `assignedBy` is the operator's key.
 type ProfileAssignmentView {
   person String
   profile String
   assignedBy String
-  assignedAt String
+  assignedAt DateTime
 }
 
 /// `profiles` are the names the file defines. `assignments` are the newest 500.
@@ -46,3 +46,4 @@ mutation procedure unassignProfile(body: UnassignProfileRequest): NoContent
 // GET /api/admin/limit-profiles. The permission `admin`. 404 `limits_disabled`.
 procedure listProfileAssignments(): ProfileAssignments
   @allow(auth() != null)
+  @no_share

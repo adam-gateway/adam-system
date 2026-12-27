@@ -173,14 +173,14 @@ enum CloudAgentInvitationState {
 }
 
 /// An invitation as the creator of the agent lists it. `label` is the creator's own note of whom it is for, and
-/// no member reads it. It says that somebody accepted, never who. The times are RFC 3339.
+/// no member reads it. It says that somebody accepted, never who.
 type CloudAgentInvitation {
-  id String
+  id Uuid
   label String
   state CloudAgentInvitationState
-  createdAt String
-  expiresAt String
-  acceptedAt String?
+  createdAt DateTime
+  expiresAt DateTime
+  acceptedAt DateTime?
 }
 
 /// An invitation just made. `code` is shown this once: the creator hands it to one person. Whoever holds it can
@@ -220,20 +220,24 @@ type SkillMarketplaceList {
 // GET /api/cloud-agents
 procedure listMyCloudAgents(): CloudAgent[]
   @allow(auth() != null)
+  @no_share
 
 // GET /api/cloud-agents/offer
 procedure getCloudAgentOffer(): CloudAgentOffer
   @allow(auth() != null)
+  @no_share
 
 // POST /api/cloud-agents (201). Checks the form, makes the agent on the platform and answers it at once, in
 // state `starting`. One create or delete of a person at a time.
 mutation procedure createCloudAgent(body: CloudAgentForm): CloudAgent
   @allow(auth() != null)
+  @no_share
 
 // PUT /api/cloud-agents/{id}. Checks the form as a create does and changes the caller's agent: it keeps its id,
 // its row and its threads.
 mutation procedure updateCloudAgent(id: String, body: CloudAgentForm): CloudAgent
   @allow(auth() != null)
+  @no_share
 
 // DELETE /api/cloud-agents/{id} (204). Another person's id is 404 `cloud_agent_not_found`.
 mutation procedure deleteCloudAgent(id: String): NoContent
@@ -252,22 +256,25 @@ procedure getCloudAgentAccess(id: String): CloudAgentAccess
 // GET /api/shared-cloud-agents. The agents other people share with the caller, by id.
 procedure listSharedCloudAgents(): SharedCloudAgent[]
   @allow(auth() != null)
+  @no_share
 
 // POST /api/shared-cloud-agents. Accepts an invitation. A person who is a member already gets the agent again and
 // the invitation stays open. 404 `cloud_agent_invitation_not_found` for every code that opens nothing.
 mutation procedure acceptCloudAgentInvitation(body: AcceptCloudAgentInvitationRequest): SharedCloudAgent
   @allow(auth() != null)
+  @no_share
 
 // GET /api/cloud-agents/{id}/invitations. The creator's alone: a member gets 404 `cloud_agent_not_found`.
 procedure listCloudAgentInvitations(id: String): CloudAgentInvitation[]
   @allow(auth() != null)
+  @no_share
 
 // POST /api/cloud-agents/{id}/invitations (201).
 mutation procedure createCloudAgentInvitation(id: String, body: CreateCloudAgentInvitationRequest): CloudAgentInvitationIssued
   @allow(auth() != null)
 
 // DELETE /api/cloud-agents/{id}/invitations/{invitationId} (204). Who accepted it is out at their next call.
-mutation procedure revokeCloudAgentInvitation(id: String, invitationId: String): NoContent
+mutation procedure revokeCloudAgentInvitation(id: String, invitationId: Uuid): NoContent
   @allow(auth() != null)
 
 // The skills catalogue (read only): the skills a deployment offers to add to a person's own Kombi. It is the
@@ -279,6 +286,7 @@ mutation procedure revokeCloudAgentInvitation(id: String, invitationId: String):
 // number that is not one.
 procedure listSkillMarketplace(query: String?, limit: Int?, offset: Int?): SkillMarketplaceList
   @allow(auth() != null)
+  @no_share
 
 // GET /api/skill-marketplace/{id}. The skill as a Kombi holds it: send it as one entry of a form's `skills`. 404
 // `skill_marketplace_item_not_found` for an id the catalogue does not hold.

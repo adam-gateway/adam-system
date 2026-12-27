@@ -504,11 +504,11 @@ async fn what_the_owners_routes_refuse_and_say() {
         refused(&r, 400, None);
     }
     // somebody else's thread, an administrator included, and one that is not there
-    for (token, target) in [
-        ("bob", id.as_str()),
-        ("root", id.as_str()),
-        ("alice", "0190aaaa-0000-7000-8000-000000000123"),
-        ("alice", "not-a-uuid"),
+    for (token, target, status) in [
+        ("bob", id.as_str(), 404),
+        ("root", id.as_str(), 404),
+        ("alice", "0190aaaa-0000-7000-8000-000000000123", 404),
+        ("alice", "not-a-uuid", 400),
     ] {
         let p = format!("/api/threads/{target}/share");
         let r = h
@@ -519,7 +519,7 @@ async fn what_the_owners_routes_refuse_and_say() {
                 Some(r#"{"visibility":"internal"}"#),
             )
             .await;
-        refused(&r, 404, None);
+        refused(&r, status, None);
         let r = h
             .send(
                 reqwest::Method::POST,
@@ -528,9 +528,9 @@ async fn what_the_owners_routes_refuse_and_say() {
                 None,
             )
             .await;
-        refused(&r, 404, None);
+        refused(&r, status, None);
         let r = h.send(reqwest::Method::DELETE, &p, Some(token), None).await;
-        refused(&r, 404, None);
+        refused(&r, status, None);
     }
     // no identity
     let r = h

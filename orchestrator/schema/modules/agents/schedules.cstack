@@ -4,13 +4,13 @@ part of "../agents.cstack"
 
 // A person's schedules: send a prompt to an agent at chosen times, in one thread of the person's.
 
-/// `kind` is `cron` (with `cron` and `zone`, which defaults to `UTC`) or `at` (with `at`, an RFC 3339
+/// `kind` is `cron` (with `cron` and `zone`, which defaults to `UTC`) or `at` (with `at`, an
 /// instant in the future).
 type ScheduleTimetable {
   kind String
   cron String?
   zone String?
-  at String?
+  at DateTime?
 }
 
 /// What a schedule was made with. `kind` is `person` (the person's own credential; the schedule is allowed what
@@ -18,7 +18,7 @@ type ScheduleTimetable {
 /// key again, its roles, scopes and expiry). `id` is the key's id, for `api_key` only.
 type ScheduleCredential {
   kind String
-  id String?
+  id Uuid?
 }
 
 /// `source` says who keeps the clock: `orchestrator`, or `agent` (the agent keeps it through
@@ -38,16 +38,16 @@ type Schedule {
   agent String
   prompt String
   timetable ScheduleTimetable
-  createdAt String
-  nextDue String?
-  lastFired String?
-  threadId String?
+  createdAt DateTime
+  nextDue DateTime?
+  lastFired DateTime?
+  threadId Uuid?
   credential ScheduleCredential
   state String
   stoppedReason String?
-  stoppedAt String?
+  stoppedAt DateTime?
   lastRefusal String?
-  lastRefusalAt String?
+  lastRefusalAt DateTime?
   pausedByBlock Boolean?
 }
 
@@ -70,6 +70,7 @@ type CreateScheduleRequest {
 // GET /api/schedules
 procedure listSchedules(agent: String?): ScheduleList
   @allow(auth() != null)
+  @no_share
 
 // POST /api/schedules (201)
 mutation procedure createSchedule(body: CreateScheduleRequest): Schedule

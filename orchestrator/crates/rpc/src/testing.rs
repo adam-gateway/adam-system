@@ -638,6 +638,25 @@ fn is_cbor(response: &reqwest::Response) -> bool {
         })
 }
 
+/// A CBOR answer as JSON says it: a `Uuid` is 16 bytes in CBOR, and its text in JSON.
+fn uuids_as_text(value: ciborium::Value) -> ciborium::Value {
+    use ciborium::Value as Cbor;
+    match value {
+        Cbor::Bytes(bytes) => match uuid::Uuid::from_slice(&bytes) {
+            Ok(id) => Cbor::Text(id.to_string()),
+            Err(_) => Cbor::Bytes(bytes),
+        },
+        Cbor::Array(items) => Cbor::Array(items.into_iter().map(uuids_as_text).collect()),
+        Cbor::Map(fields) => Cbor::Map(
+            fields
+                .into_iter()
+                .map(|(name, value)| (name, uuids_as_text(value)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 /// A CBOR answer as the JSON answer a test reads.
 async fn cbor_as_json(upstream: reqwest::Response) -> reqwest::Response {
     let status = upstream.status();
@@ -645,7 +664,7 @@ async fn cbor_as_json(upstream: reqwest::Response) -> reqwest::Response {
     let bytes = upstream.bytes().await.expect("the answer's body");
     let value: Value = ciborium::de::from_reader::<ciborium::Value, _>(bytes.as_ref())
         .ok()
-        .and_then(|value| value.deserialized().ok())
+        .and_then(|value| uuids_as_text(value).deserialized().ok())
         .unwrap_or(Value::Null);
     response(
         status,

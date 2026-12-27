@@ -12,7 +12,7 @@ enum AccountEraseStatus {
 
 /// What an account erase says it did and cannot do. `threadsErased` counts every thread of the person,
 /// edits and child sessions included. `filesPending` counts the erased threads whose files the purge sweep
-/// still has to erase (the answer does not wait for it). `keptUntil` is RFC 3339 text: when the counts of
+/// still has to erase (the answer does not wait for it). `keptUntil` is when the counts of
 /// the usage ledger, kept without a name, are deleted; it is absent when the person had none. `notErased`
 /// names what no call of this system can erase, in closed words: `backups` (until the operator's retention
 /// ends), `agent_store` (the agent's own store of its context), `model_provider` (the provider that saw the
@@ -22,7 +22,7 @@ type AccountErased {
   status AccountEraseStatus
   threadsErased Int
   filesPending Int
-  keptUntil String?
+  keptUntil DateTime?
   notErased String[]
   identityNote String?
 }

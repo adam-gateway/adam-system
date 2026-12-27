@@ -503,7 +503,7 @@ async fn nobody_reaches_a_file_that_is_not_theirs_and_every_miss_is_the_same_404
     assert_eq!(r.status(), 404);
     assert_eq!(
         h.get(&url(&"not-a-uuid", &sha), Some(ALICE)).await.status(),
-        404
+        400
     );
     // somebody else's thread and a missing one look the same
     let missing = h

@@ -396,16 +396,21 @@ async fn the_codes_a_client_acts_on() {
         .call("POST", "alice", &comments(t), Some(&json!({"text": 5})))
         .await;
     assert_eq!(junk.status, 400);
-    // an id that is no comment
-    let gone = api
-        .call(
-            "POST",
-            "alice",
-            &format!("{}/not-an-id/resolve", comments(t)),
-            Some(&json!({"resolved": true})),
-        )
-        .await;
-    assert_eq!(gone.status, 404);
+    // an id that is no comment, and one that is no UUID
+    for (id, status) in [
+        ("0198c2d4-0000-7000-8000-000000000001", 404),
+        ("not-an-id", 400),
+    ] {
+        let gone = api
+            .call(
+                "POST",
+                "alice",
+                &format!("{}/{id}/resolve", comments(t)),
+                Some(&json!({"resolved": true})),
+            )
+            .await;
+        assert_eq!(gone.status, status, "{id}");
+    }
 }
 
 #[tokio::test]

@@ -304,6 +304,9 @@ fn statement(path: &str, person: &str, numbers: [u64; 3]) -> String {
     URL_SAFE_NO_PAD.encode(parts.concat())
 }
 
+/// An id that nothing has.
+const UNKNOWN: &str = "00000000-0000-7000-8000-000000000998";
+
 const PLEDGE: [u64; 3] = [1, 20_000_000, 2_000_000];
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -409,9 +412,14 @@ async fn a_project_is_made_and_shared() {
         (&access["ownerPersonId"], &access["personId"]),
         (&json!(ana), &joined["me"])
     );
-    api.ask("ben", "GET", &format!("{path}/access?threadId=t-1"), None)
-        .await
-        .refused(404, "project_not_found");
+    api.ask(
+        "ben",
+        "GET",
+        &format!("{path}/access?threadId={UNKNOWN}"),
+        None,
+    )
+    .await
+    .refused(404, "project_not_found");
     assert_eq!(
         api.ask("ben", "GET", "/api/projects", None).await.is(200)[0]["role"],
         "manager"
@@ -441,18 +449,30 @@ async fn a_stranger_learns_nothing_of_a_project() {
             Some(json!({"role": "member"})),
         ),
         ("DELETE", &person, None),
-        ("DELETE", "/people/nobody", None),
+        (
+            "DELETE",
+            "/people/00000000-0000-7000-8000-000000000998",
+            None,
+        ),
         ("GET", "/invitations", None),
         ("POST", "/invitations", Some(json!({}))),
-        ("DELETE", "/invitations/nothing", None),
+        (
+            "DELETE",
+            "/invitations/00000000-0000-7000-8000-000000000998",
+            None,
+        ),
         ("GET", "/pledge", None),
         ("PUT", "/pledge", Some(json!({"statement": "nonsense"}))),
-        ("POST", "/offer", Some(json!({"personId": "nobody"}))),
+        ("POST", "/offer", Some(json!({"personId": UNKNOWN}))),
         ("DELETE", "/offer", None),
         ("POST", "/offer/answer", Some(json!({"accept": false}))),
         ("POST", "/line", None),
         ("GET", "/proposals", None),
-        ("POST", "/proposals/nothing/close", Some(json!({}))),
+        (
+            "POST",
+            "/proposals/00000000-0000-7000-8000-000000000998/close",
+            Some(json!({})),
+        ),
     ] {
         let real = api
             .ask("eve", method, &format!("{path}{at}"), body.clone())
@@ -1011,7 +1031,7 @@ async fn a_suggestion_is_listed_to_its_person_and_ends_once() {
         api.ask("ana", "GET", &listed, None).await.is(200),
         json!([])
     );
-    api.ask("ana", "POST", &close("nothing"), Some(json!({})))
+    api.ask("ana", "POST", &close(UNKNOWN), Some(json!({})))
         .await
         .refused(404, "proposal_not_found");
 
@@ -1044,7 +1064,7 @@ async fn a_suggestion_is_listed_to_its_person_and_ends_once() {
         .refused(404, "project_not_found");
 
     // a chat she cannot read is a chat that is not there, and the suggestion stays open
-    for sent_to in [bens.to_string(), line.to_string(), "nothing".to_owned()] {
+    for sent_to in [bens.to_string(), line.to_string(), UNKNOWN.to_owned()] {
         api.ask(
             "ana",
             "POST",

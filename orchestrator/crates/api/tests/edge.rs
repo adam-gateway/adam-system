@@ -856,8 +856,9 @@ async fn the_export_is_the_owners_alone_and_unknown_threads_are_404() {
     let foreign = get(format!("/api/threads/{id}/export"), Some(BOB)).await;
     let ghost = get(format!("/api/threads/{RANDOM}/export"), Some(ALICE)).await;
     let junk = get("/api/threads/not-a-uuid/export".to_owned(), Some(ALICE)).await;
-    for r in [&foreign, &ghost, &junk] {
-        assert_eq!(r.status(), 404);
+    // an id that is no UUID is refused before the handler looks for a thread
+    for (r, status) in [(&foreign, 404), (&ghost, 404), (&junk, 400)] {
+        assert_eq!(r.status(), status);
         assert_eq!(r.headers()["content-type"], "application/problem+json");
         assert!(r.headers().get("content-disposition").is_none());
     }

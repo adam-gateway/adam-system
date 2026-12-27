@@ -38,9 +38,9 @@ type ThreadJob {
   sha String?
 }
 
-/// A thread as a reader of its share link sees it. Timestamps are RFC 3339 text.
+/// A thread as a reader of its share link sees it.
 type SharedThread {
-  id String
+  id Uuid
   title String
   description String?
   target AgentTarget
@@ -50,6 +50,6 @@ type SharedThread {
   lastSeq Int
   visibility ShareVisibility
   isOwner Boolean
-  createdAt String
-  updatedAt String
+  createdAt DateTime
+  updatedAt DateTime
 }

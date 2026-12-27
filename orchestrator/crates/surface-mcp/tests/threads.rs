@@ -11,8 +11,27 @@ use serde_json::{Value, json};
 use support::*;
 
 /// What the HTTP API answers `user`, sent as the procedure that replaced the old route.
+/// A procedure writes a time with 3, 6 or 9 digits of its second, a tool without the zeros at the end: the same instant.
+fn same_times(mut value: Value) -> Value {
+    match &mut value {
+        Value::String(text) => {
+            if let Ok(at) = text.parse::<jiff::Timestamp>() {
+                *text = at.to_string();
+            }
+        }
+        Value::Array(items) => items
+            .iter_mut()
+            .for_each(|item| *item = same_times(item.take())),
+        Value::Object(fields) => fields
+            .values_mut()
+            .for_each(|item| *item = same_times(item.take())),
+        _ => {}
+    }
+    value
+}
+
 async fn http_get(h: &Harness, user: &str, path: &str) -> Value {
-    orch_rpc::testing::Client::new()
+    let answer = orch_rpc::testing::Client::new()
         .get(format!("{}{path}", h.base))
         .header(orch_api::IDENTITY_HEADER, user)
         .send()
@@ -20,7 +39,8 @@ async fn http_get(h: &Harness, user: &str, path: &str) -> Value {
         .unwrap()
         .json()
         .await
-        .unwrap()
+        .unwrap();
+    same_times(answer)
 }
 
 async fn http_search(h: &Harness, user: &str, body: &Value) -> (u16, Value) {
@@ -32,7 +52,10 @@ async fn http_search(h: &Harness, user: &str, body: &Value) -> (u16, Value) {
         .send()
         .await
         .unwrap();
-    (answer.status().as_u16(), answer.json().await.unwrap())
+    (
+        answer.status().as_u16(),
+        same_times(answer.json().await.unwrap()),
+    )
 }
 
 /// A job that is done, so that nothing about it changes any more.

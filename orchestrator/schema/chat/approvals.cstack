@@ -34,17 +34,18 @@ type PendingApproval {
   argumentsCut Boolean
   run String?
   seq Int
-  at String
+  at DateTime
 }
 
 // POST /api/threads/{threadId}/approvals/{callId} (200). 404 for a thread that is not the caller's; 422 for a
 // `reason` with `allow`, or over 500 characters, or a `callId` out of bounds; 409 `approval_answered` (the text says
 // by whom), `approval_not_waiting`, `approval_of_helper`. The decision reaches the agent typed, by call id, and the
 // call runs at most once. No idempotency key: a retry after a lost reply is `approval_answered`.
-mutation procedure answerApproval(threadId: String, callId: String, body: ApprovalAnswerRequest): ApprovalAnswered
+mutation procedure answerApproval(threadId: Uuid, callId: String, body: ApprovalAnswerRequest): ApprovalAnswered
   @allow(auth() != null)
 
 // GET /api/threads/{threadId}/approvals: the calls that wait, at most one today (the job holds one), as a list.
 // 404 for a thread that is not the caller's.
-procedure listPendingApprovals(threadId: String): PendingApproval[]
+procedure listPendingApprovals(threadId: Uuid): PendingApproval[]
   @allow(auth() != null)
+  @no_share

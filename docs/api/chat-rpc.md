@@ -7,7 +7,10 @@ a hard cutover. The REST paths the pages below name are the handlers behind each
 - `POST /rpc/procedure.<name>` ([`chat.cstack`](../../orchestrator/schema/chat.cstack)) behind the identity layer;
   `POST /public/rpc/procedure.<name>` ([`public.cstack`](../../orchestrator/schema/public.cstack)), no identity.
 - The arguments are one object. Path and query parameters and the headers `promptUserSignature` and `lastEventId` are members
-  named as before. The old JSON body is the member `body`. CBOR, JSON and compact keys are served.
+  named as before. The old JSON body is the member `body`. CBOR, JSON, compact keys and packed bodies are served.
+- An id that is always a UUID is `Uuid` and a time is `DateTime`. In CBOR a `Uuid` is 16 bytes; a client whose `Cratestack-Contract`
+  names an older contract gets the text. A malformed id is refused with `400` before the handler runs.
+- A list says `@share` or `@no_share`: whether the rows of a packed answer may point at a value written before ([`chat.cstack`](../../orchestrator/schema/chat.cstack)).
 - An error is `{code, message, details?}`. The old Problem's `code` leads the message (`thread_active: ...`). Its other members (`at`, `offset`, `offered`...) are the `details`.
 - `runAgent` and the three connects answer a stream of frames (`application/cbor-seq`, ADR 0118); a refusal before it is its one item.
 - Still plain routes: the probes, `/metrics`, the OAuth callback and client metadata, the export, the file upload, the downloads.

@@ -88,7 +88,7 @@ type UserToolServers {
 type UserToolAuthorization {
   authorizeUrl String
   issuer String
-  expiresAt String
+  expiresAt DateTime
 }
 
 /// `secret` is write-only: the token or key of the server, in no response.
@@ -110,10 +110,12 @@ type UpdateUserToolServerRequest {
 // GET /api/tool-servers (a JSON array on the REST side: a list answer here)
 procedure listToolServers(): ToolServer[]
   @allow(auth() != null)
+  @no_share
 
 // GET /api/user-tool-servers
 procedure listUserToolServers(): UserToolServers
   @allow(auth() != null)
+  @share
 
 // POST /api/user-tool-servers (201)
 mutation procedure createUserToolServer(body: CreateUserToolServerRequest): UserToolServer

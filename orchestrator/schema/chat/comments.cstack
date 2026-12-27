@@ -36,21 +36,21 @@ type CommentAnchor {
 type CommentInput {
   anchor CommentAnchor
   text String
-  parentId String?
+  parentId Uuid?
 }
 
 /// `author` is the person's key, or the agent's name (`authorKind` says which: `person` or `agent`). `resolved`
 /// is true for every comment of a thread of comments that is closed.
 type Comment {
-  id String
-  parentId String?
+  id Uuid
+  parentId Uuid?
   anchor CommentAnchor
   author String
   authorKind String
   text String
-  at String
+  at DateTime
   resolved Boolean
-  resolvedAt String?
+  resolvedAt DateTime?
 }
 
 /// Oldest first. `nextCursor` is given back as `cursor` for the next page.
@@ -78,35 +78,37 @@ type PinnedMessage {
 type Pin {
   kind PinKind
   target String
-  at String
+  at DateTime
 }
 
 // POST /api/threads/{threadId}/comments (201). 404 for a thread that is not the caller's and for a message or file
 // the thread does not hold; 422 for a blank or oversized text and `bad_anchor` for an anchor the rules refuse or a
 // reply to nothing or to a reply; 409 `comment_limit` at 1,000 comments.
-mutation procedure createComment(threadId: String, body: CommentInput): Comment
+mutation procedure createComment(threadId: Uuid, body: CommentInput): Comment
   @allow(auth() != null)
 
 // GET /api/threads/{threadId}/comments. Open and resolved, oldest first, 100 a page.
-procedure listComments(threadId: String, cursor: String?, state: CommentState?): CommentPage
+procedure listComments(threadId: Uuid, cursor: String?, state: CommentState?): CommentPage
   @allow(auth() != null)
+  @no_share
 
 // POST /api/threads/{threadId}/comments/{commentId}/resolve. Closes or opens again the whole thread of comments
 // that `commentId` is in, and answers the comment that opened it. A reply to a closed thread opens it again.
-mutation procedure resolveComment(threadId: String, commentId: String, body: ResolveCommentRequest): Comment
+mutation procedure resolveComment(threadId: Uuid, commentId: Uuid, body: ResolveCommentRequest): Comment
   @allow(auth() != null)
 
 // DELETE /api/threads/{threadId}/comments/{commentId} (204). The author's own, and the owner may delete any. A
 // root takes its replies and the pins on them.
-mutation procedure deleteComment(threadId: String, commentId: String): NoContent
+mutation procedure deleteComment(threadId: Uuid, commentId: Uuid): NoContent
   @allow(auth() != null)
 
 // POST /api/threads/{threadId}/pins/{messageId}. Pins or unpins a message of the thread, or with `kind: comment` a
 // comment (then the id is the comment's). At most 20 a thread: 409 `pin_limit`. Pinning what is pinned changes
 // nothing.
-mutation procedure pinMessage(threadId: String, messageId: String, body: PinRequest): PinnedMessage
+mutation procedure pinMessage(threadId: Uuid, messageId: String, body: PinRequest): PinnedMessage
   @allow(auth() != null)
 
 // GET /api/threads/{threadId}/pins. In the order they were made.
-procedure listPins(threadId: String): Pin[]
+procedure listPins(threadId: Uuid): Pin[]
   @allow(auth() != null)
+  @no_share

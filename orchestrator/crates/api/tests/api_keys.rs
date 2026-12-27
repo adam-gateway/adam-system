@@ -288,11 +288,20 @@ async fn who_may_call_and_the_problems_and_their_codes() {
             r.text
         );
     }
-    // a bad id is a 404, the same as a key that never was
+    // an id that is no UUID is refused before a key is looked for
     let bad = api
         .call("ana", "DELETE", "/api/me/api-keys/not-an-id", None)
         .await;
-    assert_eq!(bad.status, 404);
+    assert_eq!(bad.status, 400);
+    let never = api
+        .call(
+            "ana",
+            "DELETE",
+            "/api/me/api-keys/0198c2d4-0000-7000-8000-000000000001",
+            None,
+        )
+        .await;
+    assert_eq!(never.status, 404);
     for _ in 0..10 {
         let ok = api
             .call(

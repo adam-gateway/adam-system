@@ -2861,7 +2861,10 @@ describe("who the session is, and what its roles let it do (ADR 0033), as the mo
     const set = {
       month: "x",
       by: "conversation",
-      groups: [group("a", "First"), group("b")],
+      groups: [
+        group("0192b3a4-0000-7000-8000-0000000000a1", "First"),
+        group("0192b3a4-0000-7000-8000-0000000000b2"),
+      ],
       more: false,
     };
     expect(

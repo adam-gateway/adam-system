@@ -29,6 +29,9 @@ use orch_ports::Principal;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+/// The id of the thread every handler here answers.
+const THREAD: &str = "0192b3a4-0000-7000-8000-000000000001";
+
 /// The stack of the thread the call runs on: more than the dispatcher's part of the call, less than
 /// the dispatcher's part and the handler's together.
 const STACK_BYTES: usize = 1280 * 1024;
@@ -53,7 +56,7 @@ fn use_the_stack() -> u8 {
 async fn heavy(_request: Request) -> Response {
     let touched = use_the_stack();
     axum::Json(json!({
-        "id": "t1", "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
+        "id": THREAD, "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
         "state": "queued", "createdAt": "2026-12-05T00:00:00Z", "updatedAt": "2026-12-05T00:00:00Z",
         "lastSeq": 0, "tools": {"touched": touched},
         "model": "deep", "reasoningEffort": "low",
@@ -99,7 +102,7 @@ fn a_forwarded_call_does_not_stack_the_handler_on_the_dispatcher() {
             .header(header::CONTENT_TYPE, "application/json")
             .header(header::ACCEPT, "application/json")
             .body(Body::from(
-                serde_json::to_vec(&json!({"threadId": "t1", "body": {"title": "t"}})).unwrap(),
+                serde_json::to_vec(&json!({"threadId": THREAD, "body": {"title": "t"}})).unwrap(),
             ))
             .unwrap();
         let response = router.oneshot(request).await.unwrap();
@@ -107,6 +110,6 @@ fn a_forwarded_call_does_not_stack_the_handler_on_the_dispatcher() {
         let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
         assert_eq!(status, StatusCode::OK, "{}", String::from_utf8_lossy(&body));
         let answer: Value = serde_json::from_slice(&body).unwrap();
-        assert_eq!(answer["id"], "t1");
+        assert_eq!(answer["id"], THREAD);
     });
 }

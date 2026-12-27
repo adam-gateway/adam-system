@@ -403,7 +403,7 @@ async fn another_person_gets_not_found_for_a_thread_and_for_a_file() {
         h.get(&format!("/api/files/nope/{sha}"), Some("alice"))
             .await
             .status,
-        404
+        400
     );
     assert_eq!(
         h.get(&format!("/api/files/{thread}/ABC"), Some("alice"))

@@ -45,15 +45,15 @@ type ModelKeyModel {
 }
 
 /// One provider of the deployment, as its person sees it: masked information only. `state` is `none` (no key set), `ready` (the
-/// gateway checked it and serves it), `refused` (the provider answered 401 to a call on it) or `off` (the deployment no longer offers the provider: the key serves no model and may be deleted). `setAt` and `lastUsedAt` are RFC 3339
-/// text, absent until there is a key and until a call used it. `models` are the models the key unlocks, each with the
+/// gateway checked it and serves it), `refused` (the provider answered 401 to a call on it) or `off` (the deployment no longer offers the provider: the key serves no model and may be deleted). `setAt` and `lastUsedAt` are
+/// absent until there is a key and until a call used it. `models` are the models the key unlocks, each with the
 /// name a Kombi's form may name and the chat model picker lists, and its label. `dailyTokens` is the cap, absent
 /// when there is none (the default).
 type ModelKeyLine {
   provider String
   state String
-  setAt String?
-  lastUsedAt String?
+  setAt DateTime?
+  lastUsedAt DateTime?
   models ModelKeyModel[]
   dailyTokens Int?
 }
@@ -61,12 +61,14 @@ type ModelKeyLine {
 // GET /api/me/model-keys. Every provider of the deployment, by name, with the caller's line of each. 404 `model_keys_off`.
 procedure listMyModelKeyProviders(): ModelKeyLine[]
   @allow(auth() != null)
+  @no_share
 
 // PUT /api/me/model-keys/{provider}. Sets the caller's key of the provider, or replaces it: the key is written to the vault, the
 // gateway checks it against the provider, and the line is answered with `state` `ready`. A key that does not pass is not kept, and
 // the earlier one keeps serving. The notice before saving: "Your prompts go to this provider, and it bills you."
 mutation procedure setMyModelKey(provider: String, body: SetModelKeyRequest): ModelKeyLine
   @allow(auth() != null)
+  @no_share
 
 // DELETE /api/me/model-keys/{provider} (204). Removes every version of the key and its models. A key that is not there is a success.
 // A Kombi whose model is gone keeps its form; its next message says the key is missing.
@@ -77,3 +79,4 @@ mutation procedure deleteMyModelKey(provider: String): NoContent
 // would go past it. 404 `model_key_not_found` for a provider with no key.
 mutation procedure setMyModelKeyCap(provider: String, body: SetModelKeyCapRequest): ModelKeyLine
   @allow(auth() != null)
+  @no_share

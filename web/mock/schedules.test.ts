@@ -310,7 +310,7 @@ describe("a schedule put on the shelf with a state", () => {
         state: "stopped",
         stoppedReason: "key_gone",
         stoppedAt: "2026-12-04T09:00:00Z",
-        credential: { kind: "api_key", id: "k1" },
+        credential: { kind: "api_key", id: "0192b3a4-0000-7000-8000-0000000000a1" },
       },
       NOW,
     );
@@ -323,7 +323,7 @@ describe("a schedule put on the shelf with a state", () => {
     expect(listed.items.find((i) => i.state === "stopped")).toMatchObject({
       state: "stopped",
       stoppedReason: "key_gone",
-      credential: { kind: "api_key", id: "k1" },
+      credential: { kind: "api_key", id: "0192b3a4-0000-7000-8000-0000000000a1" },
     });
     expect(listed.items.find((i) => i.state === "active")).toMatchObject({
       state: "active",

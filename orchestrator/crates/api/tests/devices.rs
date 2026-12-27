@@ -301,7 +301,7 @@ async fn another_persons_device_is_a_404_and_nobody_lists_it() {
     let junk = api
         .call("bob", "DELETE", "/api/me/devices/not-an-id", None)
         .await;
-    assert_eq!(junk.status, 404);
+    assert_eq!(junk.status, 400);
     assert_eq!(api.secrets.len(), 1, "a stranger erased nothing");
 }
 
@@ -554,7 +554,7 @@ async fn a_thread_level_is_inherit_until_set_and_inherit_puts_it_back() {
 }
 
 #[tokio::test]
-async fn a_thread_of_another_person_or_a_bad_id_is_404_for_both_calls() {
+async fn a_thread_of_another_person_is_404_for_both_calls_and_a_bad_id_is_400() {
     let api = start(true).await;
     let thread = api.thread("ana@example.com").await;
     let path = format!("/api/threads/{thread}/notifications");
@@ -569,9 +569,12 @@ async fn a_thread_of_another_person_or_a_bad_id_is_404_for_both_calls() {
         api.call("ana", "GET", &path, None).await.body,
         json!({"level": "inherit"})
     );
-    for junk in ["not-an-id", "0198c2d4-0000-7000-8000-000000000001"] {
+    for (junk, status) in [
+        ("not-an-id", 400),
+        ("0198c2d4-0000-7000-8000-000000000001", 404),
+    ] {
         let path = format!("/api/threads/{junk}/notifications");
-        assert_eq!(api.call("ana", "GET", &path, None).await.status, 404);
+        assert_eq!(api.call("ana", "GET", &path, None).await.status, status);
     }
 }
 
@@ -599,11 +602,14 @@ async fn a_test_push_to_a_device_that_is_not_the_callers_or_does_not_exist_is_40
         .call("bob", "POST", &format!("/api/me/devices/{id}/test"), None)
         .await;
     assert_eq!(stranger.status, 404);
-    for junk in ["not-an-id", "0198c2d4-0000-7000-8000-000000000001"] {
+    for (junk, status) in [
+        ("not-an-id", 400),
+        ("0198c2d4-0000-7000-8000-000000000001", 404),
+    ] {
         let resp = api
             .call("ana", "POST", &format!("/api/me/devices/{junk}/test"), None)
             .await;
-        assert_eq!(resp.status, 404, "{junk}");
+        assert_eq!(resp.status, status, "{junk}");
     }
 }
 
@@ -797,7 +803,7 @@ async fn a_person_reads_their_own_notification_and_it_holds_ids_and_a_count_and_
 }
 
 #[tokio::test]
-async fn another_persons_notification_a_missing_one_and_a_bad_id_are_the_same_404() {
+async fn another_persons_notification_and_a_missing_one_are_the_same_404_and_a_bad_id_is_400() {
     let api = start(true).await;
     let thread = api.thread("ana@example.com").await;
     let id = record(&api, "ana@example.com", thread, None).await;
@@ -815,7 +821,8 @@ async fn another_persons_notification_a_missing_one_and_a_bad_id_are_the_same_40
     let junk = api
         .call("ana", "GET", "/api/me/notifications/not-an-id", None)
         .await;
-    for resp in [&theirs, &never, &junk] {
+    assert_eq!(junk.status, 400, "{}", junk.text);
+    for resp in [&theirs, &never] {
         assert_eq!(resp.status, 404, "{}", resp.text);
     }
     assert_eq!(

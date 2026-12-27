@@ -24,7 +24,7 @@ enum ReportKind {
 /// `answerText` are required, at most 64 KiB each.
 type ReportAnswerRequest {
   home ReportHome
-  threadId String?
+  threadId Uuid?
   seq Int?
   runId String?
   model String?
@@ -36,7 +36,7 @@ type ReportAnswerRequest {
 }
 
 type ReportedAnswer {
-  id String
+  id Uuid
 }
 
 // POST /api/answer-reports (201 {id}). The permission `thread.read`. 404 for a `cloud` thread that is not the caller's,

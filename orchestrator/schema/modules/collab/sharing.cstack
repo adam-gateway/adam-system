@@ -12,19 +12,19 @@ type ThreadShareLink {
   visibility ShareVisibility
   effective EffectiveVisibility
   url String?
-  sharedAt String
+  sharedAt DateTime
 }
 
 // PUT /api/threads/{threadId}/share
-mutation procedure shareThread(threadId: String, body: ThreadShareRequest): ThreadShareLink
+mutation procedure shareThread(threadId: Uuid, body: ThreadShareRequest): ThreadShareLink
   @allow(auth() != null)
 
 // DELETE /api/threads/{threadId}/share (204)
-mutation procedure unshareThread(threadId: String): NoContent
+mutation procedure unshareThread(threadId: Uuid): NoContent
   @allow(auth() != null)
 
 // POST /api/threads/{threadId}/share/rotate (no body)
-mutation procedure rotateThreadShare(threadId: String): ThreadShareLink
+mutation procedure rotateThreadShare(threadId: Uuid): ThreadShareLink
   @allow(auth() != null)
 
 // GET /api/shared/{token}

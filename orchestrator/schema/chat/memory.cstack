@@ -6,14 +6,13 @@ part of "../chat.cstack"
 // another person's note is never found: an edit answers 404 and a delete answers success, as for an id that never existed.
 // A note is words somebody else may have written: a client shows them as text, never as markup or an instruction.
 
-/// One note. `writtenBy` is the agent id that saved it, or `person` for a note the person wrote or edited. `savedAt` is RFC 3339
-/// text. `conversationId` is the thread an agent saved the note in: absent for a note the person wrote, and the thread may be gone since.
+/// One note. `writtenBy` is the agent id that saved it, or `person` for a note the person wrote or edited. `conversationId` is the thread an agent saved the note in: absent for a note the person wrote, and the thread may be gone since.
 type Memory {
   id String
   text String
-  savedAt String
+  savedAt DateTime
   writtenBy String
-  conversationId String?
+  conversationId Uuid?
 }
 
 /// The caller's notes, newest first. `total` is how many the person holds; `nextOffset` is absent on the last page.
@@ -57,6 +56,7 @@ type ThreadMemory {
 // GET /api/me/memories. `limit` is 1 to 100 (default 50), `offset` from 0. 404 `memory_disabled`; 503 `memory_unavailable`.
 procedure listMyMemories(limit: Int?, offset: Int?): MemoryList
   @allow(auth() != null)
+  @no_share
 
 // POST /api/me/memories (201): stored at once, written by `person`. 400 `invalid` (empty after trimming, or a NUL) or `too_long`
 // (over 1,024 bytes); 404 `memory_disabled`; 409 `too_many` (the person holds 200: nothing is evicted); 503 `memory_unavailable`.
@@ -85,7 +85,7 @@ mutation procedure putMyMemorySettings(body: MemoryGrantRequest): MemorySettings
 // thread. The agent's next call reads it. A new thread starts with it on when the person let its agent read or write their notes.
 // 404 `memory_disabled`, and 404 for a thread that is not the caller's; 403 without `thread.write`; 422 for turning it on in a
 // temporary thread, a helper's or one that an event of a repository started.
-mutation procedure putThreadMemory(threadId: String, body: ThreadMemory): ThreadMemory
+mutation procedure putThreadMemory(threadId: Uuid, body: ThreadMemory): ThreadMemory
   @allow(auth() != null)
 
 /// A place that can hold lessons: `person` (what all agents of the person share), `project` or `agent` (what one agent
@@ -107,9 +107,9 @@ type LessonPlaces {
 
 /// A thread a lesson was learned in, which the person may open, and the agent that learned it there.
 type LessonSource {
-  threadId String
+  threadId Uuid
   agent String
-  at String
+  at DateTime
 }
 
 /// What an agent learned: `rootCause` is what goes wrong, `remedy` what to do. `tier` is `local` (one agent learned it) or
@@ -122,8 +122,8 @@ type Lesson {
   rationale String
   sources LessonSource[]
   conversations Int
-  created String
-  updated String
+  created DateTime
+  updated DateTime
   canForget Boolean
 }
 
@@ -146,11 +146,13 @@ type LessonsForgotten {
 // 403 for an API key; 404 `memory_disabled`.
 procedure listMyLessonPlaces(): LessonPlaces
   @allow(auth() != null)
+  @no_share
 
 // GET /api/me/lessons. `limit` is 1 to 100 (default 50); `search` is 1 to 128 bytes. 400 for a place or a cursor that is none;
 // 404 for a project the caller is not in and an agent they may not use.
 procedure listMyLessons(place: String, placeId: String?, search: String?, cursor: String?, limit: Int?): LessonList
   @allow(auth() != null)
+  @no_share
 
 // DELETE /api/me/lessons/{lessonId}: with its evidence, at every agent that may hold it, so it is not learned again from the
 // same chats. Idempotent. 403 when the person may not delete it (a project's shared lesson, for a member).
