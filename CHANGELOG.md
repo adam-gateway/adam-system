@@ -1,5 +1,33 @@
 # Changelog
 
+## [0.66.0](https://github.com/vymalo/another-agentic-system/compare/v0.65.0...v0.66.0) (2026-12-27)
+
+
+### Features
+
+* **agui:** say the answer to a question set as a frame ([#1407](https://github.com/vymalo/another-agentic-system/issues/1407)) ([5e7eed7](https://github.com/vymalo/another-agentic-system/commit/5e7eed73bc3d440a935a0353d6f637158954ec00))
+* **app:** one way to list and open the files of a chat ([#1404](https://github.com/vymalo/another-agentic-system/issues/1404)) ([5540ba8](https://github.com/vymalo/another-agentic-system/commit/5540ba811ec64761c738b63bff350c141a081ab5))
+* **thread-tools:** agents of every chat read its documents with tools ([#1410](https://github.com/vymalo/another-agentic-system/issues/1410)) ([a6114bc](https://github.com/vymalo/another-agentic-system/commit/a6114bc400407d958f29ffcff1c15e57ec47067d))
+* **thread-tools:** quick commands for agents without a sandbox ([#1409](https://github.com/vymalo/another-agentic-system/issues/1409)) ([a303957](https://github.com/vymalo/another-agentic-system/commit/a303957a0577069331e13d8921fbdc4a446607f8))
+
+
+### Bug Fixes
+
+* **core:** show the question of a long message, not its report ([#1412](https://github.com/vymalo/another-agentic-system/issues/1412)) ([ee6ee82](https://github.com/vymalo/another-agentic-system/commit/ee6ee82262ae6f6d35a5c228cb9db53d71bb8294))
+* **store-sqlite:** lock the store's file on Windows too ([#1406](https://github.com/vymalo/another-agentic-system/issues/1406)) ([8819b44](https://github.com/vymalo/another-agentic-system/commit/8819b44cd7f826071bfd0696d10813def12bc9b0))
+* tell each Kombi its model's own context window, and keep helpers out of the chat's ([#1411](https://github.com/vymalo/another-agentic-system/issues/1411)) ([cd9759d](https://github.com/vymalo/another-agentic-system/commit/cd9759d567aca9609f138e8b757b44f160c27ad6))
+
+
+### Build System
+
+* **deps:** allow Python's and bzip2's licences for the quick commands' packages ([#1408](https://github.com/vymalo/another-agentic-system/issues/1408)) ([c35c6a8](https://github.com/vymalo/another-agentic-system/commit/c35c6a81eb4c876bddb847a4f8153bb8deb2a43e))
+
+
+### Chores
+
+* **deploy:** bump web to sha-5e7eed7 ([d645b6e](https://github.com/vymalo/another-agentic-system/commit/d645b6e4b952fd5472938acc5f30a12d8dcb818a))
+* **deploy:** bump web to sha-619cfd4 ([bd02fe1](https://github.com/vymalo/another-agentic-system/commit/bd02fe13b315debc08502be1b0a6b58c1c531373))
+
 ## [0.65.0](https://github.com/vymalo/another-agentic-system/compare/v0.64.0...v0.65.0) (2026-12-27)
 
 
