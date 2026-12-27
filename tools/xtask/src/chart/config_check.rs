@@ -26,7 +26,7 @@ use crate::util::{Cmd, Exit, TempDir, is_executable, which};
 
 /// The Secret volume's files, as dummies of the shape each key must have: `(path under the
 /// volume, content)`.
-const SECRETS: [(&str, &str); 21] = [
+const SECRETS: [(&str, &str); 23] = [
     (
         "db/uri",
         "postgresql://check:check@db.example.invalid:5432/orchestrator\n",
@@ -108,6 +108,15 @@ const SECRETS: [(&str, &str); 21] = [
         "check-signup-hook-secret-0123456789abcdef\n",
     ),
     (
+        "orchestrator/push-address-key",
+        "check-push-address-key-0123456789abcdef\n",
+    ),
+    // The private scalar 1: a valid P-256 key that nobody would use.
+    (
+        "orchestrator/push-vapid-private-key",
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAE\n",
+    ),
+    (
         "lease-redis-ca/ca.pem",
         "-----BEGIN CERTIFICATE-----\nY2hlY2stZHVtbXktY2E=\n-----END CERTIFICATE-----\n",
     ),
@@ -122,7 +131,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 17] = [
+const CASES: [Case; 18] = [
     Case {
         name: "default",
         values: &[],
@@ -217,6 +226,11 @@ const CASES: [Case; 17] = [
             "orchestrator.surfaces={agui,thread-tools,mcp}",
             "orchestrator.mcp.allowedHosts={api.example.com}",
         ],
+    },
+    Case {
+        name: "push on",
+        values: &["user-secrets.values.yaml", "push.values.yaml"],
+        sets: &[],
     },
     Case {
         name: "signup on, mode verify with its hook",
