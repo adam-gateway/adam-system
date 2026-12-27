@@ -1,0 +1,9 @@
+# Layered over examples/netcup.values.yaml and tests/user-secrets.values.yaml by `cargo xtask chart render-check`: notifications on (ADR 0077).
+# Placeholders only.
+orchestrator:
+  push:
+    enabled: true
+    addressKeyProperty: push_address_key
+    webPush:
+      vapidPrivateKeyProperty: push_vapid_private_key
+      subject: mailto:operator@example.org

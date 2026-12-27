@@ -853,6 +853,16 @@ orchestrator:
       url: ""
       secretProperty: ""
       timeoutMs: null
+  # Notifications (`push` of the configuration, ADR 0077; docs/api/config/people/push.md; push.md). OFF by default: no `push` key and no property
+  # asked of the AWS secret. On, a person's browser or UnifiedPush device can be told that a thread of theirs waits or ended. It needs the `secrets`
+  # section (`userSecrets` or an OpenBao store above), which seals each device's address. `addressKeyProperty` and `vapidPrivateKeyProperty` are
+  # properties of the AWS secret, mounted as files: add them first. `subject` is the operator's contact, a `mailto:` or `https:` URI.
+  push:
+    enabled: false
+    addressKeyProperty: ""
+    webPush:
+      vapidPrivateKeyProperty: ""
+      subject: ""
   # Who a person is for the agents (`person` of the configuration, ADR 0064; docs/api/config/people/person.md). OFF by default: no `person` key
   # and no property asked of the AWS secret. Every key is an AWS property, mounted as a file and read as `{ file }`, never a value here.
   # `issuer` empty: the thread-tools URL. `signing.keys` is 1 to 8 `{ id, property }` (an Ed25519 PKCS#8 PEM each); `signing.current` is one `id`.
