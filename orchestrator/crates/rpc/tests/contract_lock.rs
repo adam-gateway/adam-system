@@ -667,6 +667,7 @@ fn with_ids() -> Router {
             get(|| async { axum::Json(json!([forked()])) }),
         )
         .route("/api/thread-changes", get(changes))
+        .route("/api/me/lessons", get(lessons))
         .route("/api/threads/{id}", get(|| async { axum::Json(forked()) }));
     orch_rpc::chat_router(calls).layer(from_fn(identity))
 }
@@ -689,10 +690,23 @@ fn count_ids(value: &ciborium::Value, bytes: &mut usize, text: &mut usize) {
     }
 }
 
+async fn lessons() -> axum::Json<Value> {
+    let at = "2026-12-27T08:00:00Z";
+    axum::Json(json!({
+        "lessons": [{
+            "id": "l1", "tier": "local", "rootCause": "c", "remedy": "r", "rationale": "w",
+            "sources": [{"threadId": THREAD, "agent": "a", "at": at}],
+            "conversations": 1, "created": at, "updated": at, "canForget": true
+        }],
+        "unanswered": [],
+        "complete": true
+    }))
+}
+
 /// Calls `procedure` in CBOR as the client whose contract is `selector`, and counts the ids of the answer.
 async fn ids_of(
     procedure: &str,
-    selector: &[u8; 32],
+    selector: Option<&[u8; 32]>,
     compact: bool,
     id: ciborium::Value,
 ) -> (usize, usize) {
@@ -709,22 +723,23 @@ async fn ids_of(
     };
     let args = if procedure == "getThread" {
         vec![(name, id)]
+    } else if procedure == "listMyLessons" {
+        vec![("place".into(), "person".into())]
     } else {
         Vec::new()
     };
     let mut body = Vec::new();
     ciborium::ser::into_writer(&ciborium::Value::Map(args), &mut body).unwrap();
-    let request = Request::builder()
+    let mut request = Request::builder()
         .method(Method::POST)
         .uri(format!("/rpc/procedure.{procedure}"))
         .header(header::CONTENT_TYPE, sent)
-        .header(header::ACCEPT, accepted)
-        .header(
-            CONTRACT_HEADER,
-            ContractSelector::of(selector).to_header_value(),
-        )
-        .body(Body::from(body))
-        .unwrap();
+        .header(header::ACCEPT, accepted);
+    if let Some(digest) = selector {
+        let selector = ContractSelector::of(digest).to_header_value();
+        request = request.header(CONTRACT_HEADER, selector);
+    }
+    let request = request.body(Body::from(body)).unwrap();
     let response = with_ids().oneshot(request).await.unwrap();
     let status = response.status();
     let content_type = response.headers()[header::CONTENT_TYPE].clone();
@@ -760,19 +775,34 @@ async fn an_app_that_knows_ids_as_text_is_sent_text_and_a_current_one_16_bytes()
         let (_, today) = current.iter().find(|(name, _)| *name == op).unwrap();
         let id = uuid::Uuid::parse_str(THREAD).unwrap();
         for compact in [true, false] {
-            let old = ids_of(procedure, &digest(hex), compact, THREAD.into()).await;
+            let old = ids_of(procedure, Some(&digest(hex)), compact, THREAD.into()).await;
             assert_eq!(
                 old,
                 (0, ids),
                 "{procedure}, compact {compact}: (bytes, text)"
             );
             let id = ciborium::Value::Bytes(id.as_bytes().to_vec());
-            let new = ids_of(procedure, today, compact, id).await;
+            let new = ids_of(procedure, Some(today), compact, id).await;
             assert_eq!(
                 new,
                 (ids, 0),
                 "{procedure}, compact {compact}: (bytes, text)"
             );
         }
+    }
+}
+
+/// The app makes some calls by their names, with plain CBOR values and no `Cratestack-Contract`, and reads the answer as
+/// JSON values, which hold no bytes. It is sent text: in the answer, in a struct inside it and in a list.
+#[tokio::test]
+async fn a_call_that_names_no_contract_is_sent_ids_as_text() {
+    for (procedure, ids) in [
+        ("getThread", 2),
+        ("listThreads", 2),
+        ("listThreadChanges", 3),
+        ("listMyLessons", 1),
+    ] {
+        let read = ids_of(procedure, None, false, THREAD.into()).await;
+        assert_eq!(read, (0, ids), "{procedure}: (bytes, text)");
     }
 }
