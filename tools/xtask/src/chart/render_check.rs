@@ -914,7 +914,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link person account-erase kill-switch model-relay report-reader project-reader memory signup platform-api binary-check"
+             external-edge github-link person account-erase kill-switch model-relay report-reader project-reader key-pledges memory signup platform-api binary-check"
         );
     }
 
