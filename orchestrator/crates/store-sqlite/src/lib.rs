@@ -103,7 +103,6 @@ use std::sync::Arc;
 
 use orch_ports::StoreError;
 use rusqlite::Connection;
-use rustix::fs::FlockOperation;
 use tokio::sync::Mutex;
 
 /// [`ThreadStore`](orch_ports::ThreadStore) on one SQLite file.
@@ -307,7 +306,8 @@ fn real_path(path: &Path) -> Result<PathBuf, StoreError> {
     Ok(parent.join(name))
 }
 
-/// The lock file of `path`, held with an exclusive `flock` for as long as the store lives.
+/// The lock file of `path`, locked exclusively for as long as the store lives. The standard library asks each system in its own way:
+/// `flock` on Linux and macOS, as the versions before this one took it, and `LockFileEx` on Windows.
 fn lock_file(path: &Path) -> Result<std::fs::File, StoreError> {
     let mut lock_path = path.as_os_str().to_owned();
     lock_path.push(".lock");
@@ -324,12 +324,11 @@ fn lock_file(path: &Path) -> Result<std::fs::File, StoreError> {
                 lock_path.display()
             ))
         })?;
-    match rustix::fs::flock(&file, FlockOperation::NonBlockingLockExclusive) {
+    match file.try_lock() {
         Ok(()) => Ok(file),
         // A second process holds it: the operating system gives it up when that process exits.
-        // (`WOULDBLOCK` is `AGAIN` on Linux, so one arm covers both.)
-        Err(rustix::io::Errno::WOULDBLOCK) => Err(StoreError::Refused("already_open")),
-        Err(e) => Err(StoreError::internal(format!(
+        Err(std::fs::TryLockError::WouldBlock) => Err(StoreError::Refused("already_open")),
+        Err(std::fs::TryLockError::Error(e)) => Err(StoreError::internal(format!(
             "the lock file {} cannot be locked: {e}",
             lock_path.display()
         ))),
