@@ -10,6 +10,13 @@
 //! | `POST /api/me/links/github` | `startGithubLink` | `account.link` | 201 `{authorizeUrl, expiresAt}` |
 //! | `POST /api/me/links/github/complete` | `completeGithubLink` | the person who started | 200 the link |
 //! | `DELETE /api/me/links/github[?force=true]` | `deleteGithubLink` | any signed-in person | 200 `{revokedAtGitHub}` |
+//! | `GET /api/cloud-agents/{id}/github` | `getCloudAgentGithub` | the agent's creator | 200 the agent's own link |
+//! | `POST /api/cloud-agents/{id}/github` | `startCloudAgentGithub` | its creator, `account.link` | 201 as `startGithubLink` |
+//! | `POST /api/cloud-agents/{id}/github/complete` | `completeCloudAgentGithub` | its creator | 200 the link |
+//! | `DELETE /api/cloud-agents/{id}/github` | `deleteCloudAgentGithub` | its creator | 200 `{revokedAtGitHub}` |
+//!
+//! The last four are a link of one agent's own, used instead of the person's (404 `cloud_agent_not_found` for
+//! everybody but its creator).
 //!
 //! `start` is limited per person (ten a minute, in this process). `complete` and `delete` are sequences of
 //! writes, so each runs in a task of its own ([`to_the_end`]): a client that hangs up cannot leave a link
@@ -20,11 +27,11 @@ use std::sync::Arc;
 
 use axum::Extension;
 use axum::Json;
-use axum::extract::{Request, State};
+use axum::extract::{Path, Request, State};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{App, AppError};
-use orch_ports::{AccountLink, LinkFlowError, LinkProvider, Ports, Principal};
+use orch_ports::{AccountLink, LinkFlowError, LinkProvider, LinkStart, Ports, Principal};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -175,13 +182,7 @@ pub(crate) async fn start<P: Ports>(
             .await
     })
     .await?;
-    Ok(no_store(
-        StatusCode::CREATED,
-        StartedView {
-            authorize_url: &started.authorize_url,
-            expires_at: started.expires_at.to_string(),
-        },
-    ))
+    Ok(started_answer(&started))
 }
 
 /// `POST /api/me/links/github/complete` (`completeGithubLink`): body `{code, state}`, what GitHub sent the
@@ -226,6 +227,96 @@ pub(crate) async fn delete<P: Ports>(
             revoked_at_github: removed.revoked_at_provider,
         },
     ))
+}
+
+/// `GET /api/cloud-agents/{id}/github` (`getCloudAgentGithub`): the link of the caller's agent itself. Without one the
+/// agent uses the person's, which `listMyLinks` says. `available` is false when the deployment gives agents none.
+pub(crate) async fn agent_get<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let view = state
+        .app
+        .agent_link(&principal, &id, LinkProvider::GitHub)
+        .await?;
+    Ok(no_store(
+        StatusCode::OK,
+        LinkView::of(view.available, view.link.as_ref()),
+    ))
+}
+
+/// `POST /api/cloud-agents/{id}/github` (`startCloudAgentGithub`): as [`start`], for the agent, and under the same
+/// limit per person.
+pub(crate) async fn agent_start<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    SecretBody(mut body): SecretBody,
+) -> ApiResult<Response> {
+    if let Err(limited) = state.links.admit(&principal.user) {
+        return Ok(rate_limited(limited));
+    }
+    only(&body, &["redirectUri"], "`redirectUri`")?;
+    let redirect = text(&mut body, "redirectUri")?;
+    let app = Arc::clone(&state.app);
+    let started = to_the_end(async move {
+        app.start_agent_link(&principal, &id, LinkProvider::GitHub, &redirect)
+            .await
+    })
+    .await?;
+    Ok(started_answer(&started))
+}
+
+/// `POST /api/cloud-agents/{id}/github/complete` (`completeCloudAgentGithub`): as [`complete`], for the agent. A
+/// `state` begun for another agent, or for the person, is `unknown_flow`.
+pub(crate) async fn agent_complete<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    SecretBody(mut body): SecretBody,
+) -> ApiResult<Response> {
+    only(&body, &["code", "state"], "`code` and `state`")?;
+    let code = text(&mut body, "code")?;
+    let flow_state = text(&mut body, "state")?;
+    let app = Arc::clone(&state.app);
+    let link = to_the_end(async move {
+        app.complete_agent_link(&principal, &id, LinkProvider::GitHub, &code, &flow_state)
+            .await
+    })
+    .await?;
+    Ok(no_store(StatusCode::OK, LinkView::of(true, Some(&link))))
+}
+
+/// `DELETE /api/cloud-agents/{id}/github` (`deleteCloudAgentGithub`): the agent uses the person's link again.
+pub(crate) async fn agent_delete<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let app = Arc::clone(&state.app);
+    let removed = to_the_end(async move {
+        app.unlink_agent(&principal, &id, LinkProvider::GitHub)
+            .await
+    })
+    .await?;
+    Ok(no_store(
+        StatusCode::OK,
+        RemovedView {
+            revoked_at_github: removed.revoked_at_provider,
+        },
+    ))
+}
+
+/// 201 for a flow that has begun.
+fn started_answer(started: &LinkStart) -> Response {
+    no_store(
+        StatusCode::CREATED,
+        StartedView {
+            authorize_url: &started.authorize_url,
+            expires_at: started.expires_at.to_string(),
+        },
+    )
 }
 
 /// 429 for a start the limiter holds back, with `Retry-After`.

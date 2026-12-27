@@ -11,5 +11,5 @@ The binary builds it from the `provisioner:` section ([config](../../../docs/api
 - A person's own cloud agents: [create](docs/cloud-agents.md), [list and delete](docs/cloud-agents-list.md)
 - [Configuration and credentials](docs/config.md), [certificate mode](docs/cert-mode.md)
 - The platform's registry of GitHub Apps, read by hook (`GET /v1/github-apps/by-hook/{hook}`, the `GithubAppDirectory` port): the App webhook route finds an App through it ([ADR 0136](../../../docs/architecture/09-architecture-decisions.md), [`orch-github-apps`](../github-apps/README.md)).
-- A person's GitHub, connected through an App of their own (`PlatformGithubLinks`, the `LinkFlow` port, over `/v1/github-apps/flows` and `/of`): the platform keeps the key, so nothing is leased. Settings: [`links.githubApps`](../../../docs/api/config/people/links-github-apps.md).
+- A person's GitHub, connected through an App of their own (`PlatformGithubLinks`, the `LinkFlow` port, over `/v1/github-apps/flows` and `/of`; for an App of one agent's own, `/kombis/{kombi}`): the platform keeps the key, so nothing is leased. Settings: [`links.githubApps`](../../../docs/api/config/people/links-github-apps.md).
 - [Tests](docs/tests.md)

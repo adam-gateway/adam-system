@@ -41,6 +41,7 @@ const PARTS: [(Module, &[&str]); 5] = [
             "agents",
             "tools",
             "cloud_agents",
+            "cloud_agent_github",
             "my_skills",
             "profiles",
             "schedules",
@@ -93,8 +94,14 @@ fn chat_parts() -> Vec<String> {
 /// part: the generator takes it out of the copies and writes it to `schema/modules/common.cstack`, which every module
 /// imports. `chat.cstack` and its parts keep it where it is, so nothing the web client or `orch-sdk` generate from
 /// them changes. A module that uses a type another module's part declares fails to parse: add it here.
-const COMMON: [&str; 7] = [
+const COMMON: [&str; 13] = [
     "NoContent",
+    "AccountLinkState",
+    "AccountLinkView",
+    "StartGithubLinkRequest",
+    "StartedGithubLink",
+    "CompleteGithubLinkRequest",
+    "DeletedGithubLink",
     "AccessTier",
     "DeviceChannel",
     "EffectiveVisibility",

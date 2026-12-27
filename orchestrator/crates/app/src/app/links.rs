@@ -10,6 +10,11 @@
 //! | [`complete_link`](App::complete_link) | the person who started | 404 |
 //! | [`unlink`](App::unlink) | any signed-in person (**never** `account.link`: what a person linked, they can remove) | 404 |
 //!
+//! A person's cloud agent can have a link of its own, which it uses instead of the person's:
+//! [`agent_link`](App::agent_link), [`start_agent_link`](App::start_agent_link),
+//! [`complete_agent_link`](App::complete_agent_link) and [`unlink_agent`](App::unlink_agent) are the same four for
+//! it. Only the agent's creator has them: for anybody else the agent does not exist.
+//!
 //! Nothing here reads a token but [`lease_github_token`](App::lease_github_token), which hands the person's
 //! GitHub token to the one agent that holds the lease key and the person's assertion for a running job.
 
@@ -26,6 +31,7 @@ use orch_ports::{
 };
 
 use super::App;
+use crate::cloud_agents::CloudAgentRefusal;
 use crate::{AppError, Permission, Requester};
 
 type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
@@ -35,6 +41,8 @@ type Boxed<'a, T> = Pin<Box<dyn Future<Output = T> + Send + 'a>>;
 pub trait LinkFlows: Send + Sync + 'static {
     /// See [`LinkFlow::providers`].
     fn providers(&self) -> Vec<LinkProvider>;
+    /// See [`LinkFlow::of_agent`].
+    fn of_agent(&self, agent: &AgentId) -> Option<Arc<dyn LinkFlows>>;
     /// See [`LinkFlow::status`].
     fn status<'a>(
         &'a self,
@@ -79,6 +87,10 @@ pub trait LinkFlows: Send + Sync + 'static {
 impl<F: LinkFlow> LinkFlows for F {
     fn providers(&self) -> Vec<LinkProvider> {
         LinkFlow::providers(self)
+    }
+
+    fn of_agent(&self, agent: &AgentId) -> Option<Arc<dyn LinkFlows>> {
+        LinkFlow::of_agent(self, agent).map(|flow| Arc::new(flow) as Arc<dyn LinkFlows>)
     }
 
     fn status<'a>(
@@ -208,6 +220,128 @@ impl<P: Ports> App<P> {
             },
         };
         Ok(MyLinks { github })
+    }
+
+    /// The flow of the caller's agent `id`: `None` for a deployment whose agents have no link of their own.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's, a member's too;
+    /// [`CloudAgentRefusal::Off`] with no `cloudAgents` section; the store's failures.
+    pub(super) async fn agent_link_flow(
+        &self,
+        who: &impl Requester,
+        id: &str,
+        provider: LinkProvider,
+    ) -> Result<Option<Arc<dyn LinkFlows>>, AppError> {
+        let agent = self
+            .cloud_agent_service()?
+            .kombi_of(id)
+            .await?
+            .filter(|(creator, _)| creator == who.user())
+            .map(|_| AgentId::new(id))
+            .ok_or(CloudAgentRefusal::NotFound)?;
+        Ok(self
+            .link_flow(provider)
+            .ok()
+            .and_then(|flow| flow.of_agent(&agent)))
+    }
+
+    /// The link of the caller's agent `id` itself (`getCloudAgentGithub`). An agent without one uses the person's,
+    /// which [`my_links`](Self::my_links) says.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal`] for an agent that is not the caller's; [`AppError::Link`].
+    pub async fn agent_link(
+        &self,
+        who: &impl Requester,
+        id: &str,
+        provider: LinkProvider,
+    ) -> Result<LinkView, AppError> {
+        Ok(match self.agent_link_flow(who, id, provider).await? {
+            Some(flow) => LinkView {
+                available: true,
+                link: flow
+                    .status(who.user(), provider)
+                    .await
+                    .map_err(AppError::Link)?,
+            },
+            None => LinkView {
+                available: false,
+                link: None,
+            },
+        })
+    }
+
+    /// Begins a link of the caller's agent `id` itself, as [`start_link`](Self::start_link) begins the person's.
+    ///
+    /// # Errors
+    /// As [`start_link`](Self::start_link), and [`CloudAgentRefusal`] for an agent that is not the caller's.
+    pub async fn start_agent_link(
+        &self,
+        who: &impl Requester,
+        id: &str,
+        provider: LinkProvider,
+        redirect_uri: &str,
+    ) -> Result<LinkStart, AppError> {
+        if !self.access(who).has(Permission::AccountLink) {
+            return Err(AppError::missing_permission(Permission::AccountLink));
+        }
+        self.agent_link_flow(who, id, provider)
+            .await?
+            .ok_or(AppError::Link(LinkFlowError::NotConfigured))?
+            .begin(
+                who.user(),
+                provider,
+                redirect_uri,
+                self.ports().clock().now(),
+            )
+            .await
+            .map_err(AppError::Link)
+    }
+
+    /// Completes the link begun for the caller's agent `id`. A `state` of another agent's flow, or of the
+    /// person's own, is unknown.
+    ///
+    /// # Errors
+    /// As [`complete_link`](Self::complete_link), and [`CloudAgentRefusal`] for an agent that is not the caller's.
+    pub async fn complete_agent_link(
+        &self,
+        who: &impl Requester,
+        id: &str,
+        provider: LinkProvider,
+        code: &str,
+        state: &str,
+    ) -> Result<AccountLink, AppError> {
+        self.agent_link_flow(who, id, provider)
+            .await?
+            .ok_or(AppError::Link(LinkFlowError::NotConfigured))?
+            .complete(
+                who.user(),
+                provider,
+                code,
+                state,
+                self.ports().clock().now(),
+            )
+            .await
+            .map_err(AppError::Link)
+    }
+
+    /// Removes the link of the caller's agent `id` itself: the agent uses the person's again.
+    ///
+    /// # Errors
+    /// As [`unlink`](Self::unlink), and [`CloudAgentRefusal`] for an agent that is not the caller's.
+    pub async fn unlink_agent(
+        &self,
+        who: &impl Requester,
+        id: &str,
+        provider: LinkProvider,
+    ) -> Result<LinkRemoved, AppError> {
+        self.agent_link_flow(who, id, provider)
+            .await?
+            .ok_or(AppError::Link(LinkFlowError::NotConfigured))?
+            .unlink(who.user(), provider, false, self.ports().clock().now())
+            .await
+            .map_err(AppError::Link)
     }
 
     /// Begins a link of the caller's account at `provider`: where to send the person. It needs the

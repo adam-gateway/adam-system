@@ -5,14 +5,14 @@
 use std::sync::Arc;
 
 use axum::Router;
-use axum::extract::{Query, State};
+use axum::extract::{Path, Query, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::routing::{get, post};
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::Timestamp;
-use orch_core::UserId;
+use orch_core::{AgentId, UserId};
 use orch_ports::{LinkFlow, LinkFlowError, LinkProvider, LinkState};
 use orch_provisioner_platform::{PlatformConfig, PlatformGithubLinks, PlatformProvisioner};
 use secrecy::SecretString;
@@ -23,8 +23,17 @@ const PAGE: &str = "https://chat.example.test/connect/github";
 const BACK: &str = "https://chat.example.test/connect/github/done";
 const GITHUB: LinkProvider = LinkProvider::GitHub;
 
-/// The one person who has an App.
+/// The one person who has an App; `<person>/<kombi>` when it is of one agent's own.
 type Held = Arc<Mutex<Option<String>>>;
+
+/// Whose App a body is about.
+fn whose(body: &Value) -> String {
+    let person = body["person"].as_str().unwrap();
+    match body.get("kombi") {
+        Some(kombi) => format!("{person}/{}", kombi.as_str().unwrap()),
+        None => person.to_owned(),
+    }
+}
 
 fn app_json() -> Value {
     json!({"appId": 4242, "slug": "another-ab12", "owner": "octo", "createdAt": 1_700_000_000_u64,
@@ -53,7 +62,7 @@ async fn complete(State(held): State<Held>, axum::Json(body): axum::Json<Value>)
     if body["state"] != "s1" {
         return StatusCode::BAD_REQUEST.into_response();
     }
-    *held.lock().await = Some(body["person"].as_str().unwrap().to_owned());
+    *held.lock().await = Some(whose(&body));
     axum::Json(app_json()).into_response()
 }
 
@@ -77,12 +86,45 @@ async fn forget(State(held): State<Held>, Query(q): Query<Vec<(String, String)>>
     axum::Json(json!({ "forgotten": had })).into_response()
 }
 
+async fn of_kombi(
+    State(held): State<Held>,
+    Path(kombi): Path<String>,
+    Query(q): Query<Vec<(String, String)>>,
+) -> Response {
+    let whose = format!("{}/{kombi}", q[0].1);
+    of(State(held), Query(vec![("person".to_owned(), whose)])).await
+}
+
+async fn forget_kombi(
+    State(held): State<Held>,
+    Path(kombi): Path<String>,
+    Query(q): Query<Vec<(String, String)>>,
+) -> Response {
+    let whose = format!("{}/{kombi}", q[0].1);
+    forget(State(held), Query(vec![("person".to_owned(), whose)])).await
+}
+
+/// A platform before 0.27: it has no path for the App of one agent.
+async fn older_platform() -> PlatformGithubLinks {
+    serve(Router::new().route("/v1/github-apps/of", get(of).delete(forget))).await
+}
+
 async fn links() -> PlatformGithubLinks {
-    let app = Router::new()
-        .route("/v1/github-apps/flows", post(start))
-        .route("/v1/github-apps/flows/complete", post(complete))
-        .route("/v1/github-apps/of", get(of).delete(forget))
-        .with_state(Held::default());
+    serve(
+        Router::new()
+            .route("/v1/github-apps/flows", post(start))
+            .route("/v1/github-apps/flows/complete", post(complete))
+            .route("/v1/github-apps/of", get(of).delete(forget))
+            .route(
+                "/v1/github-apps/kombis/{kombi}",
+                get(of_kombi).delete(forget_kombi),
+            ),
+    )
+    .await
+}
+
+async fn serve(routes: Router<Held>) -> PlatformGithubLinks {
+    let app = routes.with_state(Held::default());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
@@ -190,4 +232,32 @@ async fn every_refusal_has_its_own_word_and_a_lease_is_never_given() {
             .await,
         Err(LinkFlowError::NotConfigured)
     ));
+}
+
+#[tokio::test]
+async fn an_agent_has_an_app_of_its_own_and_the_persons_is_never_touched_for_it() {
+    let links = links().await;
+    let ada = UserId::new("ada");
+    let kombi = links.of_agent(&AgentId::new("k-1")).unwrap();
+    let other = links.of_agent(&AgentId::new("k-2")).unwrap();
+    kombi
+        .complete(&ada, GITHUB, "c", "s1", now())
+        .await
+        .unwrap();
+    assert!(kombi.status(&ada, GITHUB).await.unwrap().is_some());
+    for without in [&links, &other] {
+        assert!(without.status(&ada, GITHUB).await.unwrap().is_none());
+        without.unlink(&ada, GITHUB, false, now()).await.unwrap();
+    }
+    assert!(kombi.status(&ada, GITHUB).await.unwrap().is_some());
+    kombi.unlink(&ada, GITHUB, false, now()).await.unwrap();
+    assert!(kombi.status(&ada, GITHUB).await.unwrap().is_none());
+
+    // An older platform has no App of an agent, and forgetting it is no error and forgets nothing.
+    let older = older_platform()
+        .await
+        .of_agent(&AgentId::new("k-1"))
+        .unwrap();
+    assert!(older.status(&ada, GITHUB).await.unwrap().is_none());
+    older.unlink(&ada, GITHUB, false, now()).await.unwrap();
 }

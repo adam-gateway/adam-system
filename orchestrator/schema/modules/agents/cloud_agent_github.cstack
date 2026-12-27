@@ -1,0 +1,24 @@
+part of "../agents.cstack"
+
+// GENERATED from chat/cloud_agent_github.cstack. Do not edit it here.
+
+// A GitHub link of one cloud agent's own (ADR 0131): the agent acts through it instead of the person's. Only the
+// agent's creator has these four; for anybody else it is 404 `cloud_agent_not_found`. Without one of its own the agent
+// uses the person's link, which `listMyLinks` says.
+
+// GET /api/cloud-agents/{id}/github. `available` is false when the deployment gives agents no link of their own.
+procedure getCloudAgentGithub(id: String): AccountLinkView
+  @allow(auth() != null)
+
+// POST /api/cloud-agents/{id}/github (201). As `startGithubLink`, and counted with it.
+mutation procedure startCloudAgentGithub(id: String, body: StartGithubLinkRequest): StartedGithubLink
+  @allow(auth() != null)
+
+// POST /api/cloud-agents/{id}/github/complete. As `completeGithubLink`; a `state` begun for another agent, or for the
+// person, is 404 `unknown_flow`.
+mutation procedure completeCloudAgentGithub(id: String, body: CompleteGithubLinkRequest): AccountLinkView
+  @allow(auth() != null)
+
+// DELETE /api/cloud-agents/{id}/github. Deleting the agent does it too.
+mutation procedure deleteCloudAgentGithub(id: String): DeletedGithubLink
+  @allow(auth() != null)

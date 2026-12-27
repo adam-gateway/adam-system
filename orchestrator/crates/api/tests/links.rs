@@ -4,14 +4,20 @@
 //! state is never echoed, and that no answer is cached.
 #![allow(clippy::unwrap_used, clippy::expect_used, missing_docs, dead_code)]
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use orch_api::ApiConfig;
-use orch_app::{AgentDirectory, App, AppConfig, LinkSettings, Permission, Policy, RoleGrant};
+use orch_app::{
+    AgentDirectory, App, AppConfig, CloudAgentService, CloudAgentSettings, LinkSettings,
+    Permission, Policy, RoleGrant,
+};
 use orch_cell::Cell;
-use orch_core::UserId;
-use orch_ports::memory::{MemoryAuth, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
+use orch_core::{AgentId, CloudAgentKind, CloudAgentOffer, UserId};
+use orch_ports::memory::{
+    FixedTier, MemoryAuth, MemoryCloudAgentStore, MemoryCloudAgents, MemoryStore, MemoryWakeup,
+    ScriptedAgent, SeqIds,
+};
 use orch_ports::{
     AccountLink, ExternalId, ExternalLogin, FixedRegistry, LinkFlow, LinkFlowError, LinkProvider,
     LinkRemoved, LinkStart, LinkState, NoModel, PortSet, Principal, Role, SystemClock,
@@ -40,8 +46,9 @@ struct Script {
     linked: bool,
 }
 
+/// The flow, and the agent whose own link it is about.
 #[derive(Clone, Default)]
-struct Double(Arc<Cell<Script>>);
+struct Double(Arc<Cell<Script>>, Option<AgentId>);
 
 fn octocat(owner: &UserId) -> AccountLink {
     let at = jiff::Timestamp::from_second(1_800_000_000).unwrap();
@@ -58,6 +65,10 @@ fn octocat(owner: &UserId) -> AccountLink {
 
 impl Double {
     fn answer<T>(&self, asked: String, ok: T) -> Result<T, LinkFlowError> {
+        let asked = match &self.1 {
+            Some(agent) => format!("{agent}: {asked}"),
+            None => asked,
+        };
         self.0.with(|s| {
             s.asked.push(asked);
             match s.refuse {
@@ -71,6 +82,10 @@ impl Double {
 impl LinkFlow for Double {
     fn providers(&self) -> Vec<LinkProvider> {
         vec![LinkProvider::GitHub]
+    }
+
+    fn of_agent(&self, agent: &AgentId) -> Option<Self> {
+        Some(Double(Arc::clone(&self.0), Some(agent.clone())))
     }
 
     async fn status(
@@ -163,11 +178,31 @@ impl Drop for Api {
     }
 }
 
-/// `ana` holds `account.link`; `bob` is a user without it.
+/// Cloud agents of one kind and one model, in memory.
+fn agents() -> CloudAgentService {
+    let offer = CloudAgentOffer {
+        kinds: BTreeSet::from([CloudAgentKind::Folder]),
+        models: BTreeSet::from(["m1".to_owned()]),
+        tool_servers: BTreeSet::new(),
+        per_agent_tool_servers: BTreeSet::new(),
+        skills: orch_core::SkillLimits::default(),
+    };
+    CloudAgentService::new(
+        MemoryCloudAgentStore::new(),
+        MemoryCloudAgents::new(),
+        FixedTier(None),
+        CloudAgentSettings::new(offer, None),
+    )
+}
+
+/// `ana` and `ada` hold `account.link`; `bob` and `ben` are users without it.
 async fn start(linking: bool) -> Api {
     let auth = MemoryAuth::new();
     auth.allow("ana", principal("ana@example.com", &["user", "linker"]));
     auth.allow("bob", principal("bob@example.com", &["user"]));
+    // An agent is made for an opaque account, so its creators here are no e-mail addresses.
+    auth.allow("ada", principal("ada-sub", &["user", "linker"]));
+    auth.allow("ben", principal("ben-sub", &["user"]));
     let double = Double::default();
     let policy = Policy::new(
         BTreeMap::from([
@@ -202,6 +237,7 @@ async fn start(linking: bool) -> Api {
             directory,
             AppConfig {
                 policy,
+                cloud_agents: Some(agents()),
                 links: linking.then(|| LinkSettings::new(Arc::new(double.clone()))),
                 ..AppConfig::default()
             },
@@ -245,6 +281,19 @@ impl Api {
             body: serde_json::from_slice(&bytes).unwrap_or(Value::Null),
             text: String::from_utf8_lossy(&bytes).into_owned(),
         }
+    }
+
+    /// An agent of `token`'s, made now: its path.
+    async fn agent(&self, token: &str) -> String {
+        let form = json!({
+            "kind": "folder", "title": "T", "description": "One line", "instructions": "You help.\n",
+            "model": "m1", "toolServers": [], "skills": [],
+        });
+        let made = self
+            .call(token, "POST", "/api/cloud-agents", Some(&form))
+            .await;
+        assert!(matches!(made.status, 200 | 201), "{}", made.text);
+        format!("/api/cloud-agents/{}", made.body["id"].as_str().unwrap())
     }
 
     fn asked(&self) -> Vec<String> {
@@ -479,4 +528,86 @@ async fn nothing_is_answered_without_a_signed_in_person() {
     let api = start(true).await;
     let resp = api.call("nobody", "GET", "/api/me/links", None).await;
     assert_eq!(resp.status, 401);
+}
+
+#[tokio::test]
+async fn an_agent_has_a_link_of_its_own_that_only_its_creator_reaches() {
+    let api = start(true).await;
+    let agent = api.agent("ada").await;
+    let id = agent.rsplit('/').next().unwrap();
+    let github = format!("{agent}/github");
+    let complete = format!("{github}/complete");
+
+    // Everybody else: the agent does not exist, and the flow is never asked.
+    let bens = api.agent("ben").await;
+    for (method, path, body) in [
+        ("GET", &github, None),
+        ("POST", &complete, Some(complete_body())),
+        ("DELETE", &github, None),
+    ] {
+        let resp = api.call("ben", method, path, body.as_ref()).await;
+        assert_eq!(resp.status, 404, "{method} {path}");
+        assert_eq!(resp.body["code"], "cloud_agent_not_found");
+    }
+    // To begin takes `account.link`, for one's own agent too.
+    let path = format!("{bens}/github");
+    let refused = api.call("ben", "POST", &path, Some(&redirect())).await;
+    assert_eq!(refused.status, 403);
+    assert!(api.asked().is_empty());
+
+    let none = api.call("ada", "GET", &github, None).await;
+    assert_eq!(none.body, json!({"available": true, "state": "unlinked"}));
+    assert!(none.no_store);
+    let begun = api.call("ada", "POST", &github, Some(&redirect())).await;
+    assert!(matches!(begun.status, 200 | 201), "{}", begun.text);
+    let done = api
+        .call("ada", "POST", &complete, Some(&complete_body()))
+        .await;
+    assert_eq!((done.status, &done.body["login"]), (200, &json!("octocat")));
+    assert!(!done.text.contains(CODE) && !done.text.contains(STATE));
+    let gone = api.call("ada", "DELETE", &github, None).await;
+    assert_eq!(gone.body, json!({"revokedAtGitHub": true}));
+    assert_eq!(
+        api.asked(),
+        [
+            format!("{id}: status"),
+            format!(
+                "{id}: begin {}",
+                redirect()["redirectUri"].as_str().unwrap()
+            ),
+            format!("{id}: complete {CODE} {STATE}"),
+            format!("{id}: unlink false"),
+        ],
+        "never the person's own"
+    );
+}
+
+#[tokio::test]
+async fn deleting_an_agent_forgets_its_own_link_first_and_keeps_the_agent_when_it_cannot() {
+    let api = start(true).await;
+    let agent = api.agent("ada").await;
+    api.refuse(|| LinkFlowError::Unavailable { detail: "down" });
+    assert_eq!(api.call("ada", "DELETE", &agent, None).await.status, 503);
+    let listed = api.call("ada", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(listed.body.as_array().unwrap().len(), 1);
+    api.double.0.with(|s| s.refuse = None);
+    let gone = api.call("ada", "DELETE", &agent, None).await;
+    assert!(matches!(gone.status, 200 | 204), "{}", gone.text);
+    let id = agent.rsplit('/').next().unwrap();
+    assert_eq!(api.asked(), [(); 2].map(|()| format!("{id}: unlink false")));
+}
+
+#[tokio::test]
+async fn a_deployment_that_links_nothing_has_no_link_of_an_agent_and_still_deletes_it() {
+    let api = start(false).await;
+    let agent = api.agent("ada").await;
+    let github = format!("{agent}/github");
+    let none = api.call("ada", "GET", &github, None).await;
+    assert_eq!(none.body, json!({"available": false, "state": "unlinked"}));
+    for (method, body) in [("POST", Some(redirect())), ("DELETE", None)] {
+        let resp = api.call("ada", method, &github, body.as_ref()).await;
+        assert_eq!(resp.status, 404, "{method}");
+    }
+    let gone = api.call("ada", "DELETE", &agent, None).await;
+    assert!(matches!(gone.status, 200 | 204), "{}", gone.text);
 }

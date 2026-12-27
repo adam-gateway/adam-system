@@ -802,6 +802,16 @@ pub fn router_with_surfaces<P: Ports>(
                     post(links::start::<P>).delete(links::delete::<P>),
                 )
                 .route("/api/me/links/github/complete", post(links::complete::<P>))
+                .route(
+                    "/api/cloud-agents/{id}/github",
+                    get(links::agent_get::<P>)
+                        .post(links::agent_start::<P>)
+                        .delete(links::agent_delete::<P>),
+                )
+                .route(
+                    "/api/cloud-agents/{id}/github/complete",
+                    post(links::agent_complete::<P>),
+                )
                 .with_state(state.clone()),
         )
         .merge(
