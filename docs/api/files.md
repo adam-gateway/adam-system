@@ -8,7 +8,7 @@ sidebarTitle: "Person files (v1)"
 - **Decided in:** [ADR 0128](../architecture/09-architecture-decisions.md), amended. The first form of upload, [`attachments.md`](attachments.md), stays as it is.
 - **Used by:** a chat client that attaches a file: it uploads first, then names the file by id.
 
-The four routes are the procedures `uploadFile`, `readFile`, `deleteFile` and `deleteThreadFiles` ([ADR 0133](../architecture/09-architecture-decisions.md)), called as `POST /rpc/procedure.<name>`. An upload is CBOR with the file as the byte string `data`; a read answers a stream of `FileFrame`.
+The five routes are the procedures `uploadFile`, `joinFile`, `readFile`, `deleteFile` and `deleteThreadFiles` ([ADR 0133](../architecture/09-architecture-decisions.md)), called as `POST /rpc/procedure.<name>`. An upload is CBOR with the file as the byte string `data`; a read answers a stream of `FileFrame`.
 
 ## The rule
 
@@ -19,5 +19,6 @@ An answer never holds a URL. A client reads a file by thread and hash.
 ## Parts
 
 - [Upload](files/upload.md).
+- [Upload in parts](files/parts.md), for a weak network.
 - [Read and delete](files/read-and-delete.md).
 - [Refusals and limits](files/refusals.md).

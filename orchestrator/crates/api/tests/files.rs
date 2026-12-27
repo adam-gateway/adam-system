@@ -498,6 +498,7 @@ fn the_contract_page_exists_and_is_indexed() {
     }
     for member in [
         "uploadFile",
+        "joinFile",
         "readFile",
         "deleteFile",
         "deleteThreadFiles",

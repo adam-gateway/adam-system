@@ -10,7 +10,7 @@ use orch_api::ApiConfig;
 use orch_app::{AgentDirectory, AgentEntry, App, AppConfig, NewThread};
 use orch_core::{AgentId, AgentTarget, UserId};
 use orch_ports::memory::{MemoryPersonFiles, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
-use orch_ports::{AgentEndpoint, NoModel, PortSet, Principal, SystemClock};
+use orch_ports::{AgentEndpoint, ArtifactMeta, NoModel, PortSet, Principal, SystemClock};
 use orch_sdk::{
     AuthorizationRequest, CborCodec, ClientConfig, ClientError, CratestackClient,
     RequestAuthorizer, Url, chat,
@@ -265,4 +265,54 @@ async fn a_type_that_lies_is_read_from_the_bytes() {
         .await
         .unwrap();
     assert_eq!(kept.mediaType, "application/octet-stream");
+}
+
+#[tokio::test]
+async fn a_file_goes_up_in_parts_and_a_missing_one_is_named() {
+    let world = start().await;
+    let alice = world.client(ALICE);
+    let (a, b) = PNG.split_at(9);
+    let send = async |data: &[u8]| {
+        alice
+            .procedures()
+            .upload_file(&chat::procedures::upload_file::Args {
+                threadId: world.thread.parse().unwrap(),
+                data: data.to_vec(),
+                mediaType: None,
+                filename: Some(orch_app::PART_NAME.to_owned()),
+            })
+            .await
+            .unwrap()
+            .sha256
+    };
+    let hash = |data: &[u8]| {
+        ArtifactMeta::of("", None, data)
+            .sha256
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let args = chat::procedures::join_file::Args {
+        threadId: world.thread.parse().unwrap(),
+        body: chat::FileJoin {
+            parts: vec![send(a).await, hash(b)],
+            sha256: hash(PNG),
+            mediaType: Some("image/png".to_owned()),
+            filename: Some("dot.png".to_owned()),
+        },
+    };
+
+    let broken = alice.procedures().join_file(&args).await.unwrap();
+    assert!(broken.file.is_none());
+    assert_eq!(broken.missing, [hash(b)]);
+
+    send(b).await;
+    let joined = alice.procedures().join_file(&args).await.unwrap();
+    assert!(joined.missing.is_empty());
+    let file = joined.file.unwrap();
+    assert_eq!(file.sha256, hash(PNG));
+    assert_eq!(file.mediaType, "image/png");
+    let (_, bytes) = read(&alice, &world.thread, &file.sha256).await.unwrap();
+    assert_eq!(bytes, PNG);
+    assert_eq!(world.files.len(), 1);
 }

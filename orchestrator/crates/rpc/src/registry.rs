@@ -309,6 +309,7 @@ pub mod collab_table {
         upload upload_attachment = "uploadAttachment" Post "/api/threads/{threadId}/attachments" query [] headers [] body false;
         upload import_thread = "importThread" Post "/api/thread-imports" query ["agentId", "title"] headers [] body false;
         upload upload_file = "uploadFile" Post "/api/files/{threadId}" query [] headers [] body false;
+        unary join_file = "joinFile" Post "/api/files/{threadId}/join" query [] headers [] body true;
         file read_file = "readFile" Get "/api/files/{threadId}/{sha256}" query [] headers [] body false;
         unary delete_file = "deleteFile" Delete "/api/files/{threadId}/{sha256}" query [] headers [] body false;
         unary delete_thread_files = "deleteThreadFiles" Delete "/api/files/{threadId}" query [] headers [] body false;
