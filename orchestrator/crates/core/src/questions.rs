@@ -36,6 +36,10 @@ pub const TEXT_QUESTION_ID: &str = "answer";
 /// What the person's words are called when the agent asked with no set.
 const TEXT_PROMPT: &str = "Your answer";
 
+/// The most bytes of an agent's words that [`text_set`] shows over the answer. A question is short; a
+/// report is not, and the transcript holds it whole.
+const ASK_BYTES: usize = 600;
+
 /// Why a set is not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum QuestionsRefused {
@@ -188,6 +192,8 @@ impl QuestionsAnsweredData {
 
 /// The set of one required `text` question that stands for an `input_required` with no set (or with
 /// a set that broke a rule): the agent's words are its `intro`, and the answer goes back as text.
+/// An agent may end a whole report with its question. The `intro` is then the part that asks
+/// ([`the_ask`]): the projection has said all the words as the agent's message.
 /// `ask_id` is the id of the interrupt, so one answer is for one pause. `None` only if `ask_id` is
 /// not a valid id.
 pub fn text_set(ask_id: &str, words: Option<&str>) -> Option<QuestionSet> {
@@ -202,7 +208,7 @@ pub fn text_set(ask_id: &str, words: Option<&str>) -> Option<QuestionSet> {
         }],
     });
     if let Some(words) = words.map(str::trim).filter(|w| !w.is_empty()) {
-        set["intro"] = Value::String(cut(words, limits::MAX_MARKDOWN_BYTES));
+        set["intro"] = Value::String(the_ask(words));
     }
     let set: QuestionSet = serde_json::from_value(set).ok()?;
     set.validate().ok()?;
@@ -261,16 +267,87 @@ fn code_block(label: &str, code: &str) -> String {
     format!("{label}:\n\n{fence}\n{}\n{fence}", code.trim_end())
 }
 
-/// `text` cut to `max` bytes on a character boundary.
-fn cut(text: &str, max: usize) -> String {
+/// The part of an agent's `words` that asks: the words themselves when they are short, else the last
+/// paragraph with a question mark and what follows it (the choices of a list), without that when it
+/// is too long, else the last paragraph. A block of code is one paragraph and never the question. A
+/// paragraph that is itself too long keeps its end, where a question stands, after `…`.
+fn the_ask(words: &str) -> String {
+    if words.len() <= ASK_BYTES {
+        return words.to_owned();
+    }
+    let paragraphs = paragraphs(words);
+    let asks = paragraphs
+        .iter()
+        .rposition(|(text, code)| !code && text.contains(['?', '\u{ff1f}', '\u{61f}']));
+    let Some((last, _)) = paragraphs.last() else {
+        return end_of(words, ASK_BYTES);
+    };
+    let Some(at) = asks else {
+        return end_of(last, ASK_BYTES);
+    };
+    let onwards: Vec<&str> = paragraphs[at..].iter().map(|(text, _)| *text).collect();
+    let onwards = onwards.join("\n\n");
+    if onwards.len() <= ASK_BYTES {
+        onwards
+    } else {
+        end_of(paragraphs[at].0, ASK_BYTES)
+    }
+}
+
+/// The paragraphs of a Markdown `text` (what blank lines part), each with whether it is a fenced block
+/// of code, whose blank lines part nothing.
+fn paragraphs(text: &str) -> Vec<(&str, bool)> {
+    let mut found = Vec::new();
+    // The open paragraph's first byte, and the mark of the fence it is, if it is one.
+    let mut open: Option<(usize, Option<&str>)> = None;
+    let mut at = 0;
+    for line in text.split_inclusive('\n') {
+        let start = at;
+        at += line.len();
+        let said = line.trim();
+        let mark = ["```", "~~~"].into_iter().find(|m| said.starts_with(m));
+        match (open, mark) {
+            (Some((from, Some(fence))), _) => {
+                if mark == Some(fence) {
+                    found.push((text[from..at].trim_end(), true));
+                    open = None;
+                }
+            }
+            (before, Some(fence)) => {
+                if let Some((from, _)) = before {
+                    found.push((text[from..start].trim_end(), false));
+                }
+                open = Some((start, Some(fence)));
+            }
+            (Some((from, None)), None) if said.is_empty() => {
+                found.push((text[from..start].trim_end(), false));
+                open = None;
+            }
+            (None, None) if !said.is_empty() => open = Some((start, None)),
+            _ => {}
+        }
+    }
+    if let Some((from, fence)) = open {
+        found.push((text[from..].trim_end(), fence.is_some()));
+    }
+    found
+}
+
+/// The end of `text` in at most `max` bytes, from the start of a word, after `…` when words are left
+/// out.
+fn end_of(text: &str, max: usize) -> String {
     if text.len() <= max {
         return text.to_owned();
     }
-    let mut end = max;
-    while !text.is_char_boundary(end) {
-        end -= 1;
+    let mut from = text.len() - max + '…'.len_utf8();
+    while !text.is_char_boundary(from) {
+        from += 1;
     }
-    text[..end].to_owned()
+    let end = &text[from..];
+    let word = end
+        .split_once(char::is_whitespace)
+        .map_or(end, |(_, rest)| rest.trim_start());
+    format!("…{word}")
 }
 
 /// The words that go to the agent beside the answer's data part: each question with what was
@@ -446,10 +523,57 @@ mod tests {
         assert!(is_text_set(&set));
         let long = "é".repeat(5000);
         let set = text_set("int-7", Some(&long)).unwrap();
-        assert!(set.intro.unwrap().len() <= limits::MAX_MARKDOWN_BYTES);
+        assert!(set.intro.unwrap().len() <= ASK_BYTES);
         assert!(text_set("not valid!", None).is_none());
         let real = QuestionsAskedData::from_value(&set_json()).unwrap().set;
         assert!(!is_text_set(&real));
+    }
+
+    /// Waff's coding agent, 2026-12-27: the card held the first 2 KiB of a report, and its question,
+    /// the last line, was cut off.
+    #[test]
+    fn a_report_that_ends_with_a_question_shows_the_question_and_not_the_report() {
+        let report = format!(
+            "I've finished the build.\n\n## What exists now\n\n| File | What |\n| --- | --- |\n{}\n\n",
+            "| `src/lib.rs` | why does it matter? |\n".repeat(60)
+        );
+        let intro = |words: &str| text_set("int-7", Some(words)).unwrap().intro.unwrap();
+
+        let ask = "Which database should I run the tests on?";
+        assert_eq!(intro(&format!("{report}{ask}")), ask);
+        // what follows the question belongs to it, a block of code too, blank lines and all
+        let ask = "Which one?\n\n- `a`\n- `b`\n\n```sh\nrun a\n\nrun b?\n```";
+        assert_eq!(intro(&format!("{report}{ask}")), ask);
+        // a mark inside code asks nothing
+        let ask = "Shall I go on?\n```\na ? b : c\n```\nIt takes a minute.";
+        assert!(intro(&format!("{report}{ask}")).starts_with("Shall I go on?"));
+        // too much after the question: the question alone
+        let tail = "- a choice\n".repeat(80);
+        assert_eq!(
+            intro(&format!("{report}Which one?\n\n{tail}")),
+            "Which one?"
+        );
+        // no question at all: the last paragraph
+        let plain = report.replace('?', ".");
+        assert_eq!(
+            intro(&format!("{plain}Tell me the branch.")),
+            "Tell me the branch."
+        );
+    }
+
+    #[test]
+    fn a_long_paragraph_keeps_its_end_where_the_question_stands() {
+        let words = format!("{}Do I go on, é?", "It wörks. ".repeat(200));
+        let intro = text_set("int-7", Some(&words)).unwrap().intro.unwrap();
+        assert!(intro.len() <= ASK_BYTES, "{}", intro.len());
+        assert!(intro.starts_with('…') && intro.ends_with("Do I go on, é?"));
+        assert!(!intro.starts_with("… "));
+        // short words are shown as they are, whatever they hold
+        let short = "## Done\n\nAll green.\n\nMerge it?";
+        assert_eq!(
+            text_set("int-7", Some(short)).unwrap().intro.as_deref(),
+            Some(short)
+        );
     }
 
     #[test]
