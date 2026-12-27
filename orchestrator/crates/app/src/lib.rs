@@ -5,6 +5,7 @@
 mod app;
 mod asks;
 mod catalog;
+mod chat_documents;
 mod cloud_agent_audit;
 mod cloud_agent_sharing;
 mod cloud_agents;
@@ -116,6 +117,7 @@ pub use app::{ProofSettings, ProofStore};
 pub use app::{SkillLibrarySettings, SkillLibraryStore, SkillLibraryView};
 pub use asks::{AskCall, AskHandle};
 pub use catalog::{CatalogSchemaError, THREAD_UI_CATALOG_KEY, check_catalog_schemas};
+pub use chat_documents::ChatDocumentService;
 pub use cloud_agent_audit::{CLOUD_AGENT_CONFIRM_AFTER, CloudAgentAudit};
 pub use cloud_agent_sharing::{
     CLOUD_AGENT_INVITATION_DAYS, CloudAgentAccess, KombiSharing, MAX_INVITATION_LABEL_CHARS,

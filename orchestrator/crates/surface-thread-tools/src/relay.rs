@@ -46,6 +46,13 @@
 //! project's address, `/projects/{id}`. It is told the project and the person who asked, read again at each request, so a
 //! person who is out of the project reads nothing more through an agent.
 //!
+//! # The files sent in the chat
+//!
+//! One server may also read the files people sent in the very chat an agent works in ([`RelayTools::with_chat_documents`],
+//! ADR 0142). It is listed as a server of its own, [`CHAT_DOCUMENTS`], in every chat with a document and for every agent of
+//! it, at the chat's address, `/threads/{id}`. Somebody else's words in the chat do not close it: who writes there sees the
+//! files. Before `overview` runs, the files the service does not have yet are handed over.
+//!
 //! What the upstream answers is untrusted text: it goes to the agent's model and to the step as
 //! text, and is never interpreted here. The agent gets the whole result (the client cuts it at
 //! 256 KiB, and a note says so); the step keeps what ADR 0030 allows.
@@ -167,7 +174,17 @@ pub enum RelayError {
     /// The server of projects' documents is not listed, or does not take the person's stamp.
     #[error("the server {0:?} cannot keep the documents of projects")]
     BadProjectServer(String),
+    /// The server that reads the files of chats is not listed or does not take the person's stamp, or a listed server has
+    /// the id [`CHAT_DOCUMENTS`].
+    #[error("the server {0:?} cannot read the files of chats")]
+    BadChatServer(String),
 }
+
+/// The id of the server that reads the files sent in the chat: its tools are `chat-documents__<tool>`.
+pub const CHAT_DOCUMENTS: &str = "chat-documents";
+
+/// The tool of that server an agent starts with.
+const OVERVIEW: &str = "overview";
 
 /// One server: what the application tells of it, and where it is and how to get in.
 struct Server {
@@ -232,6 +249,31 @@ impl Server {
         );
         endpoint
     }
+
+    /// This server for the files sent in a chat, with the same tools and the same way in.
+    fn for_chats(&self) -> Server {
+        let mut info = ToolServerInfo::new(CHAT_DOCUMENTS, "Files in this chat");
+        info.description = Some("The documents people sent in this chat.".to_owned());
+        info.icon.clone_from(&self.info.icon);
+        info.tools.clone_from(&self.info.tools);
+        info.timeout = self.info.timeout;
+        let mut endpoint = self.endpoint.clone();
+        CHAT_DOCUMENTS.clone_into(&mut endpoint.id);
+        Server { info, endpoint }
+    }
+
+    /// The endpoint of the files of `ctx`'s chat, for `person`.
+    fn endpoint_of_chat(&self, ctx: &ToolCtx, person: UserId) -> ToolServerEndpoint {
+        let thread = ctx.claims.thread;
+        let mut endpoint = self
+            .endpoint
+            .clone()
+            .with_acting_for(thread, person)
+            .with_acting_agent(ctx.claims.agent.clone())
+            .with_acting_thread(thread);
+        endpoint.url = format!("{}/threads/{thread}", endpoint.url.trim_end_matches('/'));
+        endpoint
+    }
 }
 
 /// The provider of the relayed tools. Built by the composition root from the deployment's list;
@@ -245,6 +287,8 @@ pub struct RelayTools<P: Ports, C: ToolServerClient> {
     own: Option<Arc<C>>,
     /// The id of the server that keeps the documents of shared projects.
     project_documents: Option<String>,
+    /// The server that reads the files sent in a chat.
+    chat_documents: Option<Server>,
     /// How many requests to people's servers are in flight (ADR 0046, slice 5a review).
     limits: Arc<limits::Limits>,
 }
@@ -298,6 +342,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             servers: kept,
             own: None,
             project_documents: None,
+            chat_documents: None,
             limits: Arc::new(limits::Limits::standard()),
         })
     }
@@ -327,6 +372,21 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             return Err(RelayError::BadProjectServer(id.to_owned()));
         }
         self.project_documents = Some(id.to_owned());
+        Ok(self)
+    }
+
+    /// The same relay that also reads the files sent in a chat, on the server `id` at each chat's own address.
+    ///
+    /// # Errors
+    /// [`RelayError::BadChatServer`] for a server that is not of this relay or does not take the person's stamp, and when a
+    /// server of the relay is called [`CHAT_DOCUMENTS`].
+    pub fn with_chat_documents(mut self, id: &str) -> Result<Self, RelayError> {
+        let taken = self.servers.iter().any(|s| s.info.id == CHAT_DOCUMENTS);
+        let stamped = |s: &&Server| s.info.id == id && s.endpoint.person_stamp;
+        let Some(server) = self.servers.iter().find(stamped).filter(|_| !taken) else {
+            return Err(RelayError::BadChatServer(id.to_owned()));
+        };
+        self.chat_documents = Some(server.for_chats());
         Ok(self)
     }
 
@@ -417,6 +477,59 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
                 Some(Reached { server, endpoint })
             })
             .collect()
+    }
+
+    /// The server that reads the files of the chat `record`, when there are any; `None`, logged, when the store cannot say.
+    async fn served_files(&self, record: &ThreadRecord, ctx: &ToolCtx) -> Option<Reached<'_>> {
+        let server = self.chat_documents.as_ref()?;
+        match self.app.has_chat_documents(record).await {
+            Ok(true) => {}
+            Ok(false) => return None,
+            Err(error) => {
+                tracing::warn!(thread = %record.id, %error, "the files of the chat could not be read; their tools are left out");
+                return None;
+            }
+        }
+        let endpoint = server.endpoint_of_chat(ctx, self.asking(record, ctx).await?);
+        Some(Reached {
+            server,
+            endpoint: Cow::Owned(endpoint),
+        })
+    }
+
+    /// The person an agent of the chat works for: its owner, and in a chat of a project the one who asked.
+    async fn asking(&self, record: &ThreadRecord, ctx: &ToolCtx) -> Option<UserId> {
+        if ProjectThreads::is_key(&record.owner) {
+            Some(self.project_run(record).await??.person)
+        } else {
+            Some(ctx.owner.clone())
+        }
+    }
+
+    /// The call of `tool` on the files of the chat.
+    async fn call_files(
+        &self,
+        ctx: &ToolCtx,
+        server: &Server,
+        tool: &str,
+        args: JsonObject,
+    ) -> Option<Result<CallToolResult, ErrorData>> {
+        let record = match self.live_thread(ctx, |_| true).await {
+            Live::Ours(record) => record,
+            Live::NotOurs => return None,
+            Live::Answer(result) => return Some(Ok(result)),
+        };
+        let Some(person) = self.asking(&record, ctx).await else {
+            return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE)));
+        };
+        if tool == OVERVIEW
+            && let Err(error) = self.app.hand_over_documents(&record).await
+        {
+            tracing::warn!(thread = %record.id, %error, "the files of the chat could not be read");
+            return Some(Ok(error_result(TEMPORARILY_UNAVAILABLE)));
+        }
+        let endpoint = server.endpoint_of_chat(ctx, person);
+        Some(Ok(self.relay(ctx, server, &endpoint, tool, args).await))
     }
 
     fn is_the_projects(&self, server: &Server) -> bool {
@@ -584,6 +697,7 @@ impl<'a> Presented<'a> {
             timeout: server.endpoint.timeout,
             trusted: true,
             eager: server.info.per_agent
+                || server.info.id == CHAT_DOCUMENTS
                 || server.info.attached_by_default(agent)
                 || CloudAgentId::parse(agent.as_str()).is_ok(),
         }
@@ -958,7 +1072,9 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
                 return Vec::new();
             }
         };
-        let servers = self.served(&record, ctx).await;
+        let (mut servers, files) =
+            futures::join!(self.served(&record, ctx), self.served_files(&record, ctx));
+        servers.extend(files);
         let deployment = join_all(servers.iter().map(|reached| async move {
             (
                 reached.server,
@@ -1021,6 +1137,18 @@ impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {
         // allow-list, a name no model API would take, or a server not offered for the agent. The
         // endpoint answers `-32602` when no provider owns the name.
         let (server_id, tool) = name.split_once("__")?;
+        if let Some(server) = self
+            .chat_documents
+            .as_ref()
+            .filter(|s| s.info.id == server_id)
+        {
+            let named = relayed_name(server_id, tool).as_deref() == Some(name);
+            return if named && allowed(&server.info, tool) {
+                self.call_files(ctx, server, tool, args).await
+            } else {
+                None
+            };
+        }
         // The deployment's list first: a server it lists is its own whatever its id looks like.
         let Some(server) = self.servers.iter().find(|s| s.info.id == server_id) else {
             return self.call_own(ctx, name, server_id, tool, args).await;

@@ -25,7 +25,7 @@ In the Helm chart: `orchestrator.toolServers.documents`, off by default.
 - with `bearer`, `signing`, `agents` or `defaultFor`;
 - with a `headers` entry named `x-account-id`, `x-edge-*`, `x-auth-*` or `x-user-*`;
 - unless `auth.mode` is `edge` or `jwt_or_edge`;
-- unless `cloudAgents.toolServers` lists the server, or it keeps [the documents of shared projects](../people/projects.md#the-documents-of-projects).
+- unless `cloudAgents.toolServers` lists the server, or it keeps [the documents of shared projects](../people/projects.md#the-documents-of-projects) or [the files of chats](chat-documents.md).
 
 ## Before you turn it on
 

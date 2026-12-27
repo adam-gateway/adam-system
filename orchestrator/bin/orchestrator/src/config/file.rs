@@ -1717,6 +1717,7 @@ fn project(
         model_relay: valid.config.model_relay.clone(),
         marketplace: valid.config.marketplace.clone(),
         projects: crate::project_payer::ProjectsSettings::from_file(valid),
+        chat_documents: valid.config.chat_documents.clone(),
         key_pledges: crate::key_payer::KeyPledgesSettings::from_file(valid),
         provisioner: crate::provisioner::ProvisionerSettings::from_file(valid),
         #[cfg(feature = "surface-webhook-github-apps")]

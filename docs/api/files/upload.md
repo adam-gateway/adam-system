@@ -21,6 +21,7 @@ The client's type never decides.
 
 - An image is the image its first bytes say. A PDF starts with `%PDF-`. A voice note is `audio/ogg`: an Ogg stream whose first page holds Opus or Vorbis, whatever name or type was declared. An Ogg stream of another codec is `application/octet-stream`. The orchestrator keeps the note and serves it back. When a message that names the note goes to the agent, the orchestrator also decodes the note to WAV. It asks the model gateway for the note's words. The agent gets the words beside the file, which stays attached. This is [`tasks.transcription`](../config/agents/suggestions-and-ui.md): on by default, 10 MiB and two minutes at most, billed for each call. A note it cannot transcribe goes to the agent as the file alone, with a note saying so.
 - Text is UTF-8 with no NUL byte. It is `text/plain`, or `text/markdown` or `text/csv` when the client or the name says so. It is `application/json` when it parses as JSON and one of them said so.
+- A ZIP archive is a Word or PowerPoint file (`.docx`, `.pptx`) when the client says so, or else when the name ends so.
 - Anything else is `application/octet-stream`, whatever was declared.
 
 A script sent as `application/pdf` is plain text; a binary sent as `image/png` is `application/octet-stream`.
