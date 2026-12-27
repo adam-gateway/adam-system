@@ -10,7 +10,7 @@ A person's own keys.
 |---|---|---|---|---|
 | `listMyApiKeys` | query | Lists the person's keys. | none | `MyApiKeys` |
 | `createApiKey` | mutation | Makes a key and returns it once. | `body`: `CreateApiKeyRequest` | `CreatedApiKey` |
-| `revokeApiKey` | mutation | Deletes a key. | `keyId`: `String` | `NoContent` (`{}`) |
+| `revokeApiKey` | mutation | Deletes a key. | `keyId`: `Uuid` | `NoContent` (`{}`) |
 
 ## Agents
 

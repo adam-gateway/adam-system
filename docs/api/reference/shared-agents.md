@@ -11,4 +11,4 @@ A person's own cloud agents. Off unless the deployment sets `cloudAgents`. A for
 | `acceptCloudAgentInvitation` | mutation | Makes the person a member of a cloud agent, by the code of an invitation. | `body`: `AcceptCloudAgentInvitationRequest` | `SharedCloudAgent` |
 | `listCloudAgentInvitations` | query | Lists the invitations to the person's own cloud agent, never who accepted. | `id`: `String` | `CloudAgentInvitation[]` |
 | `createCloudAgentInvitation` | mutation | Makes an invitation to the person's own cloud agent; its code is shown once. | `id`: `String`, `body`: `CreateCloudAgentInvitationRequest` | `CloudAgentInvitationIssued` |
-| `revokeCloudAgentInvitation` | mutation | Ends an invitation, and the membership of who accepted it. | `id`: `String`, `invitationId`: `String` | `NoContent` (`{}`) |
+| `revokeCloudAgentInvitation` | mutation | Ends an invitation, and the membership of who accepted it. | `id`: `String`, `invitationId`: `Uuid` | `NoContent` (`{}`) |
