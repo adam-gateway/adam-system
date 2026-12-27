@@ -25,7 +25,7 @@ concurrency:
 
 jobs:
   governance:
-    if: github.event.action != 'closed'
+    if: github.event.pull_request.state != 'closed'
     # ADORSYS-GIS/ai-governance @ v1.0.0
     uses: ADORSYS-GIS/ai-governance/.github/workflows/governance-check.yml@959d8565041ddef86d3a10001b64393a6d4a60a2
     permissions:

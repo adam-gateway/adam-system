@@ -730,7 +730,7 @@ jobs:
   # when one of them failed or was cancelled.
   gate:
     name: gate
-    if: always() && github.event.action != 'closed'
+    if: ${{ !cancelled() && github.event.action != 'closed' }}
     needs: [changes, chart, files-host, scripts, keycloak-import, bump-dry-run]
     runs-on: ubuntu-latest
     steps:

@@ -28,7 +28,7 @@ concurrency:
 
 jobs:
   commit-lint:
-    if: github.event.action != 'closed'
+    if: github.event.pull_request.state != 'closed'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (full history for the PR commit range)
