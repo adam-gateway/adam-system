@@ -473,7 +473,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             self.app
                 .set_dispatcher_slots(workers.len(), self.cfg.concurrency);
             let free = self.cfg.concurrency.saturating_sub(workers.len());
-            if free > 0 {
+            // Without its leaf the process can send no signed call: the rows stay for another process, or for the poll
+            // after the leaf arrives.
+            if free > 0 && self.app.can_sign() {
                 let limit = u32::try_from(free.min(16)).unwrap_or(16);
                 match self
                     .store()

@@ -12,4 +12,4 @@
 2. `orch-leaf` asks the source for a leaf of kind `orchestrator`.
 3. It renews at two thirds of the leaf's life, with a new key kept in memory.
 
-With a source, `/readyz` is 503 until the first leaf arrives and after the last one ended.
+With a source, `/readyz` is 503 until the first leaf arrives and after the last one ended, and the dispatcher takes no outbox row in that time.
