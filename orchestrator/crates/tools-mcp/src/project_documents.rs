@@ -11,12 +11,10 @@ use orch_ports::{ProjectDocuments, StoreError, ToolServerError};
 use reqwest::StatusCode;
 
 use crate::McpToolClient;
+use crate::stamp::own_stamp;
 
 /// How long the server may take: an erase of many documents is one statement of its database.
 const TIMEOUT: Duration = Duration::from_secs(30);
-
-/// The subject of the stamp: the orchestrator itself.
-const SERVICE: &str = "svc:orchestrator";
 
 /// The documents of shared projects on the server at one URL.
 #[derive(Debug, Clone)]
@@ -47,9 +45,7 @@ impl ProjectDocuments for HttpProjectDocuments {
         let answer = self
             .http
             .delete(format!("{}/{project}", self.url))
-            .header("x-edge-verified", "1")
-            .header("x-edge-sub", SERVICE)
-            .header("x-edge-kind", "svc")
+            .headers(own_stamp())
             .send()
             .await
             .map_err(|error| StoreError::unavailable(error.without_url()))?;

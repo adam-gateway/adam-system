@@ -98,6 +98,8 @@ pub(super) struct Resolved {
     pub(super) marketplace: Option<orch_config::Marketplace>,
     /// `projects` (ADR 0139), as the file said it (it has no variable).
     pub(super) projects: Option<crate::project_payer::ProjectsSettings>,
+    /// `chatDocuments` (ADR 0142), as the file said it (it has no variable).
+    pub(super) chat_documents: Option<orch_config::ChatDocuments>,
     /// `keyPledges` (ADR 0141), as the file said it (it has no variable).
     pub(super) key_pledges: Option<crate::key_payer::KeyPledgesSettings>,
     /// `provisioner`, read as the file said it (it has no variable).

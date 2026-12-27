@@ -36,6 +36,7 @@ use crate::{
 
 mod ask;
 mod description;
+mod documents;
 mod files;
 mod kept;
 mod live;
@@ -60,7 +61,7 @@ const STEER_ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 use live::{LiveRelay, LiveTiming};
 
 pub use files::{FileLimits, MAX_FILES_PER_JOB};
-pub(crate) use files::{canonical_media_type, clean_filename, person_file_type, sniff};
+pub(crate) use files::{OFFICE, canonical_media_type, clean_filename, person_file_type, sniff};
 
 /// Tunables of the dispatcher.
 #[derive(Debug, Clone)]
@@ -1722,6 +1723,15 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             ),
             other => other,
         };
+        // A document goes to the document service, and the agent gets a line that names it (ADR 0142).
+        let (content, files) = match content {
+            SendContent::Text(text) if !files.is_empty() => {
+                let (text, files) =
+                    Box::pin(self.with_documents(row.thread_id, &ctx.endpoint, text, files)).await;
+                (SendContent::Text(text), files)
+            }
+            other => (other, files),
+        };
         // Who the person is, for the signed assertion (ADR 0064): read now, with the person's link when
         // the deployment tells this agent of it. A store that cannot answer fails the send, which is
         // retried; it is never read as "unlinked".
@@ -2253,6 +2263,8 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     .await;
             }
         };
+        let (text, files) =
+            Box::pin(self.with_documents(row.thread_id, &ctx.endpoint, text, files)).await;
         // The steer is a message of the thread like any other: its own assertion, read now (ADR 0064).
         let identity = match self
             .app

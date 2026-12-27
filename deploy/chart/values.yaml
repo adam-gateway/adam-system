@@ -792,6 +792,11 @@ orchestrator:
     # The projects' documents, on the server `toolServers.documents` (below), which a project's agents then read too. This is where that server
     # erases a deleted project, e.g. http://another-knowledge.<namespace>.svc:8310/projects. EMPTY: a project has no documents.
     documentsEraseUrl: ""
+  # The files people send in a chat, read by its agents with tools (`chatDocuments` of the configuration, docs/api/config/tools/chat-documents.md).
+  # Where the server `toolServers.documents` (below) takes them and erases them with the chat, e.g. http://another-knowledge.<namespace>.svc:8310/threads.
+  # EMPTY (the default): no `chatDocuments` key, and an agent gets a document itself. Emptied again, what the server has of deleted chats stays there.
+  chatDocuments:
+    url: ""
   # API keys in a person's chats (`keyPledges` of the configuration; key-pledges.md). OFF while empty: no `keyPledges` key, and no key of the edge
   # is let in. `gateway` is the model gateway, which checks what a person signed for a key. It needs `leaf.enabled` and `auth.mode` edge or
   # jwt_or_edge. A `caFile` is mounted from `provisioner.caBundles`.
@@ -917,7 +922,7 @@ orchestrator:
       protocol: ""
     # A server of people's documents on the cluster's network that reads the edge's stamp (ADR 0138, `personStamp`;
     # docs/api/config/tools/tool-servers-person-stamp.md). Each cloud agent reads its own address under `url`, so it needs
-    # `cloudAgents.toolServers: [documents]` (or `projects.documentsEraseUrl`) and `auth.mode: edge` or `jwt_or_edge`. WHOEVER REACHES IT CAN WRITE A STAMP: its own
+    # `cloudAgents.toolServers: [documents]` (or `projects.documentsEraseUrl`, or `chatDocuments.url`) and `auth.mode: edge` or `jwt_or_edge`. WHOEVER REACHES IT CAN WRITE A STAMP: its own
     # NetworkPolicy must admit this release's orchestrator and the platform's edge alone, before this is turned on.
     documents:
       enabled: false

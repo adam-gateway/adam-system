@@ -26,6 +26,7 @@ pub mod artifact_store;
 pub mod authenticator;
 pub mod bearer;
 pub mod blocks;
+pub mod chat_documents;
 pub mod chat_model;
 pub mod cloud_agent_sharing;
 pub mod cloud_agent_store;
@@ -1965,6 +1966,26 @@ macro_rules! cloud_agent_sharing_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::cloud_agent_sharing::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `ChatDocuments` conformance case. `$make` is a `fn() -> U` that returns a
+/// [`ChatDocumentsUnderTest`](crate::testkit::chat_documents::ChatDocumentsUnderTest) with no documents.
+#[macro_export]
+macro_rules! chat_documents_conformance {
+    ($make:path) => {
+        $crate::chat_documents_conformance!(@cases $make;
+            a_kept_file_is_found_in_its_chat_alone a_file_can_be_handed_over_again
+            a_file_that_cannot_be_read_is_said_so an_erase_takes_one_chats_documents
+            a_service_that_is_away_is_an_error);
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test]
+            async fn $case() {
+                $crate::testkit::chat_documents::$case($make()).await;
             }
         )*
     };

@@ -245,6 +245,8 @@ pub struct Config {
     /// `projects` of the configuration file (ADR 0139): `Some` only when the section is there. `None`: every procedure of
     /// a shared project answers `projects_off`.
     pub projects: Option<crate::project_payer::ProjectsSettings>,
+    /// `chatDocuments` of the configuration file (ADR 0142). `None`: an agent gets a document itself.
+    pub chat_documents: Option<orch_config::ChatDocuments>,
     /// `keyPledges` of the configuration file (ADR 0141): `Some` only when the section is there. `None`: no API key of the
     /// edge is let in.
     pub key_pledges: Option<crate::key_payer::KeyPledgesSettings>,
@@ -422,6 +424,7 @@ impl fmt::Debug for Config {
             .field("model_relay", &self.model_relay)
             .field("marketplace", &self.marketplace)
             .field("projects", &self.projects)
+            .field("chat_documents", &self.chat_documents)
             .field("key_pledges", &self.key_pledges)
             .field("provisioner", &self.provisioner);
         #[cfg(feature = "surface-webhook-github-apps")]
@@ -962,6 +965,7 @@ impl Config {
             model_relay: resolved.model_relay,
             marketplace: resolved.marketplace,
             projects: resolved.projects,
+            chat_documents: resolved.chat_documents,
             key_pledges: resolved.key_pledges,
             provisioner: resolved.provisioner,
             #[cfg(feature = "surface-webhook-github-apps")]

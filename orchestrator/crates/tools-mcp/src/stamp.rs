@@ -6,8 +6,10 @@
 //! that cannot be whole is [`ToolServerError::Misconfigured`], and nothing is sent.
 
 use orch_core::AccountId;
-use orch_ports::{PROJECT_HEADER, STAMP_HEADERS, ToolServerEndpoint, ToolServerError};
-use reqwest::header::{HeaderName, HeaderValue};
+use orch_ports::{
+    PROJECT_HEADER, STAMP_HEADERS, THREAD_HEADER, ToolServerEndpoint, ToolServerError,
+};
+use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 
 /// The `x-edge-kind` of a request this process makes: the orchestrator, for a person. It never says `phone` or
 /// `web`: no device of the person's signed this request, and a service that wants one is to refuse it.
@@ -36,7 +38,7 @@ pub(crate) fn headers(
     if server.headers.iter().any(|(name, _)| {
         STAMP_HEADERS
             .iter()
-            .chain([&PROJECT_HEADER])
+            .chain([&PROJECT_HEADER, &THREAD_HEADER])
             .any(|h| name.eq_ignore_ascii_case(h))
     }) {
         return Err(misconfigured("a header of the person's stamp is set twice"));
@@ -54,10 +56,12 @@ pub(crate) fn headers(
         .ok_or_else(|| misconfigured("the thread's owner is not a subject the edge stamps"))?;
     let values = ["1", person.as_str(), person.as_str(), KIND, agent.as_str()];
     let project = server.acting_project.map(|project| project.to_string());
+    let thread = server.acting_thread.map(|thread| thread.to_string());
     STAMP_HEADERS
         .into_iter()
         .zip(values)
         .chain(project.as_deref().map(|id| (PROJECT_HEADER, id)))
+        .chain(thread.as_deref().map(|id| (THREAD_HEADER, id)))
         .map(|(name, value)| {
             let mut value = HeaderValue::from_str(value)
                 .map_err(|_| misconfigured("the stamp is not one a request can carry"))?;
@@ -66,4 +70,21 @@ pub(crate) fn headers(
             Ok((HeaderName::from_static(name), value))
         })
         .collect()
+}
+
+/// The stamp of a call the orchestrator makes for itself: it names a service, and no person.
+pub(crate) fn own_stamp() -> HeaderMap {
+    HeaderMap::from_iter(
+        [
+            ("x-edge-verified", "1"),
+            ("x-edge-sub", "svc:orchestrator"),
+            ("x-edge-kind", "svc"),
+        ]
+        .map(|(name, value)| {
+            (
+                HeaderName::from_static(name),
+                HeaderValue::from_static(value),
+            )
+        }),
+    )
 }

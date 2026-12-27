@@ -80,6 +80,7 @@ mod artifacts;
 mod auth;
 mod blocks;
 mod bundle;
+mod chat_documents;
 mod clock;
 mod cloud_agent_sharing;
 mod cloud_agent_store;
@@ -176,6 +177,7 @@ pub use blocks::{
     MAX_LISTED_BLOCKS, NewBlock, PersonBlocks,
 };
 pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserToolsMode};
+pub use chat_documents::{ChatDocument, ChatDocuments, HandedOver};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
 pub use cloud_agent_sharing::{
     CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, InviteOutcome,
@@ -332,9 +334,9 @@ pub use tier::{StampTier, TierError, TierQuery, TierSource};
 pub use tools::{
     ActingFor, MAX_REMOTE_MESSAGE_BYTES, MAX_RESULT_BYTES, MAX_USER_SERVER_TOOLS,
     MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, MIN_SCRUBBABLE_SECRET_BYTES,
-    PROJECT_HEADER, RESERVED_HEADERS, STAMP_HEADERS, ToolCall, ToolCallOutput, ToolDef,
-    ToolProtocol, ToolSecret, ToolServerClient, ToolServerEndpoint, ToolServerError, ToolSigning,
-    is_reserved_header,
+    PROJECT_HEADER, RESERVED_HEADERS, STAMP_HEADERS, THREAD_HEADER, ToolCall, ToolCallOutput,
+    ToolDef, ToolProtocol, ToolSecret, ToolServerClient, ToolServerEndpoint, ToolServerError,
+    ToolSigning, is_reserved_header,
 };
 pub use usage_ledger::{UsageBackfill, UsageLedger};
 pub use user_tools::{

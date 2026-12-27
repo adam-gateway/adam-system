@@ -456,7 +456,8 @@ pub fn sniff(declared: Option<&str>, filename: Option<&str>, bytes: &[u8]) -> St
 /// bytes that are UTF-8 with no NUL: `text/plain`, or the `text/*` type the client declared or the
 /// file name's extension names (`text/plain`, `text/markdown` or `text/csv`; any other text type
 /// is plain text), or `application/json` when the bytes parse as JSON and the
-/// declaration or the extension said so. Anything else is `application/octet-stream`, whatever
+/// declaration or the extension said so. A Word or PowerPoint file is a zip archive that is declared
+/// or, with none or the generic type, named as one. Anything else is `application/octet-stream`, whatever
 /// was declared: a declared `application/pdf` over bytes that are not a PDF, or `image/png` over
 /// a script, is the generic type.
 pub fn person_file_type(declared: Option<&str>, filename: Option<&str>, bytes: &[u8]) -> String {
@@ -470,11 +471,19 @@ pub fn person_file_type(declared: Option<&str>, filename: Option<&str>, bytes: &
     if is_ogg_audio(bytes) {
         return "audio/ogg".to_owned();
     }
+    let declared = declared.and_then(canonical_media_type);
+    let named = filename.and_then(by_extension);
+    if bytes.starts_with(b"PK\x03\x04") {
+        // Every Office file is a zip archive, so the client's word decides, or else the name.
+        let office = declared.as_deref().filter(|d| *d != OCTET).or(named);
+        return office
+            .filter(|t| OFFICE.contains(t))
+            .unwrap_or(OCTET)
+            .to_owned();
+    }
     if bytes.contains(&0) || std::str::from_utf8(bytes).is_err() {
         return OCTET.to_owned();
     }
-    let declared = declared.and_then(canonical_media_type);
-    let named = filename.and_then(by_extension);
     let is_json = |t: &str| t == "application/json" || t.ends_with("+json");
     // Only the plain text types: a declared `text/html` or `text/javascript` is a hint to ignore.
     const TEXT: [&str; 3] = ["text/plain", "text/markdown", "text/csv"];
@@ -599,6 +608,12 @@ fn looks_like_svg(bytes: &[u8]) -> bool {
 }
 
 /// The type of a few plain files by the extension of their name.
+/// A Word file and a PowerPoint file.
+pub(crate) const OFFICE: [&str; 2] = [
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+    "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+];
+
 fn by_extension(filename: &str) -> Option<&'static str> {
     let extension = filename.rsplit_once('.')?.1.to_ascii_lowercase();
     match extension.as_str() {
@@ -608,6 +623,8 @@ fn by_extension(filename: &str) -> Option<&'static str> {
         "json" => Some("application/json"),
         "pdf" => Some("application/pdf"),
         "zip" => Some("application/zip"),
+        "docx" => Some(OFFICE[0]),
+        "pptx" => Some(OFFICE[1]),
         _ => None,
     }
 }
@@ -626,6 +643,27 @@ mod tests {
         page.extend_from_slice(codec);
         page.extend_from_slice(&[0; 20]);
         page
+    }
+
+    #[test]
+    fn a_zip_archive_is_an_office_file_by_its_declaration_or_else_its_name() {
+        let zip = b"PK\x03\x04\x14\0";
+        let kind = |declared, name| person_file_type(declared, Some(name), zip);
+        assert_eq!(kind(None, "Minutes.DOCX"), OFFICE[0]);
+        assert_eq!(kind(Some(OFFICE[1]), "talk"), OFFICE[1]);
+        // The generic type says nothing, so the name does.
+        let generic = Some("application/octet-stream");
+        assert_eq!(kind(generic, "a.docx"), OFFICE[0]);
+        for (declared, name) in [
+            (None, "a.zip"),
+            (None, "a.xlsx"),
+            (Some("application/octet-stream"), "a.zip"),
+            (Some("application/pdf"), "a.docx"),
+        ] {
+            assert_eq!(kind(declared, name), "application/octet-stream", "{name}");
+        }
+        let bytes = person_file_type(Some(OFFICE[0]), Some("a.docx"), b"\0no archive");
+        assert_eq!(bytes, "application/octet-stream");
     }
 
     #[test]

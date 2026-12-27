@@ -122,7 +122,52 @@ fn documents(plan: &mut Plan, chart: &Chart) {
         "a document server with no address",
         on(&["--set", "orchestrator.toolServers.documents.url="]),
     );
-    project_documents(plan, on);
+    project_documents(plan, &on);
+    chat_documents(plan, &on);
+}
+
+/// The same server for the files of chats (ADR 0142).
+fn chat_documents<F: Fn(&[&str]) -> Spec>(plan: &mut Plan, on: F) {
+    let files = "orchestrator.chatDocuments.url=http://knowledge.documents.svc:8310/threads";
+    plan.check(
+        "a document server and no `chatDocuments.url`: the key is not written",
+        on(&[]),
+        |out| lacks(&config_of(out, "config.yaml"), "chatDocuments"),
+    );
+    plan.check(
+        "the files of chats: the server's id, and where it takes them",
+        on(&["--set", files]),
+        |out| {
+            all_in(
+                &config_of(out, "config.yaml"),
+                &[
+                    "^chatDocuments:$",
+                    "^  server: documents$",
+                    r#"^  url: "http://knowledge\.documents\.svc:8310/threads"$"#,
+                ],
+            )
+        },
+    );
+    // every agent reads them, whether or not a cloud agent may name the server
+    plan.require(on(&[
+        "--set",
+        files,
+        "--set",
+        "orchestrator.cloudAgents.toolServers=null",
+    ]));
+    plan.refused_saying(
+        "chatDocuments.url needs orchestrator.toolServers.documents.enabled",
+        "the files of chats without their server",
+        spec(&["--set", files]),
+    );
+    plan.refused_saying(
+        "chatDocuments.url must be an http(s) URL",
+        "an address of the files with a password",
+        on(&[
+            "--set",
+            "orchestrator.chatDocuments.url=http://u:p@knowledge/threads",
+        ]),
+    );
 }
 
 /// The same server for the documents of shared projects (ADR 0139).

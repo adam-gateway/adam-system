@@ -135,6 +135,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             // what an account erase clears when a section is off
             erase_stores,
             // the same for every role, or built outside `app_config_of` and not a gate on a person
+            chat_documents: _,
             identity: _,
             links: _,
             devices: _,
