@@ -87,6 +87,22 @@ fn a_piece_that_says_anything_else_goes_whole() {
 }
 
 #[test]
+fn a_live_piece_that_is_a_resume_point_moves_both_sides() {
+    let mut shortener = Shortener::new();
+    let mut expander = Expander::new();
+    let first = words("m", 0, "abcd");
+    let point = words("n", 0, "x");
+    let then = words("m", 4, "e");
+    assert_eq!(shortener.shorten(first.clone()), first);
+    shortener.whole(&point);
+    let wire = shortener.shorten(then.clone());
+    assert_eq!(wire, then, "it does not continue `n`");
+    for event in [first, point, wire] {
+        assert_eq!(expander.expand(event.clone()), Some(event));
+    }
+}
+
+#[test]
 fn words_with_no_piece_before_them_are_not_an_event() {
     assert_eq!(Expander::new().expand(json!("lost")), None);
 }

@@ -230,6 +230,7 @@ pub fn chat_router(internal: Router) -> Router {
         module!(projects, ProjectsProcedures),
     )
     .layer(axum::middleware::map_response(no_store))
+    .layer(axum::middleware::from_fn(auth::mark_short_pieces))
     .layer(axum::middleware::from_fn(small_calls))
 }
 

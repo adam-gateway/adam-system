@@ -6,7 +6,7 @@
 //!
 //! `unary` is a procedure with one answer (a list is a JSON array, which is the `Vec` the trait asks
 //! for); `stream` is one of the `@stream` procedures, which yield frames as the handler's stream
-//! produces them; `live` is a `stream` whose caller may ask for short live pieces (`shortPieces`).
+//! produces them; `live` is a `stream` whose caller may ask for short live pieces (`?short-pieces=true`).
 
 use cratestack::futures::{Stream, StreamExt};
 use cratestack::{CratestackContext, CratestackError};
@@ -84,7 +84,7 @@ macro_rules! method {
         ) -> impl Stream<Item = Result<crate::$schema::procedures::$method::Item, CratestackError>>
         + Send {
             const ROUTE: Route = $route;
-            let mut shortener = (args.shortPieces == Some(true)).then(Shortener::new);
+            let mut shortener = crate::auth::short_pieces(ctx).then(Shortener::new);
             self.forwarder
                 .frames(&ROUTE, ctx, &args)
                 .map(move |frame| frame.map(|frame| frame_of(frame.shortened(&mut shortener))))

@@ -2,7 +2,8 @@
 //!
 //! A list repeats the same agents, states and dates in every row, so gzip takes most of it away. The answers of the
 //! other procedures are small or hold free text, and a stream is never compressed. Only the procedures of [`LISTS`]
-//! are: their rows are the caller's own chats, so nobody else's words stand beside a secret in the same answer.
+//! are: their rows are chats the caller may read, and hold no credential. Only the caller's own signed call gets one, so
+//! nobody else can make the server compress words of theirs beside the caller's.
 
 use std::io::Write as _;
 
@@ -28,8 +29,9 @@ pub const LISTS: [&str; 4] = [
 
 /// The smallest answer that is compressed: below this the saving does not pay for the header.
 const MIN_BYTES: usize = 512;
-/// The largest answer that is compressed; a larger one passes as it is.
-const MAX_BYTES: u64 = 4 * 1024 * 1024;
+/// The largest answer that is compressed, so that one call holds a worker for a few milliseconds at most; a larger one
+/// passes as it is.
+const MAX_BYTES: u64 = 512 * 1024;
 
 fn is_list(path: &str) -> bool {
     path.rsplit_once("/procedure.")

@@ -540,7 +540,7 @@ fn live(offset: u64, delta: &str) -> Bytes {
 }
 
 /// The `event`s of a stream that carries three live pieces with a resume point between them.
-async fn live_events(procedure: &str, args: Value) -> Vec<Value> {
+async fn live_events(call: &str, args: Value) -> Vec<Value> {
     let handler = any(|| async {
         let items = [
             live(0, "Fib"),
@@ -559,7 +559,7 @@ async fn live_events(procedure: &str, args: Value) -> Vec<Value> {
         .route("/agui/threads/{id}/connect", handler.clone())
         .route("/agui/agents/{id}", handler);
     let router = signed_in(internal);
-    let mut frames = Frames::new(open(&router, procedure, &args).await);
+    let mut frames = Frames::new(open(&router, call, &args).await);
     let mut events = Vec::new();
     while let Some(frame) = frames.next().await {
         events.push(as_json(frame)["event"].clone());
@@ -577,9 +577,8 @@ async fn a_client_that_asks_gets_short_live_pieces_and_any_other_gets_whole_even
         assert_eq!(whole.len(), 4, "{procedure}");
         assert!(whole.iter().all(Value::is_object), "{procedure}: {whole:?}");
 
-        let mut ask = args;
-        ask["shortPieces"] = json!(true);
-        let short = live_events(procedure, ask).await;
+        let ask = format!("{procedure}?{}", orch_agui_proto::short::QUERY);
+        let short = live_events(&ask, args).await;
         assert_eq!(short[0], whole[0]);
         assert_eq!(short[1], json!("onacci"));
         assert_eq!(short[2], whole[2], "a resume point goes whole");
