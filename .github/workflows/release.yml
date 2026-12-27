@@ -50,6 +50,7 @@ on:
         required: true
         type: string
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "release-please-config.json"
       - ".release-please-manifest.json"
@@ -58,8 +59,10 @@ on:
       - ".github/workflows/release.yml"
       - ".github/workflows/release-please.yml"
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: release-${{ inputs.tag || github.ref }}
+  group: release-${{ inputs.tag || github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
@@ -75,6 +78,7 @@ permissions:
 jobs:
   version:
     name: the version, and one version everywhere
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     # On release-please's pull request the check waits for the image builds (`cargo xtask ci wait-for-image`), as `images` does after a tag.
     timeout-minutes: 180
@@ -268,7 +272,7 @@ jobs:
     # On a pull request `images` is skipped and the digests are placeholders: the packaging is exercised, nothing leaves the job.
     if: >-
       ${{ !cancelled() && needs.version.result == 'success'
-      && (needs.images.result == 'success' || (needs.images.result == 'skipped' && needs.version.outputs.dry_run == 'true')) }}
+      && (needs.images.result == 'success' || (needs.images.result == 'skipped' && needs.version.outputs.dry_run == 'true')) && github.event.action != 'closed' }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1

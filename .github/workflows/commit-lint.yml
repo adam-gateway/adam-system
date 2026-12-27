@@ -15,17 +15,20 @@ name: Commit Lint
 
 on:
   pull_request:
-    types: [opened, edited, synchronize, reopened]
+    types: [opened, edited, synchronize, reopened, closed]
 
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
   group: commit-lint-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 
 jobs:
   commit-lint:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout (full history for the PR commit range)

@@ -26,14 +26,17 @@ name: Docs
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
   push:
     branches: [main]
 
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: docs-${{ github.ref }}
+  group: docs-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -41,6 +44,7 @@ jobs:
   # a change to the rules themselves turns every area on — because a job that should have run and did not is the only real
   # risk of this design. This workflow runs on every pull request, so it is also where the rules themselves are tested.
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       agui: ${{ steps.decide.outputs.agui }}
@@ -61,6 +65,7 @@ jobs:
   # Unconditional on purpose: 27 s, and it reads the whole repository (every link, every diagram, every crate README, the
   # screen stills, every tracked file). It is also where the change rules are tested and linted.
   check:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -137,7 +142,7 @@ jobs:
   # when one of them failed or was cancelled.
   gate:
     name: gate
-    if: always()
+    if: always() && github.event.action != 'closed'
     needs: [changes, check, agui-goldens]
     runs-on: ubuntu-latest
     steps:

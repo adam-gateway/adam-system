@@ -4,6 +4,7 @@ name: Docs site
 # GitHub Pages from main. The structure it follows is docs/.vitepress/STRUCTURE.md.
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ["docs/**", ".github/workflows/docs-site.yml"]
   push:
     branches: [main]
@@ -13,12 +14,15 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: pages-${{ github.ref }}
+  group: pages-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   build:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7

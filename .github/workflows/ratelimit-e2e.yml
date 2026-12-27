@@ -13,6 +13,7 @@ name: Rate limit E2E
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "deploy/chart/templates/ingress*.yaml"
       - "deploy/chart/templates/_helpers.tpl"
@@ -29,12 +30,15 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: ratelimit-e2e-${{ github.ref }}
+  group: ratelimit-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   ratelimit-e2e:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

@@ -22,6 +22,7 @@ name: Web
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ["web/**", "orchestrator/schema/**", "orchestrator/crates/agui-proto/schema/ag-ui-1.0.schema.json", "docs/api/examples/**", ".github/workflows/web.yml", "tools/xtask/src/ci/scan_image.rs"]
   push:
     branches: [main]
@@ -35,12 +36,15 @@ permissions:
 # and no one can say in advance which commit that is. A shared group would not be enough: it keeps one running and one
 # pending run, and a newer pending run cancels the older pending one even with cancel-in-progress false (ANR-1197, ADR 0106
 # amended 2026-11-27).
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: web-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: web-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   check:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -135,6 +139,7 @@ jobs:
 
   # The build runs BESIDE the tests (ANR-1682): only the push waits for them (`image-push`).
   image:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -282,7 +287,7 @@ jobs:
   # when one of them failed or was cancelled.
   gate:
     name: gate
-    if: always()
+    if: always() && github.event.action != 'closed'
     needs: [check, e2e, screens, image, image-push, bump]
     runs-on: ubuntu-latest
     steps:

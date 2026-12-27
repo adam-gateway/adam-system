@@ -12,6 +12,7 @@ name: Backup E2E
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "deploy/chart/templates/cnpg-*.yaml"
       - "deploy/chart/templates/_helpers.tpl"
@@ -30,12 +31,15 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: backup-e2e-${{ github.ref }}
+  group: backup-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   backup-e2e:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:

@@ -9,6 +9,7 @@ name: Agent Router spike
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "dev/agent-router-spike/**"
       - "tools/xtask/src/cluster/**"
@@ -19,12 +20,15 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: agent-router-spike-${{ github.ref }}
+  group: agent-router-spike-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   spike:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
