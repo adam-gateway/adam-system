@@ -401,6 +401,11 @@ jobs:
   store-floor:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
+    # `image-push` does not wait for this job, so on main a newer commit's copy of it replaces this one (the newest commit is
+    # tested whole). The run itself, and its image, are never replaced (ADR 0106).
+    concurrency:
+      group: orchestrator-store-floor-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -453,6 +458,10 @@ jobs:
   embed:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
+    # On main the newest commit's copy replaces this one, as in `store-floor`.
+    concurrency:
+      group: orchestrator-embed-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -497,6 +506,10 @@ jobs:
   embed-targets:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
+    # On main the newest commit's copy replaces this one, as in `store-floor`.
+    concurrency:
+      group: orchestrator-embed-targets-${{ matrix.name }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     name: embed-targets (${{ matrix.name }})
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -538,6 +551,10 @@ jobs:
   pooler:
     needs: changes
     if: needs.changes.outputs.rust == 'true'
+    # On main the newest commit's copy replaces this one, as in `store-floor`.
+    concurrency:
+      group: orchestrator-pooler-${{ matrix.shard }}-${{ github.event.pull_request.number || github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     # Five parallel legs, each with its own Postgres and PgBouncer: orch-e2e split in four by nextest (`--partition count:N/4`, every
     # test in exactly one leg), and `rest` for the other pooler suites. A test makes its own database, so the legs share nothing.
