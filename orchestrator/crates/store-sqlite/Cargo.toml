@@ -17,9 +17,6 @@ orch-cell.workspace = true
 # 0.38 to 0.41, with `bundled` SQLite, so a process links one `sqlite3` with whichever of its crates
 # names one: 0.41 beside adam-rs's `adam-store-sqlite` (adam ADR 0053 decision 2), 0.38 beside Servo.
 rusqlite.workspace = true
-# The exclusive `flock` of the lock file that refuses a second process: the same crate
-# `adam-store-sqlite` takes for it, and a safe wrapper (this workspace forbids `unsafe`).
-rustix.workspace = true
 jiff.workspace = true
 futures.workspace = true
 tokio-stream.workspace = true
