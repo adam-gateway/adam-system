@@ -68,6 +68,25 @@ impl CloudAgents for Platform {
     ) -> Result<CloudAgentRecord, CloudAgentsError> {
         self.changed()
     }
+    fn digest(
+        &self,
+        _: &AgentOwner,
+        _: &AccountId,
+        _: &CloudAgentId,
+        _: &CloudAgentForm,
+    ) -> Result<String, CloudAgentsError> {
+        Err(CloudAgentsError::Refused)
+    }
+    async fn refresh(
+        &self,
+        _: &AgentOwner,
+        _: &AccountId,
+        _: &CloudAgentId,
+        _: &CloudAgentForm,
+        _: bool,
+    ) -> Result<bool, CloudAgentsError> {
+        self.changed().map(|_| true)
+    }
     async fn delete(&self, _: &AgentOwner, _: &CloudAgentId) -> Result<(), CloudAgentsError> {
         self.changed().map(|_| ())
     }

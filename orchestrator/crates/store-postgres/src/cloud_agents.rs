@@ -1,6 +1,6 @@
 //! `CloudAgentStore` over Postgres: the row of each person's cloud agent, and the advisory lock that
 //! makes one person's creates and deletes run one at a time across replicas (ADR 0131, decisions 3 and
-//! 5). The table is `cloud_agents` (migration `0060`), beside the log.
+//! 5). The table is `cloud_agents` (migrations `0060` and `0106`), beside the log.
 //!
 //! - **The lock is `pg_advisory_xact_lock(CLOUD_AGENT_OWNER_LOCK_CLASS, hashtext(owner))`** taken in a
 //!   transaction that the [`CloudAgentLock`] holds open: dropping it rolls the transaction back, which
@@ -66,7 +66,7 @@ pub(crate) fn db_err(err: SqlError) -> CloudAgentStoreError {
     }
 }
 
-type Row = (String, serde_json::Value, Timestamp);
+type Row = (String, serde_json::Value, Timestamp, Option<String>);
 
 impl CloudAgentStore for PgCloudAgents {
     type Lock = CloudAgentLock;
@@ -157,9 +157,25 @@ impl CloudAgentStore for PgCloudAgents {
         Ok(done.rows_affected() > 0)
     }
 
+    async fn set_written(
+        &self,
+        owner: &UserId,
+        id: &CloudAgentId,
+        digest: &str,
+    ) -> Result<bool, CloudAgentStoreError> {
+        let done = query("UPDATE cloud_agents SET written = $3 WHERE owner = $1 AND id = $2")
+            .bind(owner.as_str())
+            .bind(id.as_str())
+            .bind(digest)
+            .execute(&self.pool)
+            .await
+            .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
     async fn list(&self, owner: &UserId) -> Result<Vec<StoredCloudAgent>, CloudAgentStoreError> {
         let rows: Vec<Row> = query_as(
-            "SELECT id, form, created_at FROM cloud_agents WHERE owner = $1 \
+            "SELECT id, form, created_at, written FROM cloud_agents WHERE owner = $1 \
              ORDER BY created_at, id",
         )
         .bind(owner.as_str())
@@ -167,7 +183,7 @@ impl CloudAgentStore for PgCloudAgents {
         .await
         .map_err(db_err)?;
         rows.into_iter()
-            .map(|(id, form, created_at)| {
+            .map(|(id, form, created_at, written)| {
                 // a row the table's checks let through is an id and a form; one that is not is a row
                 // nobody can use, and is not copied into a message
                 let undecodable =
@@ -176,6 +192,7 @@ impl CloudAgentStore for PgCloudAgents {
                     id: CloudAgentId::parse(&id).map_err(|_| undecodable())?,
                     form: serde_json::from_value(form).map_err(|_| undecodable())?,
                     created_at,
+                    written,
                 })
             })
             .collect()

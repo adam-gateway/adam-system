@@ -23,6 +23,7 @@ struct Invited {
 #[derive(Debug, Default)]
 struct State {
     rows: BTreeMap<(UserId, CloudAgentId), (CloudAgentForm, Timestamp)>,
+    written: BTreeMap<CloudAgentId, String>,
     invited: Vec<Invited>,
     locks: HashMap<UserId, Arc<Mutex<()>>>,
     unavailable: bool,
@@ -110,6 +111,22 @@ impl CloudAgentStore for MemoryCloudAgentStore {
         }))
     }
 
+    async fn set_written(
+        &self,
+        owner: &UserId,
+        id: &CloudAgentId,
+        digest: &str,
+    ) -> Result<bool, CloudAgentStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            let mine = s.rows.contains_key(&(owner.clone(), id.clone()));
+            if mine {
+                s.written.insert(id.clone(), digest.to_owned());
+            }
+            mine
+        }))
+    }
+
     async fn list(&self, owner: &UserId) -> Result<Vec<StoredCloudAgent>, CloudAgentStoreError> {
         self.up()?;
         let mut rows: Vec<StoredCloudAgent> = self.state.with(|s| {
@@ -120,6 +137,7 @@ impl CloudAgentStore for MemoryCloudAgentStore {
                     id: id.clone(),
                     form: form.clone(),
                     created_at: *at,
+                    written: s.written.get(id).cloned(),
                 })
                 .collect()
         });

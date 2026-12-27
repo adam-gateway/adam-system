@@ -1,5 +1,5 @@
 //! `CloudAgentStore` over SQLite: the row of each person's cloud agent (ADR 0131, decision 3), the
-//! SQLite form of `store-postgres/src/cloud_agents.rs`. The table is `cloud_agents` (migration `0023`).
+//! SQLite form of `store-postgres/src/cloud_agents.rs`. The table is `cloud_agents` (migrations `0023` and `0049`).
 //!
 //! - **The lock is a mutex of the process, one per person.** One process writes a SQLite file (the
 //!   lock file refuses a second), so a lock of the process is the lock a replica set takes in
@@ -111,12 +111,35 @@ impl CloudAgentStore for SqliteStore {
         .map_err(port_err)
     }
 
+    async fn set_written(
+        &self,
+        owner: &UserId,
+        id: &CloudAgentId,
+        digest: &str,
+    ) -> Result<bool, CloudAgentStoreError> {
+        let (owner, id) = (owner.as_str().to_owned(), id.as_str().to_owned());
+        let digest = digest.to_owned();
+        self.call(move |conn| {
+            write(conn, |tx| {
+                let n = tx
+                    .execute(
+                        "UPDATE cloud_agents SET written = ?3 WHERE owner = ?1 AND id = ?2",
+                        params![owner, id, digest],
+                    )
+                    .map_err(store_err)?;
+                Ok(n > 0)
+            })
+        })
+        .await
+        .map_err(port_err)
+    }
+
     async fn list(&self, owner: &UserId) -> Result<Vec<StoredCloudAgent>, CloudAgentStoreError> {
         let owner = owner.as_str().to_owned();
         self.call(move |conn| {
             let mut statement = conn
                 .prepare(
-                    "SELECT id, form, created_at FROM cloud_agents WHERE owner = ?1 \
+                    "SELECT id, form, created_at, written FROM cloud_agents WHERE owner = ?1 \
                      ORDER BY created_at, id",
                 )
                 .map_err(store_err)?;
@@ -126,15 +149,17 @@ impl CloudAgentStore for SqliteStore {
                         r.get::<_, String>(0)?,
                         r.get::<_, String>(1)?,
                         r.get::<_, i64>(2)?,
+                        r.get::<_, Option<String>>(3)?,
                     ))
                 })
                 .map_err(store_err)?;
             rows.map(|row| {
-                let (id, form, created_at) = row.map_err(store_err)?;
+                let (id, form, created_at, written) = row.map_err(store_err)?;
                 Ok(StoredCloudAgent {
                     id: CloudAgentId::parse(&id).map_err(|_| undecodable())?,
                     form: serde_json::from_str(&form).map_err(|_| undecodable())?,
                     created_at: from_db(created_at)?,
+                    written,
                 })
             })
             .collect()

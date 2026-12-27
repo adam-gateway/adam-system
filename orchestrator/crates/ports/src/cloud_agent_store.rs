@@ -30,6 +30,9 @@ pub struct StoredCloudAgent {
     pub form: CloudAgentForm,
     /// When the row was made.
     pub created_at: Timestamp,
+    /// The [`digest`](crate::CloudAgents::digest) of what was last written to the platform. `None` for a row
+    /// older than the column: nobody knows what its agent was written from.
+    pub written: Option<String>,
 }
 
 impl std::fmt::Debug for StoredCloudAgent {
@@ -132,6 +135,18 @@ pub trait CloudAgentStore: Send + Sync + 'static {
         owner: &UserId,
         id: &CloudAgentId,
         form: &CloudAgentForm,
+    ) -> impl Future<Output = Result<bool, CloudAgentStoreError>> + Send;
+
+    /// Keeps the digest of what the platform was last sent for the owner's row `id`; `false` when the owner
+    /// has none. An insert keeps none, and an update of the form leaves it.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn set_written(
+        &self,
+        owner: &UserId,
+        id: &CloudAgentId,
+        digest: &str,
     ) -> impl Future<Output = Result<bool, CloudAgentStoreError>> + Send;
 
     /// The owner's rows, oldest first, then by id.

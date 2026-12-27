@@ -101,6 +101,29 @@ impl CloudAgents for Platform {
         self.inner.update(owner, account, id, form).await
     }
 
+    fn digest(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<String, CloudAgentsError> {
+        self.inner.digest(owner, account, id, form)
+    }
+
+    async fn refresh(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+        lift_stop: bool,
+    ) -> Result<bool, CloudAgentsError> {
+        self.inner
+            .refresh(owner, account, id, form, lift_stop)
+            .await
+    }
+
     async fn delete(&self, owner: &AgentOwner, id: &CloudAgentId) -> Result<(), CloudAgentsError> {
         let person = UserId::new("ana");
         let prompts = prompts_of(&self.store, &person).await;
