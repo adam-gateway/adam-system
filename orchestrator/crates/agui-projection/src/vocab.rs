@@ -190,6 +190,11 @@ pub const CUSTOM_APPROVAL: &str = "vymalo.approval";
 /// the `tool_approval_answered` event's data (`{callId, decision, by}`) plus `at`. It is what takes
 /// the card away on a device that did not press.
 pub const CUSTOM_APPROVAL_ANSWERED: &str = "vymalo.approvalAnswered";
+/// `CUSTOM` name of the person's answer to a question set (`vymalo.questionsAnswered`,
+/// `questions/v1`, ADR 0129): the value is the `questions_answered` event's data (`{askId, outcome,
+/// answers}`) plus `at`. A client that reads the thread again draws the answered set from it: the
+/// message that carries the answer holds its words only.
+pub const CUSTOM_QUESTIONS_ANSWERED: &str = "vymalo.questionsAnswered";
 /// `CUSTOM` name of the tokens of one model call (`vymalo.usage`, ADR 0056): the value is the
 /// `model_usage` event's data (`{job, agent, task, call, path, provider?, model, inputTokens,
 /// outputTokens, totalTokens, reasoningTokens?, cachedInputTokens?, cacheWriteInputTokens?,

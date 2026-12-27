@@ -70,7 +70,11 @@ use crate::route::FileRoute;
 /// 6 (2026-12-24, `approvals/v1`): the answer of a held call is a frame of its own
 /// (`vymalo.approvalAnswered`) and opens the run that continues the task, where 5 wrote nothing for
 /// it. The frames of a log that already held such an answer therefore changed.
-pub const PROJECTION_VERSION: u32 = 6;
+///
+/// 7 (2026-12-27, `questions/v1`): the answer to a question set is a frame
+/// (`vymalo.questionsAnswered`), where 6 wrote nothing for it. The frames of a log that already held
+/// such an answer therefore changed.
+pub const PROJECTION_VERSION: u32 = 7;
 
 /// The most chains the fold keeps for a thread whose turns do not bound it (a thread with no
 /// person's message, a webhook or CI driven one): older chains are dropped.

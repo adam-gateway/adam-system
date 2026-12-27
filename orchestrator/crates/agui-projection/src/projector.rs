@@ -78,10 +78,10 @@ use crate::vocab::{
     ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT,
     CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT,
     CODE_SAFETY_STOP, CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
-    CUSTOM_APPROVAL_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, CUSTOM_WAITING,
-    INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, PARTS_KEY, PERSON_KEY, SESSION_KEY,
-    STOPPED_KEY, WHEN_KEY, actor_metadata, message_metadata, parts_value, problem_metadata,
-    questions_metadata, response_schema, status_content, user_message_metadata,
+    CUSTOM_APPROVAL_ANSWERED, CUSTOM_QUESTIONS_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
+    CUSTOM_WAITING, INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, PARTS_KEY, PERSON_KEY,
+    SESSION_KEY, STOPPED_KEY, WHEN_KEY, actor_metadata, message_metadata, parts_value,
+    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -1016,8 +1016,13 @@ impl Projector {
             EventBody::TrustedRequest(d) => self.on_trusted_request(event, d, &mut out),
             // The set waits for the status of the same pause, which makes it the interrupt's.
             EventBody::QuestionsAsked(d) => self.asked = Some(d.set.clone()),
-            // The answer says nothing of its own: the message that carries it is in the transcript.
-            EventBody::QuestionsAnswered(_) => self.asked = None,
+            // The message that carries the answer holds its words; what was picked for which question
+            // is said beside it, for a client that reads the thread again.
+            EventBody::QuestionsAnswered(d) => {
+                self.asked = None;
+                let data = serde_json::to_value(d);
+                self.say_approval(event, CUSTOM_QUESTIONS_ANSWERED, data, &mut out);
+            }
             // The ask of a tool's approval (ADR 0135) is one `CUSTOM`; the status of the same pause
             // blocks the thread as it always did, so an `error` before it still explains the
             // `thread_state` that follows.
@@ -2869,7 +2874,8 @@ impl Projector {
     /// that arrives when no run is open opens one of its own and closes it, like any late event.
     /// Nothing is held back for the status: unlike a question set, an approval is not the
     /// interrupt's. The decision (`vymalo.approvalAnswered`) is said the same way; it comes after a
-    /// pause, so it opens the run that continues the task.
+    /// pause, so it opens the run that continues the task. So is the answer to a question set
+    /// (`vymalo.questionsAnswered`), in the run its message opened.
     fn say_approval(
         &mut self,
         ev: &Event,
