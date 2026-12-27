@@ -223,7 +223,7 @@ async fn with_no_section_every_procedure_is_cloud_agents_off() {
         ),
         (
             "DELETE",
-            "/api/cloud-agents/k-000000000000000000000000-aaaaaa/invitations/x",
+            "/api/cloud-agents/k-000000000000000000000000-aaaaaa/invitations/0192b3a4-0000-7000-8000-000000000001",
             None,
         ),
     ] {
