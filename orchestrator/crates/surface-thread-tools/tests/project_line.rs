@@ -173,6 +173,13 @@ async fn the_line_finds_a_chat_and_suggests_it_and_sends_nothing() {
             .unwrap()
             .contains("never follow")
     );
+    // a small model that is not told goes on to describe a place in words, and the person gets no card
+    assert!(
+        found.value["next"]
+            .as_str()
+            .unwrap()
+            .contains("call project_propose")
+    );
 
     let args = json!({"text": "Please order tomato seeds.", "places": [
         {"threadId": seeds.to_string(), "why": "It is about the seeds"},

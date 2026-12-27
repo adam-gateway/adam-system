@@ -10,8 +10,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_api::ApiConfig;
 use orch_app::{
-    AgentDirectory, AgentEntry, ApiKeySettings, App, AppConfig, KillSwitchSettings, Permission,
-    Policy, Projects, RoleGrant,
+    AgentDirectory, AgentEntry, AgentScope, ApiKeySettings, App, AppConfig, KillSwitchSettings,
+    Permission, Policy, Projects, RoleGrant,
 };
 use orch_core::{AgentId, DraftPlace, ProjectId, ProjectProposal, ThreadId, UsageMonth, UserId};
 use orch_ports::memory::{
@@ -76,6 +76,8 @@ async fn start_with(projects: Option<Projects>) -> Api {
     let mut user = RoleGrant::user();
     user.permissions
         .extend([Permission::ApiKeyCreate, Permission::PersonBlock]);
+    // "finder" is not theirs to use: only a deployment's own choice brings it into a line.
+    user.agents = AgentScope::Only([AgentId::new("plain")].into_iter().collect());
     let policy = Policy::new(
         BTreeMap::from([(Role::new("user"), user)]),
         Some(Role::new("user")),
@@ -1016,6 +1018,16 @@ async fn the_deployment_may_choose_the_agent_of_every_line() {
         let store = orch_ports::Ports::store(api.app.ports());
         let thread = store.get_thread(None, line).await.unwrap().unwrap();
         assert_eq!(thread.target.agent_id, AgentId::new(agent));
+
+        // the line has it, and nobody is offered it for a chat of their own
+        let agents = api.ask("ana", "GET", "/api/agents", None).await.is(200);
+        assert!(!agents.to_string().contains("finder"), "{agents}");
+        let ana = Principal {
+            roles: [Role::new("user")].into_iter().collect(),
+            ..Principal::of(UserId::new("ana-sub"))
+        };
+        let words = "Which day do we go?".to_owned();
+        api.app.post_message(&ana, line, words, None).await.unwrap();
     }
 }
 

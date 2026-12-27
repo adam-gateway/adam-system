@@ -10,10 +10,12 @@ The agent of a line gets two [thread tools](../thread-tools-v1/the-tools-team.md
 
 | Tool | Arguments | Answer |
 |---|---|---|
-| `project_chats` | `{query?}` | `{notice, chats: [{threadId, title, description, readers, running, updatedAt}], agents: [{agentId or teamId, title, description}]}`, at most 20 chats |
+| `project_chats` | `{query?}` | `{notice, next, chats: [{threadId, title, description, readers, running, updatedAt}], agents: [{agentId or teamId, title, description}]}`, at most 20 chats |
 | `project_propose` | `{text, places: [{threadId?, title?, readers?, agentId?, teamId?, why?}]}`, 1 to 4 places, best first | `{proposal, next}`, the `ProjectProposal` that was kept |
 
 `project_chats` puts first the chats whose title or description shares words with the query. The newest others fill what is left. It compares the 1,000 newest chats the person can read. A chat whose agent left the project is not listed.
+
+`next` tells the agent to call `project_propose` now. A small model that has the list tends to describe a place in words, and then the person has no card to tap.
 
 ## What a trick in a title cannot do
 
@@ -35,4 +37,4 @@ The app shows the words before they are sent, and the person can change them. Th
 
 ## Which agent
 
-[`projects.lineAgent`](../config/people/projects.md) names the agent of every line. Without it a line gets the agent the person's chats start with. A deployment that names another agent later gives each person a new line.
+[`projects.lineAgent`](../config/people/projects.md) names the agent of every line. No role has to name that agent, so it is not offered for another chat. Without it a line gets the agent the person's chats start with. A deployment that names another agent later gives each person a new line.

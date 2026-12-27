@@ -142,6 +142,9 @@ impl<P: Ports> App<P> {
         if thread.job.project.as_deref().is_some_and(named) {
             return self.may_invoke_lent(access, thread).await;
         }
+        if self.is_the_lines_own(&thread.owner, &id) {
+            return Ok(());
+        }
         access
             .check_scope(Permission::AgentInvoke, &id)
             .map_err(|denied| denied_agent(denied, &id))?;

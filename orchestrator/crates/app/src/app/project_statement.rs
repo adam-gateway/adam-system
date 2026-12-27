@@ -85,7 +85,7 @@ impl<P: Ports> App<P> {
         };
         if !self.read_card_in_time(endpoint).await?.takes_pledge {
             return Err(AgentError::Unsupported(
-                "this agent cannot work in a shared project".to_owned(),
+                "this agent cannot work in a shared project yet. A Kombi from before shared projects can, once its owner opens Edit and presses Save".to_owned(),
             ));
         }
         Ok(signed.map(|signed| signed.with_pledge(statement)))
