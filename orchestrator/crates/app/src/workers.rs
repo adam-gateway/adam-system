@@ -5,8 +5,8 @@ use async_trait::async_trait;
 use orch_core::{RetentionClass, ThreadId, Timestamp, UserId, report};
 use orch_ports::Ports;
 use orch_workers::{
-    CloudAgentAuditor, FilePurge, FileSweep, IdleRefusal, IdleSweep, InboxSweep, OrphanSweep,
-    ScheduleFirer, UsageSweep,
+    CloudAgentAuditor, CloudAgentRefresher, FilePurge, FileSweep, IdleRefusal, IdleSweep,
+    InboxSweep, OrphanSweep, ScheduleFirer, UsageSweep,
 };
 
 use crate::{App, AppError};
@@ -42,6 +42,13 @@ impl<P: Ports> IdleSweep for App<P> {
 impl<P: Ports> CloudAgentAuditor for App<P> {
     async fn audit(&self, pause: std::time::Duration) {
         self.audit_cloud_agents(pause).await;
+    }
+}
+
+#[async_trait]
+impl<P: Ports> CloudAgentRefresher for App<P> {
+    async fn refresh(&self, pause: std::time::Duration) {
+        self.refresh_cloud_agents(pause).await;
     }
 }
 

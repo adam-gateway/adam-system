@@ -1937,6 +1937,7 @@ macro_rules! cloud_agent_store_conformance {
             a_waiting_lock_takes_the_place_when_the_first_ends
             an_update_replaces_the_form_of_the_owners_row_alone
             a_forms_skills_are_kept_whole_and_replaced_by_an_update
+            the_digest_of_the_last_write_is_kept_beside_the_form
             find_answers_the_owner_and_the_form_of_an_id the_people_are_the_owners_of_the_rows_each_once);
     };
     (@cases $make:path; $($case:ident)*) => {

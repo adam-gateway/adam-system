@@ -2,7 +2,7 @@
 //! application (ADR 0131): the HTTP handlers call these and nothing else. See
 //! [`CloudAgentService`] for the rules.
 
-use orch_core::{CloudAgentForm, CloudAgentSkill};
+use orch_core::{CloudAgentForm, CloudAgentSkill, report};
 use orch_ports::{Clock, IdGen, LinkProvider, Ports, Principal};
 
 use super::App;
@@ -30,6 +30,40 @@ impl<P: Ports> App<P> {
     /// Whether this process has a report of cloud agents with no row to run.
     pub fn has_cloud_agent_audit(&self) -> bool {
         self.cfg.cloud_agent_audit.is_some()
+    }
+
+    /// One pass over the cloud agents made before the deployment changed
+    /// ([`CloudAgentRefresh`](crate::CloudAgentRefresh)); nothing where this process has none. The agents of a
+    /// person an operator has blocked are left as they are until the block is lifted.
+    pub async fn refresh_cloud_agents(&self, pause: std::time::Duration) {
+        let Some(refresh) = &self.cfg.cloud_agent_refresh else {
+            return;
+        };
+        let people = match refresh.people().await {
+            Ok(people) => people,
+            Err(e) => {
+                tracing::warn!(error = %report(e.as_ref()), "the people with cloud agents could not be read");
+                return;
+            }
+        };
+        for person in people {
+            match self.person_is_blocked(&person).await {
+                Ok(false) => {}
+                Ok(true) => continue,
+                Err(e) => {
+                    tracing::warn!(error = %report(&e), "a person's block could not be read: their cloud agents wait");
+                    continue;
+                }
+            }
+            if let Err(e) = refresh.person(&person, pause).await {
+                tracing::warn!(error = %report(e.as_ref()), "a person's cloud agents could not be read");
+            }
+        }
+    }
+
+    /// Whether this process writes a changed deployment to older cloud agents.
+    pub fn has_cloud_agent_refresh(&self) -> bool {
+        self.cfg.cloud_agent_refresh.is_some()
     }
 
     /// `cloud_agents_without_row`: what the last pass of this process counted; `None` when it cannot say

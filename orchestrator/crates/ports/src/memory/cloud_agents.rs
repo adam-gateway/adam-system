@@ -1,5 +1,5 @@
 use orch_cell::Cell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use orch_core::{AccountId, CloudAgentForm, CloudAgentId};
@@ -12,6 +12,10 @@ struct State {
     deployment_limit: Option<u32>,
     unavailable: bool,
     limits_sent: Vec<Option<u32>>,
+    deployment: String,
+    asleep: BTreeSet<CloudAgentId>,
+    stopped: BTreeSet<CloudAgentId>,
+    refreshed: Vec<CloudAgentId>,
 }
 
 /// An in-memory [`CloudAgents`] that counts as the platform does: a create past the lower of the
@@ -43,6 +47,37 @@ impl MemoryCloudAgents {
     /// The limit each create carried, in order.
     pub fn limits_sent(&self) -> Vec<Option<u32>> {
         self.state.with(|s| s.limits_sent.clone())
+    }
+
+    /// Changes the deployment's part of every form, as a new image does.
+    pub fn set_deployment(&self, deployment: &str) {
+        self.state.with(|s| s.deployment = deployment.to_owned());
+    }
+
+    /// Puts an agent to sleep (`true`) or wakes it. One that is neither asleep nor stopped is in use.
+    pub fn set_asleep(&self, id: &CloudAgentId, asleep: bool) {
+        self.state.with(|s| {
+            if asleep {
+                s.asleep.insert(id.clone());
+            } else {
+                s.asleep.remove(id);
+            }
+        });
+    }
+
+    /// Stops an agent, so that no message wakes it.
+    pub fn stop(&self, id: &CloudAgentId) {
+        self.state.with(|s| s.stopped.insert(id.clone()));
+    }
+
+    /// Whether an agent is stopped.
+    pub fn is_stopped(&self, id: &CloudAgentId) -> bool {
+        self.state.with(|s| s.stopped.contains(id))
+    }
+
+    /// The agents a refresh wrote, in order.
+    pub fn refreshed(&self) -> Vec<CloudAgentId> {
+        self.state.with(|s| s.refreshed.clone())
     }
 
     /// The account an agent is charged to.
@@ -125,6 +160,45 @@ impl CloudAgents for MemoryCloudAgents {
             *kept = form.clone();
             Ok(CloudAgentRecord::starting(id.clone(), form))
         })
+    }
+
+    fn digest(
+        &self,
+        _owner: &AgentOwner,
+        _account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<String, CloudAgentsError> {
+        // A double: the parts themselves, where an adapter keeps a hash of them.
+        let form = serde_json::to_string(form).map_err(|_| CloudAgentsError::Invalid)?;
+        Ok(self
+            .state
+            .with(|s| format!("{}/{}/{form}", s.deployment, id.as_str())))
+    }
+
+    async fn refresh(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+        lift_stop: bool,
+    ) -> Result<bool, CloudAgentsError> {
+        self.down()?;
+        if self
+            .state
+            .with(|s| !s.asleep.contains(id) && !s.stopped.contains(id))
+        {
+            return Ok(false);
+        }
+        self.update(owner, account, id, form).await?;
+        self.state.with(|s| {
+            if lift_stop {
+                s.stopped.remove(id);
+            }
+            s.refreshed.push(id.clone());
+        });
+        Ok(true)
     }
 
     async fn delete(&self, owner: &AgentOwner, id: &CloudAgentId) -> Result<(), CloudAgentsError> {

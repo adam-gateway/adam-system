@@ -370,6 +370,9 @@ pub struct AppConfig {
     /// The report of cloud agents on the platform with no row here, where this process runs the
     /// sweeps and `cloudAgents` is configured. It only reports.
     pub cloud_agent_audit: Option<crate::CloudAgentAudit>,
+    /// Writes a changed deployment to the cloud agents made before it (`cloudAgents.updateExisting`), where this
+    /// process runs the sweeps. `None` (the default): an agent keeps what it was made or last saved with.
+    pub cloud_agent_refresh: Option<crate::CloudAgentRefresh>,
     /// A person's own model key (`cloudAgents.ownKeys` of the configuration): the service that sets, lists
     /// and deletes the keys. `None` (the default) offers none; the four procedures then answer
     /// `model_keys_off`.
@@ -508,6 +511,7 @@ impl Default for AppConfig {
             model_relay: None,
             cloud_agents: None,
             cloud_agent_audit: None,
+            cloud_agent_refresh: None,
             model_keys: None,
             kombi_models: None,
             kombi_sharing: None,

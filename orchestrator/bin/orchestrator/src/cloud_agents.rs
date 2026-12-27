@@ -30,6 +30,8 @@ pub struct CloudAgentsSettings {
     pub offer: CloudAgentOffer,
     /// `cloudAgents.skills.library`: whether people have a library of skills (ADR 0140).
     pub skill_library: bool,
+    /// `cloudAgents.updateExisting`: whether a changed deployment is written to the agents made before it.
+    pub update_existing: bool,
     /// The label of each model, by id.
     pub model_labels: BTreeMap<String, String>,
     /// The name of each tool server, by id.
@@ -119,6 +121,7 @@ impl CloudAgentsSettings {
         Ok(Some(CloudAgentsSettings {
             offer,
             skill_library: section.skills.as_ref().is_some_and(|s| s.library),
+            update_existing: section.update_existing,
             model_labels: section
                 .models
                 .iter()
@@ -174,6 +177,27 @@ impl CloudAgents for Unwired {
         Err(unwired())
     }
 
+    fn digest(
+        &self,
+        _: &AgentOwner,
+        _: &AccountId,
+        _: &CloudAgentId,
+        _: &CloudAgentForm,
+    ) -> Result<String, CloudAgentsError> {
+        Err(unwired())
+    }
+
+    async fn refresh(
+        &self,
+        _: &AgentOwner,
+        _: &AccountId,
+        _: &CloudAgentId,
+        _: &CloudAgentForm,
+        _: bool,
+    ) -> Result<bool, CloudAgentsError> {
+        Err(unwired())
+    }
+
     async fn delete(&self, _: &AgentOwner, _: &CloudAgentId) -> Result<(), CloudAgentsError> {
         Err(unwired())
     }
@@ -204,6 +228,37 @@ pub fn audit_for_role(
     #[cfg(not(feature = "provisioner-platform"))]
     {
         let _ = (settings, provisioner, store);
+        Ok(None)
+    }
+}
+
+/// The writer of a changed deployment to the agents made before it (`cloudAgents.updateExisting`), or `None`
+/// when it is off or this process runs no sweeps.
+pub fn refresh_for_role(
+    role: Role,
+    settings: Option<&CloudAgentsSettings>,
+    provisioner: Option<&crate::provisioner::ProvisionerSettings>,
+    store: &orch_store_postgres::PgStore,
+) -> Result<Option<orch_app::CloudAgentRefresh>, crate::config::ConfigError> {
+    let (Some(settings), Role::All | Role::Worker) = (settings, role) else {
+        return Ok(None);
+    };
+    if !settings.update_existing {
+        return Ok(None);
+    }
+    #[cfg(feature = "provisioner-platform")]
+    {
+        let provisioner = provisioner.ok_or(crate::config::ConfigError::Invalid {
+            var: "cloudAgents",
+            reason: "needs the provisioner section".to_owned(),
+        })?;
+        let platform = crate::provisioner::build_with_cloud_agents(provisioner, Some(settings))?;
+        let rows = orch_store_postgres::PgCloudAgents::from_pool(store.pool().clone());
+        Ok(Some(orch_app::CloudAgentRefresh::new(rows, platform)))
+    }
+    #[cfg(not(feature = "provisioner-platform"))]
+    {
+        let _ = (provisioner, store);
         Ok(None)
     }
 }

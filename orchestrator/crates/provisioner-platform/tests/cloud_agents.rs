@@ -878,6 +878,92 @@ async fn an_update_of_a_sleeping_agent_lets_it_wake_and_a_stopped_one_stays_stop
     }
 }
 
+/// A changed deployment is written only to an agent nobody uses. The person's part of the form goes with it, a stop
+/// stays unless the caller lifts it, and an agent that cannot run is one a new form may mend.
+#[tokio::test]
+async fn a_refresh_writes_an_agent_nobody_uses_and_no_other() {
+    let (p, platform) = rig();
+    let agent = id(1, "aaaaaa");
+    p.create(&owner(1), &account(1), &agent, &form("One"), None)
+        .await
+        .unwrap();
+    let runtime =
+        |reason: &str| vec![json!({"type": "RuntimeReady", "status": "False", "reason": reason})];
+    let cases = [
+        ("ready", vec![], false, false, None),
+        ("saving", vec![], false, false, None),
+        ("degraded", runtime("Provisioning"), false, false, None),
+        ("degraded", runtime("Waking"), false, false, None),
+        ("degraded", runtime("ImagePull"), false, false, Some(false)),
+        ("degraded", runtime("CrashLoop"), false, false, Some(false)),
+        ("blocked", vec![], false, false, Some(false)),
+        ("suspended", runtime("Sleeping"), false, false, Some(false)),
+        ("suspended", runtime("Suspended"), true, false, Some(true)),
+        ("suspended", runtime("Suspended"), true, true, Some(false)),
+    ];
+    for (state, conditions, stopped, lift, sent) in cases {
+        let what = format!("{state} {conditions:?} stopped={stopped} lift={lift}");
+        platform.agents.with(|agents| {
+            let agent = agents.get_mut(agent.as_str()).unwrap();
+            agent.state = (state, conditions);
+            agent.form["suspend"] = json!(stopped);
+        });
+        platform.bodies.with(Vec::clear);
+        let wrote = p
+            .refresh(&owner(1), &account(1), &agent, &form("One"), lift)
+            .await
+            .unwrap();
+        assert_eq!(wrote, sent.is_some(), "{what}");
+        let body = platform.bodies.with(|b| b.last().cloned());
+        assert_eq!(body.map(|b| b["suspend"] == true), sent, "{what}");
+    }
+    let err = p
+        .refresh(&owner(1), &account(1), &id(1, "zzzzzz"), &form("One"), true)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
+}
+
+/// The digest follows the person's part and the deployment's, and holds no text.
+#[test]
+fn a_digest_changes_with_the_form_and_with_the_deployment() {
+    let with = |image: &str, window: Option<u64>| {
+        let mut defaults = folder_defaults();
+        defaults["image"] = json!(image);
+        let cfg = PlatformConfig::new("http://platform.test", SecretString::from(TOKEN.to_owned()))
+            .with_cloud_agent_form(CloudAgentKind::Folder, defaults)
+            .with_cloud_agent_models(vec![CloudAgentModel {
+                id: "m1".to_owned(),
+                endpoint: "gateway".to_owned(),
+                model: "alias-1".to_owned(),
+                context_window: window,
+            }])
+            .without_system_proxy();
+        PlatformProvisioner::new(cfg).unwrap()
+    };
+    let digest = |p: &PlatformProvisioner, title: &str| {
+        p.digest(&owner(1), &account(1), &id(1, "aaaaaa"), &form(title))
+            .unwrap()
+    };
+    let first = digest(&with("image@sha256:1", None), "One");
+    assert_eq!(first, digest(&with("image@sha256:1", None), "One"));
+    let others = [
+        digest(&with("image@sha256:2", None), "One"),
+        digest(&with("image@sha256:1", Some(1_000_000)), "One"),
+        digest(&with("image@sha256:1", None), "Two"),
+    ];
+    for other in &others {
+        assert_ne!(*other, first);
+    }
+    assert_eq!(first.len(), 64);
+    let mut unknown = form("One");
+    unknown.model = "gone".to_owned();
+    let err = with("image@sha256:1", None)
+        .digest(&owner(1), &account(1), &id(1, "aaaaaa"), &unknown)
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::Invalid), "{err:?}");
+}
+
 #[tokio::test]
 async fn an_update_replaces_the_skills_and_one_removed_is_gone_from_the_folder() {
     let (p, platform) = rig();

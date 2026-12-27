@@ -428,6 +428,10 @@ pub struct CloudAgents {
     /// for one skill and 8 MiB for all the skills of one cloud agent. The count, 1000, is not set here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub skills: Option<CloudAgentSkills>,
+    /// Whether a changed `forms` or `models` (a new image, a new limit) is also written to the cloud agents made
+    /// before it, each while nobody uses it. **Absent: false**, an agent keeps what it was made or last saved with.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub update_existing: bool,
 }
 
 /// A person's own model keys (ADR 0137). **Off unless the section is present.** The key is written to the vault and

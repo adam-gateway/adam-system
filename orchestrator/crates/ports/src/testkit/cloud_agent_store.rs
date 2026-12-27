@@ -184,6 +184,29 @@ pub async fn a_forms_skills_are_kept_whole_and_replaced_by_an_update<S: CloudAge
     assert!(s.list(&person(1)).await.unwrap()[0].form.skills.is_empty());
 }
 
+/// The digest of the last write is the owner's to set, starts absent, and outlives an update of the form.
+pub async fn the_digest_of_the_last_write_is_kept_beside_the_form<S: CloudAgentStore>(s: S) {
+    let agent = id(1, "aaaaaa");
+    s.insert(&person(1), &agent, &form("One"), at(1))
+        .await
+        .unwrap();
+    assert_eq!(s.list(&person(1)).await.unwrap()[0].written, None);
+    assert!(!s.set_written(&person(2), &agent, "theirs").await.unwrap());
+    assert!(
+        !s.set_written(&person(1), &id(1, "zzzzzz"), "absent")
+            .await
+            .unwrap()
+    );
+    assert_eq!(s.list(&person(1)).await.unwrap()[0].written, None);
+    for digest in ["first", "second"] {
+        assert!(s.set_written(&person(1), &agent, digest).await.unwrap());
+        assert!(s.update(&person(1), &agent, &form(digest)).await.unwrap());
+        let row = s.list(&person(1)).await.unwrap().remove(0);
+        assert_eq!(row.written.as_deref(), Some(digest));
+        assert_eq!(row.form.title, digest);
+    }
+}
+
 /// `find` answers the owner and the form of an id, whoever asks, and nothing for an id that is no row.
 pub async fn find_answers_the_owner_and_the_form_of_an_id<S: CloudAgentStore>(s: S) {
     s.insert(&person(1), &id(1, "aaaaaa"), &form("One"), at(1))

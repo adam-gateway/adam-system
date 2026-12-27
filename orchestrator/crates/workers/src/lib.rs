@@ -1,10 +1,11 @@
 //! Background workers of the orchestrator: the schedule worker, the thread, usage, inbox
-//! file age and orphan retention sweeps, the file purge sweep and the report of cloud agents with no row. Each is a loop with its timing and its tunables, written
+//! file age and orphan retention sweeps, the file purge sweep, the report of cloud agents with no row and the update of cloud agents to a changed deployment. Each is a loop with its timing and its tunables, written
 //! against one narrow trait ([`ScheduleFirer`], [`IdleSweep`], [`UsageSweep`], [`FilePurge`]) that
 //! the application (`orch-app`) implements by delegating to its own methods. No worker holds the
 //! application, and none knows its types.
 
 mod cloud_agent_audit;
+mod cloud_agent_refresh;
 mod file_sweep;
 mod inbox_sweep;
 mod orphan_sweep;
@@ -16,6 +17,10 @@ mod usage_sweep;
 pub use cloud_agent_audit::{
     CloudAgentAuditConfig, CloudAgentAuditWorker, CloudAgentAuditor,
     DEFAULT_CLOUD_AGENT_AUDIT_INTERVAL_SECS, DEFAULT_CLOUD_AGENT_AUDIT_PAUSE_MS,
+};
+pub use cloud_agent_refresh::{
+    CloudAgentRefreshConfig, CloudAgentRefreshWorker, CloudAgentRefresher,
+    DEFAULT_CLOUD_AGENT_REFRESH_INTERVAL_SECS, DEFAULT_CLOUD_AGENT_REFRESH_PAUSE_MS,
 };
 pub use file_sweep::{
     DEFAULT_FILE_SWEEP_BATCH, DEFAULT_FILE_SWEEP_INTERVAL_SECS, DEFAULT_FILE_SWEEP_PAUSE_MS,

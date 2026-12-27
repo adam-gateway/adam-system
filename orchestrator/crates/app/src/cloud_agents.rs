@@ -594,7 +594,11 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .create(&owner, &account, &id, form, limit)
             .await
         {
-            Ok(record) => Ok(CloudAgentView::of(id, form, record.state)),
+            Ok(record) => {
+                self.keep_written(&who.user, &owner, &account, &id, form)
+                    .await;
+                Ok(CloudAgentView::of(id, form, record.state))
+            }
             Err(error) => {
                 // The row goes only when the platform holds nothing of this id, so the person is not
                 // left with a `failed` agent they never saw, and no agent is left that no row names.
@@ -743,7 +747,34 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .update(&who.user, &id, form)
             .await
             .map_err(store_error)?;
+        // A row that has no digest yet stays so: its first refresh does more (`CloudAgentRefresh`).
+        if row.written.is_some() {
+            self.keep_written(&who.user, &owner, &account, &id, form)
+                .await;
+        }
         Ok(CloudAgentView::of(id, form, state))
+    }
+
+    /// Keeps the digest of what the platform was just sent. A failure is not the person's: the agent is
+    /// written, and at worst it is written once more.
+    async fn keep_written(
+        &self,
+        person: &UserId,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) {
+        let digest = match self.platform.digest(owner, account, id, form) {
+            Ok(digest) => digest,
+            Err(error) => {
+                tracing::warn!(error = %report(&error), "a cloud agent's digest could not be made");
+                return;
+            }
+        };
+        if let Err(error) = self.store.set_written(person, id, &digest).await {
+            tracing::warn!(error = %report(&error), "a cloud agent's digest was not kept");
+        }
     }
 
     /// The form against the offer, once. A form that names an `own.` model passes for the person whose ready
