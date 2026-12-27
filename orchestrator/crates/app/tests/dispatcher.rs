@@ -48,6 +48,29 @@ async fn echo_completes_with_the_expected_event_sequence() {
     run.shutdown().await;
 }
 
+/// A process whose own leaf is configured and not valid takes no outbox row (its call could not be signed); the row waits,
+/// and goes out once the leaf is there.
+#[tokio::test]
+async fn a_process_without_its_leaf_takes_no_work_until_the_leaf_arrives() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let w = World::new();
+    let app = w.app();
+    let leaf = Arc::new(AtomicBool::new(false));
+    let probe = Arc::clone(&leaf);
+    app.set_leaf_probe(Arc::new(move || probe.load(Ordering::SeqCst)));
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let t = create(&app, &alice(), "plain", "echo hi").await;
+    // Several polls (50 ms each) and the wakeup of the new row.
+    tokio::time::sleep(Duration::from_millis(300)).await;
+    assert!(w.agent.sends().is_empty(), "nothing is sent without a leaf");
+    assert_eq!(w.store.list_open_outbox(t.id).await.unwrap().len(), 1);
+
+    leaf.store(true, Ordering::SeqCst);
+    wait_state(&app, &alice(), t.id, ThreadState::Done).await;
+    assert_eq!(w.agent.sends().len(), 1);
+    run.shutdown().await;
+}
+
 /// A thread that began before the agent assigned contexts holds its own id as its context (ADR 0055): it is
 /// sent in it, as it always was, and the agent's answer does not replace it.
 #[tokio::test]
