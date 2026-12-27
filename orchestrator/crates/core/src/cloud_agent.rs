@@ -20,8 +20,8 @@ pub const MAX_TITLE_CHARS: usize = 80;
 pub const MAX_DESCRIPTION_CHARS: usize = 160;
 /// The most bytes of instructions (Markdown), 32 KiB.
 pub const MAX_INSTRUCTIONS_BYTES: usize = 32 * 1024;
-/// The most tool servers a form may name.
-pub const MAX_TOOL_SERVERS: usize = 8;
+/// The most tool servers a form may name: as many as one thread takes.
+pub const MAX_TOOL_SERVERS: usize = crate::tools::MAX_ATTACHED_SERVERS;
 /// The longest value a tool binding may have, in bytes ([`is_tool_binding`]).
 pub const MAX_TOOL_BINDING_BYTES: usize = 64;
 /// The longest tier, in bytes.
@@ -1035,7 +1035,7 @@ mod tests {
                 FormRule::NotOffered,
             ),
             (
-                |f| f.tool_servers = (0..9).map(|i| format!("s{i}")).collect(),
+                |f| f.tool_servers = (0..=MAX_TOOL_SERVERS).map(|i| format!("s{i}")).collect(),
                 "toolServers",
                 FormRule::TooMany,
             ),
