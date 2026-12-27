@@ -8,7 +8,7 @@ While an agent writes, `runAgent` and `connectThread` send the reply in small pi
 | A piece equal to the base but for its `delta`, whose `offset` is where the last piece ended | a string: the `delta` |
 | Any other event, and every resume point | the whole event. The base stays |
 
-The reader rebuilds the event from the base, with the `offset` moved by the UTF-16 length of the piece before. The base belongs to one connection. A reopened stream starts with none.
+The reader rebuilds the event from the base, with the `offset` moved by the UTF-16 length of the piece before. The base belongs to one connection. A reopened stream starts with none. Every event goes through the reader in order, resume points too. No server sends words with no base before them. A reader that gets some opens the stream again.
 
 `orch_agui_proto::short` holds both halves: `Shortener` and `Expander`. In its test, 125 pieces of 16 letters take 19,232 bytes whole and 2,632 short.
 

@@ -34,17 +34,24 @@ struct Base {
 
 /// The `offset` of a live piece of words that says nothing but its offset: a piece marked `final`
 /// is the log's word, not a live one, and always goes whole.
-fn offset(event: &mut Value) -> Option<&mut Value> {
+fn offset(event: &Value) -> Option<u64> {
     let kind = event.get("type")?.as_str()?;
     if !matches!(kind, "TEXT_MESSAGE_CONTENT" | "REASONING_MESSAGE_CONTENT") {
         return None;
     }
-    let live = event
+    let live = event.get("metadata")?.get(LIVE)?.as_object()?;
+    live.get("offset")?.as_u64().filter(|_| live.len() == 1)
+}
+
+/// `event`, a live piece, with other words at another offset.
+fn with(event: &Value, start: u64, words: &str) -> Option<Value> {
+    let mut event = event.clone();
+    *event
         .get_mut("metadata")?
         .get_mut(LIVE)?
-        .as_object_mut()
-        .filter(|live| live.len() == 1)?;
-    live.get_mut("offset").filter(|offset| offset.is_u64())
+        .get_mut("offset")? = Value::from(start);
+    *event.get_mut("delta")? = Value::from(words);
+    Some(event)
 }
 
 fn utf16_len(text: &str) -> u64 {
@@ -52,17 +59,16 @@ fn utf16_len(text: &str) -> u64 {
 }
 
 impl Base {
-    /// Takes `event` apart when it is a live piece: the base it makes, where it begins, its words.
-    fn of(event: &Value) -> Option<(Base, u64, String)> {
-        let mut event = event.clone();
-        let at = offset(&mut event)?;
-        let start = at.as_u64()?;
-        *at = Value::from(0u64);
-        let Value::String(words) = event.get_mut("delta")?.take() else {
-            return None;
+    /// Takes `event` apart when it is a live piece: the base it makes, where it begins, its words. Any other event is only
+    /// looked at, not copied: a replay holds large ones.
+    fn of(event: &Value) -> Option<(Base, u64, &str)> {
+        let start = offset(event)?;
+        let words = event.get("delta")?.as_str()?;
+        let base = Base {
+            event: with(event, 0, "")?,
+            next: start.checked_add(utf16_len(words))?,
         };
-        let next = start.checked_add(utf16_len(&words))?;
-        Some((Base { event, next }, start, words))
+        Some((base, start, words))
     }
 }
 
@@ -80,7 +86,7 @@ impl Shortener {
     }
 
     /// The event to write: the words alone when it continues the last live piece, else `event`.
-    /// An event that is a resume point (it carries an id) is not for here: write it whole.
+    /// An event that is a resume point (it carries an id) goes whole: give it to [`Shortener::whole`].
     #[must_use]
     pub fn shorten(&mut self, event: Value) -> Value {
         let Some((base, start, words)) = Base::of(&event) else {
@@ -90,11 +96,16 @@ impl Shortener {
             .base
             .as_ref()
             .is_some_and(|last| last.next == start && last.event == base.event);
+        let words = continues.then(|| Value::from(words));
         self.base = Some(base);
-        if continues {
-            Value::String(words)
-        } else {
-            event
+        words.unwrap_or(event)
+    }
+
+    /// Notes an event that goes whole whatever it says. The reader moves its base by every whole live piece, so this side
+    /// does too.
+    pub fn whole(&mut self, event: &Value) {
+        if let Some((base, _, _)) = Base::of(event) {
+            self.base = Some(base);
         }
     }
 }
@@ -112,7 +123,7 @@ impl Expander {
         Self::default()
     }
 
-    /// The whole event. `None` for words with no piece before them, which no server writes.
+    /// The whole event. Give it every event of the connection, in order, resume points too. `None` for words with no piece before them, which no server writes.
     #[must_use]
     pub fn expand(&mut self, event: Value) -> Option<Value> {
         let Value::String(words) = event else {
@@ -124,9 +135,6 @@ impl Expander {
         let base = self.base.as_mut()?;
         let start = base.next;
         base.next = start.checked_add(utf16_len(&words))?;
-        let mut event = base.event.clone();
-        *offset(&mut event)? = Value::from(start);
-        *event.get_mut("delta")? = Value::String(words);
-        Some(event)
+        with(&base.event, start, &words)
     }
 }

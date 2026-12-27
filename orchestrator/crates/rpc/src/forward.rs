@@ -51,6 +51,10 @@ impl Frame {
                 id: None,
                 event: shortener.shorten(event),
             },
+            (Frame::Event { id, event }, Some(shortener)) => {
+                shortener.whole(&event);
+                Frame::Event { id, event }
+            }
             (frame, _) => frame,
         }
     }
