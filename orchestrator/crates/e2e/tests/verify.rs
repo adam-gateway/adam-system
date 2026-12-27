@@ -92,6 +92,20 @@ fn coder_is_gated() -> Setup {
     }
 }
 
+/// `thread` with each time written one way. The export writes no zeros at the end of a fraction, and the typed API writes
+/// three, six or nine digits: `16.44813Z` and `16.448130Z` are the same time.
+fn same_times(thread: &Value) -> Value {
+    let mut thread = thread.clone();
+    for (name, value) in thread.as_object_mut().unwrap() {
+        if name.ends_with("At")
+            && let Some(at) = value.as_str()
+        {
+            *value = json!(at.parse::<jiff::Timestamp>().unwrap().to_string());
+        }
+    }
+    thread
+}
+
 async fn a_failed_check_sends_the_agent_back_and_the_second_attempt_is_green(backend: Backend) {
     let world = World::start(backend).await;
     let orch = world.instance("orch-1").await;
@@ -242,7 +256,7 @@ async fn a_failed_check_sends_the_agent_back_and_the_second_attempt_is_green(bac
     assert_eq!(status, 200, "{export}");
     assert_eq!(export["format"], "another-agentic-system/thread-export");
     assert_eq!(export["version"], 1);
-    assert_eq!(export["thread"], record);
+    assert_eq!(same_times(&export["thread"]), same_times(&record));
     assert_eq!(export["job"]["attempt"], 2);
     assert_eq!(export["job"]["gate"]["require"], json!(["agent_checks"]));
     assert_eq!(export["job"]["pushed"]["commit"], COMMIT_2);
