@@ -2,6 +2,7 @@ name: Homebrew smoke
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - .github/workflows/desktop-release.yml
       - .github/workflows/homebrew-smoke.yml
@@ -28,6 +29,8 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
@@ -35,6 +38,7 @@ concurrency:
 jobs:
   assets:
     name: Resolve published smoke-test assets
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.assets.outputs.version }}

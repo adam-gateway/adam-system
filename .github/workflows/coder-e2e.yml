@@ -89,6 +89,7 @@ name: Coder E2E
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "compose.yaml"
       - "compose.live.yaml"
@@ -122,12 +123,15 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: coder-e2e-${{ github.ref }}
+  group: coder-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   vendored:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

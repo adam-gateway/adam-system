@@ -19,6 +19,7 @@ name: Compose
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "compose.yaml"
       - "tools/xtask/**"
@@ -49,8 +50,10 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: compose-${{ github.ref }}
+  group: compose-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -58,6 +61,7 @@ jobs:
   # a change to the rules themselves turns every area on — because a job that should have run and did not is the only real
   # risk of this design.
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       dev: ${{ steps.decide.outputs.dev }}
@@ -78,6 +82,7 @@ jobs:
   # Not gated: see the header — the compose files, dev/**, the four orchestrator crates, the e2e wiremock test and docs/ are
   # all inputs of it.
   mocks:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -205,7 +210,7 @@ jobs:
   # when one of them failed or was cancelled.
   gate:
     name: gate
-    if: always()
+    if: always() && github.event.action != 'closed'
     needs: [changes, mocks, scripts]
     runs-on: ubuntu-latest
     steps:

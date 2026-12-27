@@ -26,6 +26,7 @@ name: Deploy
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - deploy/**
       - dev/agents/chat/**
@@ -63,8 +64,10 @@ env:
   # The Kubernetes version the rendered manifests are validated against.
   KUBERNETES_VERSION: 1.37.0
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: deploy-${{ github.ref }}
+  group: deploy-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
@@ -75,6 +78,7 @@ jobs:
   # a change to the rules themselves turns every area on — because a job that should have run and did not is the only real
   # risk of this design. `gate` is what makes a skipped job safe to require.
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       deploy: ${{ steps.decide.outputs.deploy }}
@@ -98,6 +102,7 @@ jobs:
   # it. See the header.
   chart:
     name: helm lint, template and render checks
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       # The whole history: the step that reads the model's address through the pinned image asks whether the tag is past a commit.
@@ -696,7 +701,7 @@ jobs:
 
   bump-dry-run:
     name: show the tag bumps
-    if: github.event_name == 'pull_request'
+    if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -725,7 +730,7 @@ jobs:
   # when one of them failed or was cancelled.
   gate:
     name: gate
-    if: always()
+    if: always() && github.event.action != 'closed'
     needs: [changes, chart, files-host, scripts, keycloak-import, bump-dry-run]
     runs-on: ubuntu-latest
     steps:

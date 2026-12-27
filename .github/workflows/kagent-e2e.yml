@@ -27,6 +27,7 @@ name: Kagent E2E
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "orchestrator/crates/agent-a2a/**"
       - "orchestrator/crates/a2a-mapping/**"
@@ -47,12 +48,15 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: kagent-e2e-${{ github.ref }}
+  group: kagent-e2e-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   static:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

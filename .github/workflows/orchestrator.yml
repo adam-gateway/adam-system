@@ -36,6 +36,7 @@ name: Orchestrator
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths:
       - "orchestrator/**"
       - "docs/api/examples/**"
@@ -91,8 +92,10 @@ permissions:
 # and no one can say in advance which commit that is. A shared group would not be enough: it keeps one running and one
 # pending run, and a newer pending run cancels the older pending one even with cancel-in-progress false (ANR-1197, ADR 0106
 # amended 2026-11-27).
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: orchestrator-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: orchestrator-${{ github.event.pull_request.number || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -101,6 +104,7 @@ jobs:
   # them GitHub's two commits. It fails OPEN — an unreadable range, or a change to the rules themselves, turns every area
   # on with a warning — because a job that should have run and did not is the only real risk of this design.
   changes:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
@@ -124,6 +128,7 @@ jobs:
   # services. Two jobs side by side, so the wall-clock is the longer half instead of their sum
   # (ANR-1706). `check` stays the one required status: a job of its own, red when either half is.
   lint:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     env:
       CARGO_TERM_COLOR: always
@@ -242,6 +247,7 @@ jobs:
       - run: cargo clippy -p orchestrator --no-default-features --features auth-header,secrets-pg --bins --locked -- -D warnings
 
   test:
+    if: github.event.action != 'closed'
     runs-on: ubuntu-latest
     services:
       # The newest server (ADR 0107, owner's decision 5: the store suites run on 18.7, the floor, in `store-floor`, and on 19.0
@@ -373,7 +379,7 @@ jobs:
   # The one required status: red when either half is, and it names which.
   check:
     needs: [lint, test]
-    if: always()
+    if: always() && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
       - name: Lint and test
@@ -863,7 +869,7 @@ jobs:
   # the verdict on the whole workflow, so it covers `check` and the gated jobs (and the push) as well.
   gate:
     name: gate
-    if: always()
+    if: always() && github.event.action != 'closed'
     needs: [changes, check, store-floor, embed, embed-targets, pooler, image, image-push, bump]
     runs-on: ubuntu-latest
     steps:

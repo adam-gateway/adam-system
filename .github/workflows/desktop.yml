@@ -7,6 +7,7 @@ name: Desktop
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, closed]
     paths: ["apps/tauri/**", "web/**", "orchestrator/schema/**", ".github/workflows/desktop.yml"]
   push:
     branches: [main]
@@ -15,13 +16,16 @@ on:
 permissions:
   contents: read
 
+# A pull request's group is its number, not its ref: once merged, `github.ref` is main. The run its closing starts skips every job
+# and takes the group, so GitHub cancels what is still queued or running at once, with no runner.
 concurrency:
-  group: desktop-${{ github.ref }}
+  group: desktop-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 jobs:
   linux:
     name: Linux bundle (unsigned)
+    if: github.event.action != 'closed'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
