@@ -100,6 +100,13 @@ impl<P: Ports> App<P> {
         Some(self.agents.canonical(projects.line_agent()?))
     }
 
+    /// Whether `owner`'s threads are a line and `agent`, a canonical id, is the one the deployment chose for every line. The
+    /// deployment's choice lets each person have it there: no role has to name it, so nobody is offered it for a chat.
+    pub(super) fn is_the_lines_own(&self, owner: &UserId, agent: &AgentId) -> bool {
+        matches!(ProjectThreads::parse(owner), Some(ProjectThreads::Line(..)))
+            && self.chosen_line_agent().as_ref() == Some(agent)
+    }
+
     /// The caller's line in the project, when they opened it. A deployment that chose another agent since has a new line;
     /// one that chose none keeps the line, whatever agent it would pick today.
     async fn opened_line(&self, line: &Line) -> Result<Option<ThreadRecord>, AppError> {
