@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.67.0](https://github.com/vymalo/another-agentic-system/compare/v0.66.0...v0.67.0) (2026-12-27)
+
+
+### Features
+
+* **links:** a cloud agent can have a GitHub App of its own ([#1416](https://github.com/vymalo/another-agentic-system/issues/1416)) ([e3be0a7](https://github.com/vymalo/another-agentic-system/commit/e3be0a78071c6df2b55fdf655740714bc8eb91c3))
+* **webhooks:** an App's event finds the person's own Kombi, and the chart can switch the events on ([#1417](https://github.com/vymalo/another-agentic-system/issues/1417)) ([aecf61e](https://github.com/vymalo/another-agentic-system/commit/aecf61e42667ca43a28eed5fb79e0fa4b49afaef))
+
+
+### Documentation
+
+* **api:** shorter sentences on the pages of a chat's documents ([#1414](https://github.com/vymalo/another-agentic-system/issues/1414)) ([bdb5006](https://github.com/vymalo/another-agentic-system/commit/bdb5006228aeea6d5c0720339fa8e57bd8e3db54))
+* **chart:** split a long list line ([#1413](https://github.com/vymalo/another-agentic-system/issues/1413)) ([04eac9b](https://github.com/vymalo/another-agentic-system/commit/04eac9b0d28e187fd7399566404237a7a85341a9))
+
+
+### Chores
+
+* **deploy:** bump web to sha-cd9759d ([5dc4820](https://github.com/vymalo/another-agentic-system/commit/5dc48202e351a64665498467257bb7a361e85f67))
+
 ## [0.66.0](https://github.com/vymalo/another-agentic-system/compare/v0.65.0...v0.66.0) (2026-12-27)
 
 
