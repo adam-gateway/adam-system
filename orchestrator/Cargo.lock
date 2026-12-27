@@ -1968,6 +1968,21 @@ dependencies = [
 
 [[package]]
 name = "cratestack-client"
+version = "0.25.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "b4554917f14c1acba00505a10edd82ca8ae78af07950c5df23e9ecbbe01182cc"
+dependencies = [
+ "cratestack-client-rust 0.25.0",
+ "cratestack-core 0.25.0",
+ "cratestack-macros 0.25.0",
+ "cratestack-sql 0.25.0",
+ "serde",
+ "serde_json",
+ "uuid",
+]
+
+[[package]]
+name = "cratestack-client"
 version = "0.26.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39babac6413ce3716bd1ae2d53f99181f1f8d430765771e05f419db2ba2a2873"
@@ -4517,7 +4532,7 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "ciborium",
- "cratestack-client",
+ "cratestack-client 0.25.0",
  "futures",
  "jiff 0.2.37",
  "orch-a2a-mapping",
@@ -5384,7 +5399,7 @@ dependencies = [
 name = "orch-sdk"
 version = "0.1.0"
 dependencies = [
- "cratestack-client",
+ "cratestack-client 0.26.0",
  "orch-rpc",
  "serde",
  "serde_json",

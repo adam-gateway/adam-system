@@ -18,7 +18,9 @@ orch-identity.workspace = true
 # The orchestrator's own leaf, and the generated client of the in-house A2A procedures over the compact signed wire (ADR 0126).
 orch-leaf.workspace = true
 adam-a2a = { workspace = true, features = ["client"] }
-cratestack = { workspace = true, features = ["cbor-field-paths", "codec-json"] }
+# The version adam-a2a uses, not the workspace's: its client's error type is in this crate's signatures. It moves with
+# the adam-rs pin.
+cratestack = { package = "cratestack-client", version = "=0.25.0", default-features = false, features = ["cbor-field-paths", "codec-json", "decimal-rust-decimal"] }
 serde.workspace = true
 secrecy.workspace = true
 a2a-lf.workspace = true
