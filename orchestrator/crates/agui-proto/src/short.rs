@@ -16,6 +16,11 @@
 
 use serde_json::Value;
 
+/// The query of a call that asks for short live pieces: `/rpc/procedure.runAgent?short-pieces=true`, and `connectThread` the
+/// same. It is no argument of the procedures: a new argument changes the contract, so an older server would refuse the
+/// call. An older server ignores this query and answers with whole events, which [`Expander`] passes on.
+pub const QUERY: &str = "short-pieces=true";
+
 /// The metadata key of a live piece, whose `offset` says where it begins, in UTF-16 code units.
 const LIVE: &str = "vymalo.live";
 

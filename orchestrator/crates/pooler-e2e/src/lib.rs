@@ -132,7 +132,6 @@ pub async fn execute(
                     body: serde_json::from_value(input)
                         .map_err(|e| format!("the run's input is not an object: {e}"))?,
                     promptUserSignature: None,
-                    shortPieces: None,
                 })
                 .await
                 .map_err(|e| format!("runAgent {agent}: {e}"))?;
