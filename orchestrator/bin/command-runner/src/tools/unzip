@@ -1,0 +1,86 @@
+#!/usr/bin/env python3
+"""unzip, the part of it that people use: unzip [-l] [-p] [-o] [-n] [-j] [-q] ARCHIVE [FILE...] [-d FOLDER]"""
+import fnmatch
+import os
+import shutil
+import sys
+import zipfile
+
+
+def fail(text, code=9):
+    print(f"unzip: {text}", file=sys.stderr)
+    sys.exit(code)
+
+
+def main(args):
+    flags, names, folder = set(), [], "."
+    while args:
+        arg = args.pop(0)
+        if arg == "-d":
+            if not args:
+                fail("-d needs a folder", 10)
+            folder = args.pop(0)
+        elif arg.startswith("-") and len(arg) > 1:
+            for flag in arg[1:]:
+                if flag not in "lpnojq":
+                    fail(f"the option -{flag} is not here; use python3 and zipfile", 10)
+                flags.add(flag)
+        else:
+            names.append(arg)
+    if not names:
+        fail("give an archive: unzip file.zip", 10)
+    archive = names.pop(0)
+    if not os.path.exists(archive) and os.path.exists(archive + ".zip"):
+        archive += ".zip"
+    if not os.path.exists(archive):
+        fail(f"cannot find {archive}")
+    quiet = "q" in flags or "p" in flags
+
+    with zipfile.ZipFile(archive) as source:
+        infos = [
+            i for i in source.infolist()
+            if not names or any(fnmatch.fnmatch(i.filename, name) for name in names)
+        ]
+        if not infos:
+            fail("no file of the archive matches", 11)
+        if "l" in flags:
+            print("  Length      Date    Time    Name\n---------  ---------- -----   ----")
+            for i in infos:
+                y, m, d, h, minute, _ = i.date_time
+                print(f"{i.file_size:9}  {y:04}-{m:02}-{d:02} {h:02}:{minute:02}   {i.filename}")
+            total = sum(i.file_size for i in infos)
+            print(f"---------                     -------\n{total:9}                     {len(infos)} files")
+            return
+        if not quiet:
+            print(f"Archive:  {archive}")
+        root = os.path.abspath(folder)
+        for info in infos:
+            if "p" in flags:
+                if not info.is_dir():
+                    with source.open(info) as data:
+                        shutil.copyfileobj(data, sys.stdout.buffer)
+                continue
+            name = os.path.basename(info.filename) if "j" in flags else info.filename
+            target = os.path.abspath(os.path.join(root, name.lstrip("/")))
+            if target != root and not target.startswith(root.rstrip("/") + "/"):
+                print(f"warning:  skipped, it leads out of the folder: {info.filename}", file=sys.stderr)
+                continue
+            if info.is_dir():
+                if "j" not in flags:
+                    os.makedirs(target, exist_ok=True)
+                continue
+            if "n" in flags and os.path.exists(target):
+                continue
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with source.open(info) as data, open(target, "wb") as out:
+                shutil.copyfileobj(data, out)
+            if not quiet:
+                print(f"  inflating: {os.path.relpath(target)}")
+
+
+try:
+    main(sys.argv[1:])
+except RuntimeError as error:
+    fail(f"{error} (a password is not supported)", 82)
+except (OSError, zipfile.BadZipFile) as error:
+    fail(error)

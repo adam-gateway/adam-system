@@ -77,7 +77,7 @@ pub use app::{
 pub use app::{
     BlockRefusal, BlockStore, KillSwitchSettings, LimitsRefusal, LimitsSettings, ProfileStore,
 };
-pub use app::{CHAT_FILE_WINDOW, ChatFile, ChatFileBy, ChatFiles};
+pub use app::{CHAT_FILE_WINDOW, ChatFile, ChatFileBy, ChatFiles, KeepFileError, NewChatFile};
 pub use app::{
     DEFAULT_LESSON_PAGE, LessonThread, LessonsForgotten, LessonsOf, LessonsPage, LessonsPlace,
     LessonsPlaces, ListedLesson, MAX_LESSON_PAGE,

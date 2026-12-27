@@ -400,6 +400,14 @@ data:
     {{- if .Values.orchestrator.memory.enabled }}
     memory: {}
     {{- end }}
+    {{- with .Values.orchestrator.commands }}
+    {{- if .enabled }}
+    # Quick commands (ADR 0143): the pod of templates/commands.yaml.
+    commands:
+      url: {{ printf "http://%s:8080" (include "agentic.svcHost" (dict "root" $ "component" "commands")) | quote }}
+      timeoutSecs: {{ int .timeoutSecs }}
+    {{- end }}
+    {{- end }}
     {{- if has "mcp" .Values.orchestrator.surfaces }}
     mcp:
       allowedHosts:

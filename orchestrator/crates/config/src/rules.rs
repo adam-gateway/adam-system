@@ -21,22 +21,22 @@ use crate::tree::child;
 use crate::types::LinksGithubApps;
 use crate::types::{
     AccountErase, ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission,
-    AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Config, Database, Environment,
-    INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LeaseRateLimit, LeaseRateLimitBackend,
-    LimitAppliesTo, LimitOnExceed, LimitResource, LimitRule, LimitWindow, Limits, Links, LogFormat,
-    MAX_ACCOUNT_KEEP_DAYS, MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS,
-    MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
-    MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
-    MAX_RELAY_CALL_SECS, MAX_RELAY_CONCURRENT, MAX_RELAY_MODELS, MAX_RELAY_REQUEST_BYTES,
-    MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
-    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_GITHUB_LEASE_RATE_PER_MINUTE,
-    MIN_GITHUB_LEASE_TTL_SECS, MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS,
-    MIN_SIGNUP_HOOK_TIMEOUT_MS, MIN_UPLOAD_TTL_SECS, ModelRelay, OAUTH_CALLBACK_PATH,
-    ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person, Projects, ProjectsGateway, Prompt, Provisioner,
-    ProvisionerCredentials, Push, PushWebPush, RetentionAge, RetentionFiles, SecretRef,
-    SecretStoreKind, ServerAgentVerify, SharingMode, SharingRateLimit, SharingRateLimitBackend,
-    Signup, SignupMode, SignupOwnAgents, Surface, ToolServer, ToolServerSigning, UrlRef,
-    UserSecrets, UserToolServers, WebhookGithubApps,
+    AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Commands, Config, Database,
+    Environment, INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LeaseRateLimit,
+    LeaseRateLimitBackend, LimitAppliesTo, LimitOnExceed, LimitResource, LimitRule, LimitWindow,
+    Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS, MAX_COMMANDS_TIMEOUT_SECS,
+    MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS, MAX_GITHUB_LEASE_TTL_SECS,
+    MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
+    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_RELAY_CALL_SECS, MAX_RELAY_CONCURRENT,
+    MAX_RELAY_MODELS, MAX_RELAY_REQUEST_BYTES, MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS,
+    MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS,
+    MIN_COMMANDS_TIMEOUT_SECS, MIN_GITHUB_LEASE_RATE_PER_MINUTE, MIN_GITHUB_LEASE_TTL_SECS,
+    MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
+    MIN_UPLOAD_TTL_SECS, ModelRelay, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person,
+    Projects, ProjectsGateway, Prompt, Provisioner, ProvisionerCredentials, Push, PushWebPush,
+    RetentionAge, RetentionFiles, SecretRef, SecretStoreKind, ServerAgentVerify, SharingMode,
+    SharingRateLimit, SharingRateLimitBackend, Signup, SignupMode, SignupOwnAgents, Surface,
+    ToolServer, ToolServerSigning, UrlRef, UserSecrets, UserToolServers, WebhookGithubApps,
 };
 
 /// The fewest characters of the key `account.erase.pseudonymKeyEnv` names.
@@ -781,6 +781,9 @@ impl Checker<'_> {
         // ownKeys (ADR 0137)
         if let Some(section) = &cfg.model_relay {
             self.model_relay(cfg, section);
+        }
+        if let Some(section) = &cfg.commands {
+            self.commands(cfg, section);
         }
         if let Some(section) = &cfg.own_keys {
             self.own_keys_section(cfg, section);
@@ -3214,6 +3217,33 @@ impl Checker<'_> {
             if !known {
                 self.invalid(format!("{at}[{i}]"), "names no model of modelRelay.models");
             }
+        }
+    }
+
+    /// `commands` (ADR 0143): the surface it needs, the service's origin and the bound of one call.
+    fn commands(&mut self, cfg: &Config, commands: &Commands) {
+        if cfg.server.role.runs_control_plane()
+            && !cfg.mounted_surfaces().contains(&Surface::ThreadTools)
+        {
+            self.invalid(
+                "commands",
+                "needs thread-tools in server.surfaces: the tool is served there and nowhere else",
+            );
+        }
+        if !is_origin(&commands.url) {
+            self.invalid(
+                "commands.url",
+                "expected http(s)://host[:port], with no user name, password, path, query or fragment",
+            );
+        }
+        if !(MIN_COMMANDS_TIMEOUT_SECS..=MAX_COMMANDS_TIMEOUT_SECS).contains(&commands.timeout_secs)
+        {
+            self.invalid(
+                "commands.timeoutSecs",
+                format!(
+                    "expected {MIN_COMMANDS_TIMEOUT_SECS} to {MAX_COMMANDS_TIMEOUT_SECS} seconds"
+                ),
+            );
         }
     }
 

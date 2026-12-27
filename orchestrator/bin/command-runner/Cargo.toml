@@ -1,0 +1,30 @@
+[package]
+name = "command-runner"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The command runner (ADR 0143): runs one shell command over a few files in a process of its own, with no network, no file of the machine and tight limits, and throws the process away."
+readme = "README.md"
+
+[dependencies]
+orch-commands.workspace = true
+anyhow.workspace = true
+axum.workspace = true
+bashkit.workspace = true
+clap.workspace = true
+rustix.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio = { workspace = true, features = ["process", "io-util"] }
+tracing.workspace = true
+tracing-subscriber.workspace = true
+
+[dev-dependencies]
+orch-commands = { workspace = true, features = ["http", "testkit"] }
+tempfile.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

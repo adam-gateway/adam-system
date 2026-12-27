@@ -1,0 +1,95 @@
+#!/usr/bin/env python3
+"""zip, the part of it that people use: zip [-r] [-j] [-q] [-0..-9] [-x PATTERN...] ARCHIVE FILE..."""
+import fnmatch
+import os
+import sys
+import zipfile
+
+
+def fail(text, code=16):
+    print(f"zip error: {text}", file=sys.stderr)
+    sys.exit(code)
+
+
+def main(args):
+    recurse = junk = quiet = False
+    level = 6
+    names, skip = [], []
+    while args:
+        arg = args.pop(0)
+        if arg == "--":
+            names += args
+            break
+        if arg in ("-x", "--exclude"):
+            while args and not args[0].startswith("-"):
+                skip.append(args.pop(0))
+        elif arg == "--recurse-paths":
+            recurse = True
+        elif arg == "--quiet":
+            quiet = True
+        elif arg == "--junk-paths":
+            junk = True
+        elif arg.startswith("-") and len(arg) > 1:
+            for flag in arg[1:]:
+                if flag == "r":
+                    recurse = True
+                elif flag == "j":
+                    junk = True
+                elif flag == "q":
+                    quiet = True
+                elif flag.isdigit():
+                    level = int(flag)
+                else:
+                    fail(f"the option -{flag} is not here; use python3 and zipfile")
+        else:
+            names.append(arg)
+    if len(names) < 2:
+        fail("give an archive and at least one file: zip -r out.zip folder")
+    archive = names.pop(0)
+    if not os.path.splitext(archive)[1]:
+        archive += ".zip"
+
+    found = []
+    for name in names:
+        if not os.path.exists(name):
+            print(f"\tzip warning: name not matched: {name}", file=sys.stderr)
+            continue
+        found.append(name)
+        if recurse and os.path.isdir(name):
+            for folder, folders, files in os.walk(name):
+                folders.sort()
+                found += [os.path.join(folder, f) for f in sorted(folders) + sorted(files)]
+
+    entries = {}
+    for path in found:
+        if os.path.abspath(path) == os.path.abspath(archive):
+            continue
+        entry = os.path.basename(path) if junk else os.path.normpath(path).lstrip("/")
+        while entry.startswith("../"):
+            entry = entry[3:]
+        if entry in ("", ".", "..") or junk and os.path.isdir(path):
+            continue
+        if not any(fnmatch.fnmatch(entry, pattern) for pattern in skip):
+            entries[entry] = path
+    if not entries:
+        fail(f"Nothing to do! ({archive})", 12)
+
+    # an archive that is there is added to, as zip does; an entry of the same name is replaced
+    kept = []
+    if os.path.exists(archive):
+        with zipfile.ZipFile(archive) as old:
+            kept = [(i, old.read(i)) for i in old.infolist() if i.filename.rstrip("/") not in entries]
+    method = zipfile.ZIP_STORED if level == 0 else zipfile.ZIP_DEFLATED
+    with zipfile.ZipFile(archive, "w", method, compresslevel=level or None) as out:
+        for info, data in kept:
+            out.writestr(info, data)
+        for entry, path in entries.items():
+            out.write(path, entry)
+            if not quiet:
+                print(f"  adding: {entry}{'/' if os.path.isdir(path) else ''}")
+
+
+try:
+    main(sys.argv[1:])
+except (OSError, zipfile.BadZipFile) as error:
+    fail(error)

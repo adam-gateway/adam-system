@@ -372,6 +372,12 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     } else {
         config
     };
+    // `bash` (ADR 0143): one quick command over the files of the chat, on the `command-runner` service. Only where the
+    // deployment has a `commands` section, and then only for an agent with no computer of its own.
+    let config = match &cfg.commands {
+        Some(commands) => config.with_provider(command_tools(app, commands)?),
+        None => config,
+    };
     // A person's line in a shared project (ADR 0139): listed on such a thread and no other.
     let config = config.with_provider(orch_surface_thread_tools::LineTools::new(Arc::clone(app)));
     // `read_thread` (ADR 0074 decision 9): a member of a team reads its thread, or a child thread of
@@ -408,6 +414,30 @@ fn thread_tools_routes<P: orch_ports::Ports>(
         orch_surface_thread_tools::ROUTE
     );
     Ok(orch_surface_thread_tools::routes(Arc::clone(app), config))
+}
+
+/// The `bash` tool over the `command-runner` service of `commands` (ADR 0143).
+#[cfg(feature = "surface-thread-tools")]
+fn command_tools<P: orch_ports::Ports>(
+    app: &Arc<App<P>>,
+    commands: &orch_config::Commands,
+) -> Result<orch_surface_thread_tools::BashTools<P>, ConfigError> {
+    let invalid = |reason: String| ConfigError::Invalid {
+        var: "commands.url",
+        reason,
+    };
+    let url = url::Url::parse(&commands.url).map_err(|e| invalid(e.to_string()))?;
+    let runner =
+        orch_commands::HttpRunner::new(&url, std::time::Duration::from_secs(commands.timeout_secs))
+            .map_err(|e| invalid(e.to_string()))?;
+    tracing::info!(
+        timeout_secs = commands.timeout_secs,
+        "quick commands are on the thread-tools endpoint"
+    );
+    Ok(orch_surface_thread_tools::BashTools::new(
+        Arc::clone(app),
+        Arc::new(runner),
+    ))
 }
 
 /// The relay of the attached MCP servers (ADR 0024), a provider of the endpoint: the deployment's

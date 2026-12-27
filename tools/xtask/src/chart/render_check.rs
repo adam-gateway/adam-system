@@ -30,6 +30,7 @@ mod browser_tokens;
 mod caddy;
 mod chat_folder;
 mod cloud_agents;
+mod commands;
 mod cors;
 mod dac_plane;
 mod database;
@@ -173,6 +174,8 @@ pub enum Section {
     /// API keys in a person's chats (ADR 0141)
     KeyPledges,
     Memory,
+    /// Quick commands: the pod that runs them, and what surrounds it
+    Commands,
     /// The sign-up gate and the hook it asks
     Signup,
     /// The Platform API under /v1
@@ -695,6 +698,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::ProjectReader => project_reader::plan(plan, chart),
         Section::KeyPledges => key_pledges::plan(plan, chart),
         Section::Memory => memory::plan(plan),
+        Section::Commands => commands::plan(plan),
         Section::Signup => signup::plan(plan, chart),
         Section::PlatformApi => platform_api::plan(plan, chart),
         Section::BinaryCheck => binary_check::plan(plan, chart),
@@ -914,7 +918,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link person account-erase kill-switch model-relay report-reader project-reader key-pledges memory signup platform-api binary-check"
+             external-edge github-link person account-erase kill-switch model-relay report-reader project-reader key-pledges memory commands signup platform-api binary-check"
         );
     }
 

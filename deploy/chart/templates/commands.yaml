@@ -1,0 +1,92 @@
+{{- if .Values.orchestrator.commands.enabled }}
+{{- $root := dict "root" . "component" "commands" -}}
+{{- $name := include "agentic.component" $root -}}
+{{- $commands := .Values.orchestrator.commands -}}
+# Quick commands (ADR 0143): `command-runner` of the orchestrator's image. It runs one command over the files it is sent, in a process
+# that is then thrown away, and keeps nothing. Everybody's commands run here, so the pod holds nothing worth taking: no secret, no
+# service account token, no volume, and no way out (templates/networkpolicy.yaml). Its only caller is the orchestrator.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentic.labels" $root | nindent 4 }}
+spec:
+  replicas: {{ $commands.replicas }}
+  selector:
+    matchLabels:
+      {{- include "agentic.selectorLabels" $root | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "agentic.selectorLabels" $root | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      # No list of the namespace's services in the environment.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # Distroless's `nonroot` user (orchestrator/Dockerfile).
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: commands
+          image: {{ include "agentic.image" .Values.orchestrator.image | quote }}
+          imagePullPolicy: {{ .Values.orchestrator.image.pullPolicy }}
+          command: ["/command-runner", "serve"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: COMMAND_RUNNER_LISTEN
+              value: "0.0.0.0:8080"
+            - name: COMMAND_RUNNER_PLACES
+              value: {{ int $commands.places | quote }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $commands.resources | nindent 12 }}
+      {{- include "agentic.placement" . | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentic.labels" $root | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "agentic.selectorLabels" $root | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+{{- end }}

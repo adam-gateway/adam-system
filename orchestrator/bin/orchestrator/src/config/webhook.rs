@@ -84,6 +84,8 @@ pub(super) struct Resolved {
     pub(super) kill_switch: Option<orch_config::KillSwitch>,
     /// `memory` (ADR 0091), as the file said it (it has no variable).
     pub(super) memory: Option<orch_config::PersonMemory>,
+    /// `commands` (ADR 0143), as the file said it (it has no variable).
+    pub(super) commands: Option<orch_config::Commands>,
     /// `limits` (issue #282), as the file said it (it has no variable).
     pub(super) limits: Option<orch_config::Limits>,
     /// `cloudAgents`, read as the file said it (it has no variable).

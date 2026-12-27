@@ -9,12 +9,18 @@ use std::collections::BTreeSet;
 
 use bytes::Bytes;
 use futures::StreamExt as _;
-use orch_core::{Event, EventBody, EventKind, MessagePart, ThreadRecord};
-use orch_ports::{ArtifactError, ArtifactStore as _, PersonFiles as _, Ports, ThreadStore as _};
+use orch_core::{
+    AgentId, AgentUpdate, Event, EventBody, EventKind, FileRef, Input, MessagePart,
+    SandboxDeclaration, ThreadId, ThreadRecord,
+};
+use orch_ports::{
+    ArtifactError, ArtifactMeta, ArtifactStore as _, PersonFiles as _, Ports, ThreadStore as _,
+};
 
 use super::person_files::{key_of, port_error};
 use super::{App, artifact_key};
 use crate::AppError;
+use crate::dispatcher::{clean_filename, person_file_type, sniff};
 
 /// The most messages, and the most artifacts, one read looks at: the newest.
 pub const CHAT_FILE_WINDOW: u32 = 500;
@@ -65,6 +71,48 @@ pub struct ChatFiles {
     pub files: Vec<ChatFile>,
     /// Older messages or artifacts were not looked at.
     pub truncated: bool,
+}
+
+/// A file that a tool of the chat's agent made.
+#[derive(Clone)]
+pub struct NewChatFile {
+    /// Its name; a path is cut to its last part.
+    pub name: String,
+    /// Its content.
+    pub bytes: Bytes,
+}
+
+impl std::fmt::Debug for NewChatFile {
+    /// Without the name: it is a person's.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("NewChatFile")
+            .field("bytes", &self.bytes.len())
+            .finish_non_exhaustive()
+    }
+}
+
+/// Why a file was not kept in a chat.
+#[derive(Debug, thiserror::Error)]
+#[non_exhaustive]
+pub enum KeepFileError {
+    /// It is over `artifacts.maxFileBytes`.
+    #[error("the file is too large to keep")]
+    TooLarge,
+    /// The job has kept as many files, or as many bytes, as it may.
+    #[error("this turn has kept as many files as it may")]
+    JobLimit,
+    /// The name has nothing left that a file can be called.
+    #[error("the file has no usable name")]
+    BadName,
+    /// The turn the file belongs to is over.
+    #[error("the turn is over")]
+    TurnOver,
+    /// This deployment keeps no files.
+    #[error("files are not kept here")]
+    NoStore,
+    /// The store failed.
+    #[error(transparent)]
+    Failed(#[from] AppError),
 }
 
 /// The files `event` names.
@@ -183,6 +231,103 @@ impl<P: Ports> App<P> {
                     bytes.extend_from_slice(&piece);
                 }
                 Ok(Some(bytes.into()))
+            }
+        }
+    }
+
+    /// Keeps `file` as a file of the chat `thread`, handed over by `agent` in job `job`: the bytes go to the artifact
+    /// store, then the log gets the reference, as for a file an agent sends (ADR 0032), and under the same limits.
+    /// `key` makes a repeat of one call harmless.
+    ///
+    /// For callers inside the orchestrator: there is no check of a person.
+    ///
+    /// # Errors
+    /// [`KeepFileError`]. Nothing is in the log then.
+    pub async fn keep_chat_file(
+        &self,
+        thread: ThreadId,
+        agent: &AgentId,
+        job: u32,
+        file: NewChatFile,
+        key: String,
+    ) -> Result<(), KeepFileError> {
+        let limits = self.file_limits();
+        if file.bytes.len() as u64 > limits.max_file_bytes {
+            return Err(KeepFileError::TooLarge);
+        }
+        let name = clean_filename(&file.name).ok_or(KeepFileError::BadName)?;
+        let running = self
+            .thread_for_tools(thread)
+            .await?
+            .is_some_and(|record| !record.state.is_terminal() && record.job.number == job);
+        if !running {
+            return Err(KeepFileError::TurnOver);
+        }
+        // the name's extension first (a `.csv`, a `.zip`), then the bytes (plain text, sound)
+        let media_type = match sniff(None, Some(&name), &file.bytes) {
+            unknown if unknown == "application/octet-stream" => {
+                person_file_type(None, Some(&name), &file.bytes)
+            }
+            known => known,
+        };
+        let meta = ArtifactMeta::of(media_type.clone(), Some(name.clone()), &file.bytes);
+        let at = meta.key(thread);
+        let sha256 = at.sha256_hex();
+        let kept = self.job_files(thread, job).await.map_err(AppError::from)?;
+        if !kept.admits(
+            limits.max_files_per_job,
+            limits.max_per_job_bytes,
+            &sha256,
+            meta.size,
+        ) {
+            return Err(KeepFileError::JobLimit);
+        }
+        match self.ports.artifacts().put(&at, file.bytes, &meta).await {
+            Ok(()) => {}
+            Err(ArtifactError::NotConfigured) => return Err(KeepFileError::NoStore),
+            Err(error) => return Err(AppError::from(error).into()),
+        }
+        let revision = self
+            .ports
+            .store()
+            .get_binding(thread)
+            .await
+            .map_err(AppError::from)?
+            .and_then(|binding| binding.revision);
+        let input = Input::Agent {
+            agent: agent.clone(),
+            revision,
+            update: AgentUpdate::FileKept {
+                name: name.clone(),
+                mime_type: media_type,
+                file: FileRef {
+                    sha256,
+                    size: meta.size,
+                    filename: Some(name),
+                },
+            },
+        };
+        self.apply(thread, input, Some(key), None, None).await?;
+        Ok(())
+    }
+
+    /// Whether the agent of `thread` has nowhere of its own to run commands, so that a small shell is of use to it: its
+    /// live card declares no sandbox, or says nothing of one. An agent whose card cannot be read now is not known to
+    /// have none.
+    pub async fn agent_has_no_sandbox(&self, thread: &ThreadRecord) -> bool {
+        let agent = &thread.target.agent_id;
+        let endpoint = self
+            .dispatch_endpoint(&thread.owner, agent, thread.job.route.as_ref())
+            .await;
+        match endpoint {
+            Ok(Some(endpoint)) => matches!(
+                self.declared_sandbox(&endpoint).await,
+                Some(None | Some(SandboxDeclaration::None))
+            ),
+            Ok(None) => false,
+            Err(error) => {
+                tracing::warn!(thread = %thread.id, %error, "the agent of a thread could not be looked up");
+                false
             }
         }
     }

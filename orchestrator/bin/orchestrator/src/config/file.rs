@@ -1709,6 +1709,7 @@ fn project(
         signup_hook: signup_hook_settings(valid).map_err(document)?,
         kill_switch: valid.config.kill_switch.clone(),
         memory: valid.config.memory.clone(),
+        commands: valid.config.commands.clone(),
         limits: valid.config.limits.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,

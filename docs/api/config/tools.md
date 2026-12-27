@@ -1,6 +1,6 @@
 # Configuration: tool servers
 
-The deployment's `toolServers` and the servers people add (`userToolServers`).
+The deployment's `toolServers`, the servers people add (`userToolServers`) and quick commands (`commands`).
 
 - [Every key: toolServers](tools/tool-servers.md)
 - [Every key: toolServers credentials](tools/tool-servers-credentials.md)
@@ -20,3 +20,4 @@ The deployment's `toolServers` and the servers people add (`userToolServers`).
 - [userToolServers: what a person can do](tools/user-tool-servers-people.md)
 - [userToolServers with and without secrets](tools/user-tool-servers-secrets.md)
 - [userToolServers: what a client reads, and the revision of a delete](tools/user-tool-servers-revision.md)
+- [Every key: commands](tools/commands.md)

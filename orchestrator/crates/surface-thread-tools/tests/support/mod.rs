@@ -44,6 +44,9 @@ pub type Ports = PortSet<
     orch_ports::NoModel,
     orch_ports::FixedRegistry,
     orch_auth_header::HeaderAuth,
+    orch_ports::memory::MemoryArtifacts,
+    orch_ports::NoUserTools,
+    orch_ports::memory::MemoryPersonFiles,
 >;
 pub type Client = RunningService<RoleClient, ()>;
 
@@ -162,7 +165,7 @@ impl Harness {
         let app = Arc::new(
             App::new(
                 PortSet {
-                    artifacts: orch_ports::NoArtifacts,
+                    artifacts: orch_ports::memory::MemoryArtifacts::new(),
                     store: MemoryStore::new(),
                     wakeup: MemoryWakeup::new(),
                     agents: agent.clone(),
@@ -172,7 +175,7 @@ impl Harness {
                     auth: orch_auth_header::HeaderAuth::new(),
                     registry: directory.fixed_registry(),
                     user_tools: orch_ports::NoUserTools::off(),
-                    files: orch_ports::NoPersonFiles,
+                    files: orch_ports::memory::MemoryPersonFiles::new(),
                 },
                 directory,
                 AppConfig {
