@@ -900,6 +900,11 @@ pub struct Server {
     /// client is refused. A hard cutover raises it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub min_client_version: Option<String>,
+    /// Gzip the lists of chats (`listThreads`, `listThreadChanges`, `listProjectThreads`,
+    /// `searchThreads`) for a client whose `Accept-Encoding` takes it. No other answer and no
+    /// stream is ever compressed. Default `false`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub compress_chat_lists: bool,
     /// The path every route of the orchestrator is served under but the probes (`/healthz`,
     /// `/readyz`) and the metrics (`/metrics`), so that several services can share one host
     /// behind an edge. Default `/`: the routes are where they always were (`/api`, `/agui`, ...).
@@ -1163,6 +1168,7 @@ impl Default for Server {
             environment: Environment::default(),
             cors: None,
             min_client_version: None,
+            compress_chat_lists: false,
             base_path: None,
             history: ServerHistory::default(),
             internal: None,

@@ -51,14 +51,16 @@ type AgentCapabilities {
 // POST /agui/agents/{agentId}. `body` is the AG-UI RunAgentInput, kept as JSON: its messages are a
 // union the schema language cannot say. promptUserSignature is the Prompt-User-Signature header:
 // base64url of the COSE_Sign1 envelope, at most 16384 characters (ADR 0125, decision 6).
-procedure runAgent(agentId: String, body: Json, promptUserSignature: String?): AguiFrame[]
+// shortPieces: true asks for short live pieces (ADR 0118, amendment of 2026-12-27): the `event` of a frame that only
+// continues the last live piece is a string, its words. `orch_agui_proto::short` gives the whole event back.
+procedure runAgent(agentId: String, body: Json, promptUserSignature: String?, shortPieces: Boolean?): AguiFrame[]
   @allow(auth() != null)
   @stream
 
 // GET /agui/threads/{threadId}/connect. lastEventId is the Last-Event-ID header. deviceId is the X-Vymalo-Device header:
 // the id of the caller's push device that shows the thread, which then gets no push for it while the stream is open
-// (ADR 0077). One that is not the caller's is ignored.
-procedure connectThread(threadId: String, lastEventId: Int?, mode: ConnectMode?, deviceId: String?): AguiFrame[]
+// (ADR 0077). One that is not the caller's is ignored. shortPieces is that of runAgent.
+procedure connectThread(threadId: String, lastEventId: Int?, mode: ConnectMode?, deviceId: String?, shortPieces: Boolean?): AguiFrame[]
   @allow(auth() != null)
   @stream
 

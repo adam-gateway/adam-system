@@ -6,5 +6,6 @@
 - One newtype per id (`ThreadId`, `RunId`, `MessageId`, `ToolCallId`, `SubagentRunId`, `InterruptId`), plain strings on the wire.
 - `SCHEMA_1_0` (the vendored schema text) and `PROTOCOL_VERSION = "1.0"`.
 - Feature `compact` (off by default): an encoder and incremental decoder for the compact answer stream ([ADR 0118](../../../../docs/architecture/09-architecture-decisions.md)); items are `[1, id, event]`, `[2, seq]`, `[6]`. `tests/compact.rs` round-trips every golden of `docs/api/examples/agui/` and generates `docs/api/examples/agui-cbor/`.
+- `short`: a live piece that only continues the last one as its words alone, and the way back ([short live pieces](../../../../docs/api/agui/connect/short-pieces.md)). `tests/short.rs` takes every golden there and back.
 - Feature `testkit`: [the conformance oracle](testkit.md).
 

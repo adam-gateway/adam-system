@@ -7,4 +7,5 @@
 - **`tests/input.rs`:** unknown members stripped with reported paths, open objects kept whole, malformed inputs rejected.
 - **`tests/props.rs`:** proptest generators for every event type and `RunAgentInput` check round trips through text and `Value`, schema conformance. That unknown members never change the typed view.
 - **`tests/capabilities.rs`:** the `AgentCapabilities` wire shape with every member set, round trip, an empty document. The oracle refusing an undeclared member or `subagents` as a flag.
+- **`tests/short.rs`:** every golden stream shortened and read back as it was, what is never shortened, and the size of a long answer.
 - **`tests/schema.rs`:** the sha256 in [the schema page](schema.md) matches the vendored file.

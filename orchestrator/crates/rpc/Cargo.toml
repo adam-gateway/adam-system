@@ -34,6 +34,8 @@ tracing.workspace = true
 tokio.workspace = true
 reqwest = { workspace = true, features = ["stream"], optional = true }
 ciborium.workspace = true
+# gzip of the chat lists (`src/lists.rs`)
+flate2.workspace = true
 
 [dev-dependencies]
 # the contract lock test (tests/contract_lock.rs): the framework's own lock type, parser and compact-key codec, at the

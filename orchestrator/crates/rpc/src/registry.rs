@@ -6,10 +6,11 @@
 //!
 //! `unary` is a procedure with one answer (a list is a JSON array, which is the `Vec` the trait asks
 //! for); `stream` is one of the `@stream` procedures, which yield frames as the handler's stream
-//! produces them.
+//! produces them; `live` is a `stream` whose caller may ask for short live pieces (`shortPieces`).
 
 use cratestack::futures::{Stream, StreamExt};
 use cratestack::{CratestackContext, CratestackError};
+use orch_agui_proto::short::Shortener;
 
 use crate::forward::{FileItem, Forwarder, Frame};
 use crate::route::{Route, Verb};
@@ -71,6 +72,22 @@ macro_rules! method {
             self.forwarder
                 .frames(&ROUTE, ctx, &args)
                 .map(|frame| frame.map(frame_of))
+        }
+    };
+    (live, $schema:ident, $method:ident, $route:expr) => {
+        fn $method(
+            &self,
+            _db: &crate::$schema::Cratestack,
+            ctx: &CratestackContext,
+            args: crate::$schema::procedures::$method::Args,
+            _authorized: crate::$schema::procedures::$method::Authorized,
+        ) -> impl Stream<Item = Result<crate::$schema::procedures::$method::Item, CratestackError>>
+        + Send {
+            const ROUTE: Route = $route;
+            let mut shortener = (args.shortPieces == Some(true)).then(Shortener::new);
+            self.forwarder
+                .frames(&ROUTE, ctx, &args)
+                .map(move |frame| frame.map(|frame| frame_of(frame.shortened(&mut shortener))))
         }
     };
 }
@@ -197,14 +214,17 @@ macro_rules! procedures {
     };
     (@is_stream unary) => { false };
     (@is_stream stream) => { true };
+    (@is_stream live) => { true };
     (@is_stream upload) => { false };
     (@is_stream file) => { false };
     (@is_upload upload) => { true };
     (@is_upload unary) => { false };
+    (@is_upload live) => { false };
     (@is_upload stream) => { false };
     (@is_upload file) => { false };
     (@is_file file) => { true };
     (@is_file unary) => { false };
+    (@is_file live) => { false };
     (@is_file stream) => { false };
     (@is_file upload) => { false };
 }
@@ -215,8 +235,8 @@ pub mod conversation_table {
 
     procedures! {
         ConversationProcedures, CONVERSATION, conversation;
-        stream run_agent = "runAgent" Post "/agui/agents/{agentId}" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
-        stream connect_thread = "connectThread" Get "/agui/threads/{threadId}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID", "deviceId" => "X-Vymalo-Device"] body false;
+        live run_agent = "runAgent" Post "/agui/agents/{agentId}" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
+        live connect_thread = "connectThread" Get "/agui/threads/{threadId}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID", "deviceId" => "X-Vymalo-Device"] body false;
         stream connect_shared_thread = "connectSharedThread" Get "/agui/shared/{token}/connect" query ["mode"] headers ["lastEventId" => "Last-Event-ID"] body false;
         unary get_thread_history = "getThreadHistory" Get "/agui/threads/{threadId}/history" query ["before", "limit", "since", "after"] headers [] body false;
         unary get_shared_thread_history = "getSharedThreadHistory" Get "/agui/shared/{token}/history" query ["before", "limit", "since", "after"] headers [] body false;

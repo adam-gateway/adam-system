@@ -40,6 +40,9 @@ data:
       {{- if .Values.server.minClientVersion }}
       minClientVersion: {{ .Values.server.minClientVersion | quote }}
       {{- end }}
+      {{- if .Values.server.compressChatLists }}
+      compressChatLists: true
+      {{- end }}
       {{- /* Only when it is not the root: the default render has no `basePath` key, which the pinned image may not know. */}}
       {{- if ne (.Values.orchestrator.basePath | default "/") "/" }}
       basePath: {{ .Values.orchestrator.basePath | quote }}

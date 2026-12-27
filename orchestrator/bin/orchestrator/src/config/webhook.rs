@@ -131,6 +131,8 @@ pub(super) struct Resolved {
     pub(super) cors_allowed_origins: Vec<String>,
     /// `server.minClientVersion`.
     pub(super) min_client_version: Option<String>,
+    /// `server.compressChatLists`.
+    pub(super) compress_chat_lists: bool,
     /// `server.publicOrigin`.
     pub(super) public_origin: Option<String>,
     /// `server.basePath`, as a prefix: empty for the root.

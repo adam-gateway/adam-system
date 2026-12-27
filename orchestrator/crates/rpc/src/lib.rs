@@ -28,6 +28,7 @@ mod auth;
 mod error;
 pub mod forward;
 mod front;
+mod lists;
 pub mod registry;
 pub mod route;
 
@@ -46,6 +47,7 @@ use cratestack::CodecSet;
 
 pub use auth::{ChatAuth, PRINCIPAL_KEY, PublicAuth, context_of, principal_of};
 pub use forward::{FileItem, Forwarder, Frame};
+pub use lists::{LISTS, compress_chat_lists};
 pub use registry::agents_table::{AGENTS, AgentsProcedures};
 pub use registry::collab_table::{COLLAB, CollabProcedures};
 pub use registry::conversation_table::{CONVERSATION, ConversationProcedures};
