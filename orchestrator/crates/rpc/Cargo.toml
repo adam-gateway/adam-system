@@ -13,7 +13,7 @@ default = []
 # `testing`: a client with the shape of `reqwest::Client` that sends the calls the REST API used to
 # take (`GET /api/threads`) as the procedure calls that replaced them, and answers as the REST API
 # did. For the tests of the crates that serve or drive the API; never enabled in a build.
-testing = ["dep:reqwest"]
+testing = ["dep:reqwest", "dep:uuid"]
 
 [dependencies]
 # The server facade of CrateStack for a schema with no database (`db = None`): the macro, the axum
@@ -34,6 +34,7 @@ tracing.workspace = true
 tokio.workspace = true
 reqwest = { workspace = true, features = ["stream"], optional = true }
 ciborium.workspace = true
+uuid = { workspace = true, optional = true }
 # gzip of the chat lists (`src/lists.rs`)
 flate2.workspace = true
 
@@ -46,6 +47,7 @@ cratestack-codec-json = { version = "=0.26.0", default-features = false }
 orch-agui-proto = { workspace = true, features = ["compact"] }
 orch-core.workspace = true
 orch-ports.workspace = true
+uuid.workspace = true
 tokio = { workspace = true, features = ["time", "test-util", "macros", "rt-multi-thread", "sync"] }
 
 [lints]

@@ -61,7 +61,7 @@ type Team {
   summary Boolean?
   id String
   revision String
-  updatedAt String
+  updatedAt DateTime
 }
 
 type TeamSummary {
@@ -71,7 +71,7 @@ type TeamSummary {
   lead String
   memberCount Int
   revision String
-  updatedAt String
+  updatedAt DateTime
 }
 
 type TeamList {
@@ -84,18 +84,22 @@ type TeamList {
 // GET /api/teams
 procedure listTeams(cursor: String?): TeamList
   @allow(auth() != null)
+  @share
 
 // POST /api/teams (201)
 mutation procedure createTeam(body: TeamInput): Team
   @allow(auth() != null)
+  @share
 
 // GET /api/teams/{teamId}
 procedure getTeam(teamId: String): Team
   @allow(auth() != null)
+  @share
 
 // PUT /api/teams/{teamId}
 mutation procedure replaceTeam(teamId: String, body: ReplaceTeamRequest): Team
   @allow(auth() != null)
+  @share
 
 // DELETE /api/teams/{teamId} (204)
 mutation procedure deleteTeam(teamId: String, revision: String?): NoContent
@@ -136,7 +140,7 @@ type HandoffDecided {
 // `not_team_thread` and `bad_redirect`; 409 `no_pending_handoff` (it was answered, expired or a message of the
 // person ended it) and `stale_handoff` (`proposal` is not the one that waits, or somebody answered first);
 // 400 for an answer a person cannot give. The answer is logged as `handoff_decided`, by the caller.
-mutation procedure decideHandoff(threadId: String, proposal: Int, body: HandoffAnswer): HandoffDecided
+mutation procedure decideHandoff(threadId: Uuid, proposal: Int, body: HandoffAnswer): HandoffDecided
   @allow(auth() != null)
 
 // A checkpoint a team's member asks for, or a preset rule makes, waits for the person (ADR 0074 decision 11,
@@ -163,7 +167,7 @@ type CheckpointDecided {
 // `not_team_thread`; 409 `no_pending_checkpoint` (it was answered, a hand-off replaced it, or a message of the
 // person ended it) and `stale_checkpoint` (`checkpoint` is not the one that waits, or somebody answered first);
 // 400 for a body that is not an answer. The answer is logged as a `team_checkpoint` with a `decision`, by the caller.
-mutation procedure decideCheckpoint(threadId: String, checkpoint: Int, body: CheckpointAnswer): CheckpointDecided
+mutation procedure decideCheckpoint(threadId: Uuid, checkpoint: Int, body: CheckpointAnswer): CheckpointDecided
   @allow(auth() != null)
 
 // The members of a team thread that runs (ADR 0074 decision 14). A thread starts as a team from a preset, and the
@@ -183,11 +187,13 @@ type TeamMemberInput {
 // `not_team_thread`, and `member_agent_refused` for an agent the caller may not use; 400 with the preset's codes
 // (`bad_member_name`, `bad_member_agent`, `bad_member_release`, `bad_member_role`) for a member the rules refuse;
 // 409 `member_taken` for a name that is on the team and `team_full` for a team of eight. 200 with the roster.
-mutation procedure addTeamMember(threadId: String, body: TeamMemberInput): TeamRoster
+mutation procedure addTeamMember(threadId: Uuid, body: TeamMemberInput): TeamRoster
   @allow(auth() != null)
+  @no_share
 
 // DELETE /api/threads/{threadId}/members/{name}. The thread's owner only. 422 `not_team_thread`; 409
 // `no_such_member` for a name that is not on the team, `lead_member` for the lead and `team_too_small` when two
 // members are left. 200 with the roster.
-mutation procedure removeTeamMember(threadId: String, name: String): TeamRoster
+mutation procedure removeTeamMember(threadId: Uuid, name: String): TeamRoster
   @allow(auth() != null)
+  @no_share

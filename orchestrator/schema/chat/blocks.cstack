@@ -10,15 +10,15 @@ part of "../chat.cstack"
 // reason is for the operators and is never shown to the person.
 
 /// `state` is `standing` or `lifted`. `blockedBy` and `liftedBy` are the operators' keys. `liftedAt`, `liftedBy` and `liftReason`
-/// are absent while the block stands. Times are RFC 3339 text.
+/// are absent while the block stands.
 type BlockView {
-  id String
+  id Uuid
   person String
   reason String
   blockedBy String
-  blockedAt String
+  blockedAt DateTime
   state String
-  liftedAt String?
+  liftedAt DateTime?
   liftedBy String?
   liftReason String?
 }
@@ -53,3 +53,4 @@ mutation procedure unblockPerson(body: UnblockPersonRequest): NoContent
 // GET /api/admin/blocks. The newest 500, standing and lifted. The permission `person.block` or `admin`. 404 `kill_switch_disabled`.
 procedure listBlocks(): Blocks
   @allow(auth() != null)
+  @no_share

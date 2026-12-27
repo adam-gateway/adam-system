@@ -21,12 +21,15 @@ use orch_ports::Principal;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
+/// The id of the thread every handler here answers.
+const THREAD: &str = "0192b3a4-0000-7000-8000-000000000001";
+
 /// The most stack a module's dispatcher may need: half of a worker's 2 MiB.
 const BUDGET_BYTES: usize = 1024 * 1024;
 
 async fn light(_request: Request) -> Response {
     axum::Json(json!({
-        "id": "t1", "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
+        "id": THREAD, "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
         "state": "queued", "createdAt": "2026-12-05T00:00:00Z", "updatedAt": "2026-12-05T00:00:00Z",
         "lastSeq": 0, "tools": {},
         "model": "deep", "reasoningEffort": "low",
@@ -110,7 +113,8 @@ fn the_conversation_dispatcher_fits_the_budget() {
     let (status, body) = on_the_budget(|| async {
         let internal = Router::new().route("/api/threads/{id}", any(light));
         let router = orch_rpc::chat_router(internal).layer(from_fn(identity));
-        let json = serde_json::to_vec(&json!({"threadId": "t1", "body": {"title": "t"}})).unwrap();
+        let json =
+            serde_json::to_vec(&json!({"threadId": THREAD, "body": {"title": "t"}})).unwrap();
         answer(
             router,
             Method::POST,
@@ -120,7 +124,7 @@ fn the_conversation_dispatcher_fits_the_budget() {
         .await
     });
     assert_eq!(status, StatusCode::OK, "{body}");
-    assert_eq!(body["id"], "t1");
+    assert_eq!(body["id"], THREAD);
 }
 
 #[test]

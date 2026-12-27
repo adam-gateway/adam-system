@@ -332,14 +332,19 @@ async fn only_an_operator_issues_lists_and_revokes_and_the_bodies_are_checked() 
             .await;
         assert_eq!(r.status, 400, "{body}: {}", r.text);
     }
-    // a bad id is a 404, the same as an invitation that never was
+    // an id that is no UUID is refused before an invitation is looked for
     let bad = api
         .call("olga", "DELETE", "/api/admin/invitations/not-an-id", None)
         .await;
-    assert_eq!(bad.status, 404);
+    assert_eq!(bad.status, 400);
     // and an operator's no-one-else's id is no one's: a plain user is told 403 whatever the id
     let bad = api
-        .call("bob", "DELETE", "/api/admin/invitations/not-an-id", None)
+        .call(
+            "bob",
+            "DELETE",
+            "/api/admin/invitations/0198c2d4-0000-7000-8000-000000000001",
+            None,
+        )
         .await;
     assert_eq!(bad.status, 403);
 }

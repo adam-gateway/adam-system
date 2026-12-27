@@ -39,18 +39,17 @@ type RegisterDeviceRequest {
 }
 
 type RegisteredDevice {
-  id String
+  id Uuid
 }
 
-/// What a person sees of a device: never an endpoint, a key, a token or a topic. `createdAt` and `lastPushAt` are RFC
-/// 3339 text.
+/// What a person sees of a device: never an endpoint, a key, a token or a topic.
 type DeviceView {
-  id String
+  id Uuid
   channel DeviceChannel
   platform DevicePlatform
   label String
-  createdAt String
-  lastPushAt String?
+  createdAt DateTime
+  lastPushAt DateTime?
 }
 
 type MyDevices {
@@ -60,6 +59,7 @@ type MyDevices {
 // GET /api/me/devices. Oldest first. The permission `thread.read`. 404 `notifications_disabled`.
 procedure listMyDevices(): MyDevices
   @allow(auth() != null)
+  @share
 
 // POST /api/me/devices (201 {id}). The permission `thread.read`. 404 `notifications_disabled`, 409 `too_many_devices`
 // (the eleventh), 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable`.
@@ -68,7 +68,7 @@ mutation procedure registerDevice(body: RegisterDeviceRequest): RegisteredDevice
 
 // DELETE /api/me/devices/{deviceId} (204): consent withdrawn for that device, and its sealed address erased. A
 // device of another person is a 404, whoever asks.
-mutation procedure deleteDevice(deviceId: String): NoContent
+mutation procedure deleteDevice(deviceId: Uuid): NoContent
   @allow(auth() != null)
 
 enum NotifyLevel {
@@ -112,7 +112,7 @@ type ThreadNotificationRequest {
 // has no `thread` and lives 60 seconds. Limited per person (429 `rate_limited`). 404 `notifications_disabled` or a
 // device that is not theirs, 409 `no_sealed_address`, `device_gone` (the device is removed) or `push_refused`, 422
 // `channel_unavailable`, 503 `push_unavailable`.
-mutation procedure sendTestPush(deviceId: String): NoContent
+mutation procedure sendTestPush(deviceId: Uuid): NoContent
   @allow(auth() != null)
 
 // GET /api/me/notification-settings. 404 `notifications_disabled`.
@@ -135,25 +135,25 @@ enum NotificationKind {
 }
 
 /// A notification as a person reads it back by its id: never a title of the thread, a message, an agent's name or an
-/// address. `thread` is the thread's id; `count` is what waits for `needs_you` and `1` otherwise; `at` is RFC 3339 text.
+/// address. `thread` is the thread's id; `count` is what waits for `needs_you` and `1` otherwise.
 type NotificationView {
-  id String
+  id Uuid
   kind NotificationKind
-  thread String
+  thread Uuid
   count Int
-  at String
+  at DateTime
 }
 
 // GET /api/me/notifications/{notificationId}. The person's own notification. A notification of another person, one
 // that never was and one that expired are the same 404. 404 `notifications_disabled`.
-procedure getNotification(notificationId: String): NotificationView
+procedure getNotification(notificationId: Uuid): NotificationView
   @allow(auth() != null)
 
 // GET /api/threads/{threadId}/notifications. `inherit` until the person sets a level. A thread that is not theirs is
 // a 404.
-procedure getThreadNotifications(threadId: String): ThreadNotification
+procedure getThreadNotifications(threadId: Uuid): ThreadNotification
   @allow(auth() != null)
 
 // PUT /api/threads/{threadId}/notifications. Answers the level now kept (`inherit` included). 422 `invalid_level`.
-mutation procedure putThreadNotifications(threadId: String, body: ThreadNotificationRequest): ThreadNotification
+mutation procedure putThreadNotifications(threadId: Uuid, body: ThreadNotificationRequest): ThreadNotification
   @allow(auth() != null)

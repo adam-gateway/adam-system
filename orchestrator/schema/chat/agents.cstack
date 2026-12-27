@@ -68,7 +68,9 @@ type Registry {
 // GET /api/agents (a JSON array on the REST side: a list answer here)
 procedure listAgents(): Agent[]
   @allow(auth() != null)
+  @no_share
 
 // GET /api/registry
 procedure getRegistry(): Registry
   @allow(auth() != null)
+  @no_share

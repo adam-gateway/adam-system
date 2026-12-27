@@ -138,7 +138,7 @@ async fn read(
     let mut frames = client
         .procedures()
         .read_file(&chat::procedures::read_file::Args {
-            threadId: thread.to_owned(),
+            threadId: thread.parse().unwrap(),
             sha256: sha256.to_owned(),
         })
         .await
@@ -211,7 +211,7 @@ async fn a_file_goes_up_is_read_back_and_deleted_with_compact_keys() {
     let kept = alice
         .procedures()
         .upload_file(&chat::procedures::upload_file::Args {
-            threadId: world.thread.clone(),
+            threadId: world.thread.parse().unwrap(),
             data: PNG.to_vec(),
             mediaType: Some("image/png".to_owned()),
             filename: Some("dot.png".to_owned()),
@@ -240,7 +240,7 @@ async fn a_file_goes_up_is_read_back_and_deleted_with_compact_keys() {
     alice
         .procedures()
         .delete_file(&chat::procedures::delete_file::Args {
-            threadId: world.thread.clone(),
+            threadId: world.thread.parse().unwrap(),
             sha256: kept.sha256.clone(),
         })
         .await
@@ -257,7 +257,7 @@ async fn a_type_that_lies_is_read_from_the_bytes() {
         .client(ALICE)
         .procedures()
         .upload_file(&chat::procedures::upload_file::Args {
-            threadId: world.thread.clone(),
+            threadId: world.thread.parse().unwrap(),
             data: b"\0\x01 not png".to_vec(),
             mediaType: Some("image/png".to_owned()),
             filename: None,

@@ -20,6 +20,9 @@ use serde_json::{Value, json};
 use tokio::sync::Notify;
 use tower::ServiceExt;
 
+/// The id of the thread every handler here answers.
+const THREAD: &str = "0192b3a4-0000-7000-8000-000000000001";
+
 /// What the handler behind the forwarder saw of the request, as the answer.
 async fn echo(request: Request) -> Response {
     let (parts, body) = request.into_parts();
@@ -46,7 +49,7 @@ async fn echo(request: Request) -> Response {
 /// schema's output, or the call is a 500.
 fn thread(seen: Value) -> Value {
     json!({
-        "id": "t1", "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
+        "id": THREAD, "owner": "ada@example.org", "title": "t", "target": {"agentId": "plain"},
         "state": "queued", "createdAt": "2026-12-05T00:00:00Z", "updatedAt": "2026-12-05T00:00:00Z",
         "lastSeq": 0, "tools": seen,
         // what `patchThread` adds to the answer: the thread's default pick (ADR 0086)
@@ -59,6 +62,18 @@ async fn echo_list(request: Request) -> Response {
     let response = echo(request).await;
     let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
     axum::Json(json!([serde_json::from_slice::<Value>(&body).unwrap()])).into_response()
+}
+
+/// The same, as the one changed thread of a catch-up.
+async fn echo_changes(request: Request) -> Response {
+    let body = to_bytes(echo_list(request).await.into_body(), 1 << 20)
+        .await
+        .unwrap();
+    axum::Json(json!({
+        "changed": serde_json::from_slice::<Value>(&body).unwrap(),
+        "removed": [], "cursor": "c", "more": false, "reset": false,
+    }))
+    .into_response()
 }
 
 fn problem(status: StatusCode, code: Option<&str>) -> Response {
@@ -86,6 +101,8 @@ fn problem(status: StatusCode, code: Option<&str>) -> Response {
 fn internal() -> Router {
     Router::new()
         .route("/api/threads", get(echo_list))
+        .route("/api/thread-changes", get(echo_changes))
+        .route("/api/agents/{id}/main-thread", any(echo))
         .route("/api/threads/{id}", any(echo))
         .route("/api/threads/{id}/fork", any(echo))
         .route(
@@ -157,7 +174,7 @@ async fn the_arguments_become_the_path_the_query_the_headers_and_the_body() {
         &router,
         "forkThread",
         &json!({
-            "threadId": "a b/c",
+            "threadId": THREAD,
             "promptUserSignature": "sig-1",
             "body": {"after": 3, "text": "hi", "model": null},
         }),
@@ -165,8 +182,10 @@ async fn the_arguments_become_the_path_the_query_the_headers_and_the_body() {
     .await;
     assert_eq!(status, 200, "{seen}");
     let seen = seen["tools"].clone();
-    // one segment: the space and the slash are escaped, and the handler reads them back
-    assert_eq!(seen["path"], "/api/threads/a%20b%2Fc/fork");
+    assert_eq!(
+        seen["path"],
+        "/api/threads/0192b3a4-0000-7000-8000-000000000001/fork"
+    );
     assert_eq!(seen["method"], "POST");
     assert_eq!(seen["signature"], "sig-1");
     assert_eq!(seen["accept"], "application/json");
@@ -180,6 +199,31 @@ async fn the_arguments_become_the_path_the_query_the_headers_and_the_body() {
     );
     // and nothing of an answer is kept
     assert_eq!(headers["cache-control"], "private, no-store");
+    // an argument that is text is one segment: the space and the slash are escaped, and the handler reads them back
+    let (_, seen, _) = call(&router, "openMainThread", &json!({"agentId": "a b/c"})).await;
+    assert_eq!(seen["tools"]["path"], "/api/agents/a%20b%2Fc/main-thread");
+}
+
+/// An id that is a UUID in the schema is read before the handler is asked: text that is none is a `400`, in a path, a
+/// query and a body alike.
+#[tokio::test]
+async fn an_id_that_is_no_uuid_is_a_bad_request_and_reaches_no_handler() {
+    let router = signed_in(Router::new().fallback(|| async {
+        panic!("a handler was asked");
+        #[allow(unreachable_code)]
+        StatusCode::OK
+    }));
+    for (procedure, args) in [
+        ("getThread", json!({"threadId": "t1"})),
+        ("listThreads", json!({"before": "a&b=c d"})),
+        (
+            "forkThread",
+            json!({"threadId": THREAD, "body": {"after": 1, "id": "t2"}}),
+        ),
+    ] {
+        let (status, body, _) = call(&router, procedure, &args).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{procedure}: {body}");
+    }
 }
 
 #[tokio::test]
@@ -201,14 +245,17 @@ async fn only_the_optional_arguments_that_are_present_make_a_query() {
     let (_, none, _) = call(&router, "listThreads", &json!({})).await;
     assert_eq!(none[0]["tools"]["query"], Value::Null);
     // a query value is escaped
-    let (_, escaped, _) = call(&router, "listThreads", &json!({"before": "a&b=c d"})).await;
-    assert_eq!(escaped[0]["tools"]["query"], "before=a%26b%3Dc%20d");
+    let (_, escaped, _) = call(&router, "listThreadChanges", &json!({"cursor": "a&b=c d"})).await;
+    assert_eq!(
+        escaped["changed"][0]["tools"]["query"],
+        "cursor=a%26b%3Dc%20d"
+    );
 }
 
 #[tokio::test]
 async fn a_2xx_with_no_body_is_the_empty_output_and_a_list_is_a_list() {
     let router = signed_in(internal());
-    let (status, body, _) = call(&router, "cancelThread", &json!({"threadId": "t1"})).await;
+    let (status, body, _) = call(&router, "cancelThread", &json!({"threadId": THREAD})).await;
     assert_eq!(status, 200);
     assert_eq!(body, json!({}));
     let (status, body, _) = call(&router, "listAgents", &json!({})).await;
@@ -264,7 +311,7 @@ async fn the_answer_of_a_thread_carries_its_default_pick() {
     let (status, body, _) = call(
         &router,
         "patchThread",
-        &json!({"threadId": "t1", "body": {"model": "deep"}}),
+        &json!({"threadId": THREAD, "body": {"model": "deep"}}),
     )
     .await;
     assert_eq!(status.as_u16(), 200, "{body}");
@@ -308,11 +355,27 @@ async fn the_public_schema_takes_no_identity_and_forwards_none() {
     assert_eq!(seen["principal"], Value::Null);
 }
 
+/// The value with each 16-byte string written as the text of a UUID, as JSON has it.
+fn uuids_as_text(value: ciborium::Value) -> ciborium::Value {
+    use ciborium::Value as Cbor;
+    match value {
+        Cbor::Bytes(bytes) => Cbor::Text(uuid::Uuid::from_slice(&bytes).unwrap().to_string()),
+        Cbor::Array(items) => Cbor::Array(items.into_iter().map(uuids_as_text).collect()),
+        Cbor::Map(fields) => Cbor::Map(
+            fields
+                .into_iter()
+                .map(|(name, value)| (name, uuids_as_text(value)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 #[tokio::test]
 async fn json_and_cbor_answer_the_same_value() {
     let router = signed_in(internal());
     let mut body = Vec::new();
-    ciborium::ser::into_writer(&json!({"threadId": "t1"}), &mut body).unwrap();
+    ciborium::ser::into_writer(&json!({"threadId": THREAD}), &mut body).unwrap();
     let request = Request::builder()
         .method(Method::POST)
         .uri("/rpc/procedure.getThread")
@@ -324,8 +387,17 @@ async fn json_and_cbor_answer_the_same_value() {
     assert_eq!(response.status(), 200);
     assert_eq!(response.headers()[header::CONTENT_TYPE], "application/cbor");
     let bytes = to_bytes(response.into_body(), 1 << 20).await.unwrap();
-    let cbor: Value = ciborium::de::from_reader(bytes.as_ref()).unwrap();
-    let (_, json, _) = call(&router, "getThread", &json!({"threadId": "t1"})).await;
+    let cbor: ciborium::Value = ciborium::de::from_reader(bytes.as_ref()).unwrap();
+    // A `Uuid` is its 16 bytes in CBOR and its text in JSON; everything else is written the same way.
+    let id = cbor
+        .as_map()
+        .unwrap()
+        .iter()
+        .find(|(name, _)| name.as_text() == Some("id"))
+        .and_then(|(_, id)| id.as_bytes());
+    assert_eq!(id.map(Vec::len), Some(16));
+    let cbor = uuids_as_text(cbor).deserialized::<Value>().unwrap();
+    let (_, json, _) = call(&router, "getThread", &json!({"threadId": THREAD})).await;
     assert_eq!(cbor, json);
 }
 
@@ -440,7 +512,7 @@ async fn a_stream_leaves_frame_by_frame_and_never_waits_for_the_end_of_the_body(
     let response = open(
         &router,
         "connectThread",
-        &json!({"threadId": "t1", "lastEventId": 6, "mode": "run", "deviceId": "6f1c1d0e-9a43-4a3c-8d0b-0a8f2f6a7d11"}),
+        &json!({"threadId": THREAD, "lastEventId": 6, "mode": "run", "deviceId": "6f1c1d0e-9a43-4a3c-8d0b-0a8f2f6a7d11"}),
     )
     .await;
     assert_eq!(response.status(), 200);
@@ -501,7 +573,8 @@ async fn a_frame_is_read_whatever_the_chunks_it_arrives_in() {
         }),
     );
     let router = signed_in(internal);
-    let mut frames = Frames::new(open(&router, "connectThread", &json!({"threadId": "t"})).await);
+    let mut frames =
+        Frames::new(open(&router, "connectThread", &json!({"threadId": THREAD})).await);
     let frame = as_json(frames.next().await.unwrap());
     assert_eq!(frame["event"]["type"], "TEXT_MESSAGE_CONTENT");
     assert!(frames.next().await.is_none());
@@ -516,7 +589,8 @@ async fn a_refusal_before_the_stream_opens_is_the_one_item_of_the_stream() {
         get(|| async { problem(StatusCode::NOT_FOUND, None) }),
     );
     let router = signed_in(internal);
-    let mut frames = Frames::new(open(&router, "connectThread", &json!({"threadId": "t"})).await);
+    let mut frames =
+        Frames::new(open(&router, "connectThread", &json!({"threadId": THREAD})).await);
     let item = frames.next().await.unwrap();
     let ciborium::Value::Tag(tag, inner) = item else {
         panic!("not an error item: {item:?}");
@@ -570,7 +644,7 @@ async fn live_events(call: &str, args: Value) -> Vec<Value> {
 #[tokio::test]
 async fn a_client_that_asks_gets_short_live_pieces_and_any_other_gets_whole_events() {
     for (procedure, args) in [
-        ("connectThread", json!({"threadId": "t"})),
+        ("connectThread", json!({"threadId": THREAD})),
         ("runAgent", json!({"agentId": "a", "body": {}})),
     ] {
         let whole = live_events(procedure, args.clone()).await;
@@ -643,7 +717,11 @@ async fn a_chat_list_is_gzipped_only_when_it_is_on_and_the_client_takes_it() {
         }
         let router = router.clone();
         async move {
-            let request = request.body(Body::from(r#"{"threadId":"t"}"#)).unwrap();
+            let request = request
+                .body(Body::from(
+                    r#"{"threadId":"0192b3a4-0000-7000-8000-000000000001"}"#,
+                ))
+                .unwrap();
             let response = router.oneshot(request).await.unwrap();
             let encoding = response
                 .headers()

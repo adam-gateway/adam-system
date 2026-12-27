@@ -76,7 +76,7 @@ type ThreadShare {
 }
 
 type ChildOf {
-  threadId String
+  threadId Uuid
   session String
   agent String?
   state ChildSessionState?
@@ -86,7 +86,7 @@ type ChildOf {
 }
 
 type ForkedFrom {
-  threadId String?
+  threadId Uuid?
   seq Int
   kind ForkKind
 }
@@ -95,36 +95,36 @@ type ForkedFrom {
 /// present only when true, and so is `temporary` (a temporary chat, erased 24 hours after its last activity)
 /// and so is `main` (the person's one long chat with this agent; see `openMainThread`) and so is `hook` (the run a GitHub
 /// App webhook started: the kind `hook`, listed by `listHookThreads` and by nothing else).
-/// Timestamps are RFC 3339 text. `model` and `reasoningEffort` are the thread's
+/// `model` and `reasoningEffort` are the thread's
 /// default pick (ADR 0086), in the words the request used; only the answer of a `patchThread` that
 /// names one carries them, as the REST answer did. `team` is the roster of a team thread (ADR 0074), folded from its
 /// log, and only `getThread` says it: a listing and the answer of any other procedure leave it out.
 type Thread {
-  id String
+  id Uuid
   owner String
-  title String
-  description String?
+  title String @no_share
+  description String? @no_share
   target AgentTarget
   state ThreadState
   tools Json?
   memory Boolean?
-  job ThreadJob?
+  job ThreadJob? @no_share
   share ThreadShare?
-  createdAt String
-  updatedAt String
+  createdAt DateTime
+  updatedAt DateTime
   lastSeq Int
   pinned Boolean?
   archived Boolean?
-  nestedUnder String?
+  nestedUnder Uuid?
   clientKind ClientKind?
   temporary Boolean?
   main Boolean?
-  hook HookOrigin?
-  childOf ChildOf?
+  hook HookOrigin? @no_share
+  childOf ChildOf? @no_share
   forkedFrom ForkedFrom?
   model String?
   reasoningEffort ReasoningEffort?
-  team TeamRoster?
+  team TeamRoster? @no_share
 }
 
 /// In the REST body `model` and `reasoningEffort` may be null, which clears the thread's default;
@@ -160,7 +160,7 @@ type ForkRequest {
   text String?
   messageId String?
   target AgentTarget?
-  id String?
+  id Uuid?
   tier AccessTier?
   networkTier String?
   locale String?
@@ -192,7 +192,7 @@ type ChildSessionStartAccepted {
 }
 
 type BranchSibling {
-  threadId String
+  threadId Uuid
   seq Int
   title String
 }
@@ -204,7 +204,7 @@ type BranchPoint {
 }
 
 type Branches {
-  root String
+  root Uuid
   points BranchPoint[]
 }
 
@@ -236,7 +236,7 @@ type SearchHit {
   field SearchField
   seq Int?
   role SearchRole?
-  at String?
+  at DateTime?
   snippet SearchSnippet
 }
 
@@ -261,15 +261,16 @@ type ThreadSearchPage {
 /// reads its list again, after this answer, and goes on from `cursor`.
 type ThreadChanges {
   changed Thread[]
-  removed String[]
+  removed Uuid[]
   cursor String
   more Boolean
   reset Boolean
 }
 
 // GET /api/threads (a JSON array on the REST side: a list answer here)
-procedure listThreads(limit: Int?, before: String?, branches: BranchesFilter?, order: ListOrder?, archived: ArchivedFilter?): Thread[]
+procedure listThreads(limit: Int?, before: Uuid?, branches: BranchesFilter?, order: ListOrder?, archived: ArchivedFilter?): Thread[]
   @allow(auth() != null)
+  @share
 
 // GET /api/thread-changes. What a client that holds the list asks for when it comes back, in place of `listThreads`. A
 // call with no `cursor` answers `reset` with the first one, and so does a cursor that is unreadable, older than 90 days or
@@ -277,13 +278,15 @@ procedure listThreads(limit: Int?, before: String?, branches: BranchesFilter?, o
 // absent. Temporary and hook threads are never told, as in `listThreads`; `branches` is that of `listThreads`.
 procedure listThreadChanges(cursor: String?, limit: Int?, branches: BranchesFilter?): ThreadChanges
   @allow(auth() != null)
+  @share
 
 // GET /api/hook-threads (a JSON array on the REST side: a list answer here). The person's own hook threads, the runs that
 // GitHub App webhooks started for them (ADR 0136), newest first; each is a `Thread` with `hook` set. They are no row of
 // `listThreads` or of the search. `before` is the id of the last thread of the page before, and a page shorter than
 // `limit` is the last. Read one with `getThread`, as any thread.
-procedure listHookThreads(limit: Int?, before: String?): Thread[]
+procedure listHookThreads(limit: Int?, before: Uuid?): Thread[]
   @allow(auth() != null)
+  @share
 
 // POST /api/agents/{agentId}/main-thread (the handler says 201 for the thread it made and 200 for the one the person had; the procedure transport answers 200 in both). The person's
 // one long chat with a Kombi, the app's ADR 0025: it is the thread flagged `main`, one for each person and agent, each
@@ -292,49 +295,56 @@ procedure listHookThreads(limit: Int?, before: String?): Thread[]
 // the engine's and is not built yet.
 mutation procedure openMainThread(agentId: String): Thread
   @allow(auth() != null)
+  @no_share
 
 // GET /api/threads/{threadId}
-procedure getThread(threadId: String): Thread
+procedure getThread(threadId: Uuid): Thread
   @allow(auth() != null)
+  @no_share
 
 // PATCH /api/threads/{threadId}
-mutation procedure patchThread(threadId: String, body: ThreadPatch): Thread
+mutation procedure patchThread(threadId: Uuid, body: ThreadPatch): Thread
   @allow(auth() != null)
+  @no_share
 
 // DELETE /api/threads/{threadId} (204)
-mutation procedure deleteThread(threadId: String): NoContent
+mutation procedure deleteThread(threadId: Uuid): NoContent
   @allow(auth() != null)
 
 // PATCH /api/threads/{threadId}/rail
-mutation procedure arrangeThread(threadId: String, body: ThreadArrangement): Thread
+mutation procedure arrangeThread(threadId: Uuid, body: ThreadArrangement): Thread
   @allow(auth() != null)
+  @no_share
 
 // PUT /api/threads/{threadId}/tools
-mutation procedure putThreadTools(threadId: String, body: ThreadToolsRequest): ThreadTools
+mutation procedure putThreadTools(threadId: Uuid, body: ThreadToolsRequest): ThreadTools
   @allow(auth() != null)
 
 // POST /api/threads/{threadId}/cancel (202, no body)
-mutation procedure cancelThread(threadId: String): NoContent
+mutation procedure cancelThread(threadId: Uuid): NoContent
   @allow(auth() != null)
 
 // POST /api/threads/{threadId}/session/close (202)
-mutation procedure closeChildSession(threadId: String, body: ChildSessionClose): ChildSessionCloseAccepted
+mutation procedure closeChildSession(threadId: Uuid, body: ChildSessionClose): ChildSessionCloseAccepted
   @allow(auth() != null)
 
 // POST /api/threads/{threadId}/sessions (202). promptUserSignature is the Prompt-User-Signature header,
 // as for forkThread: a signing client's start of a helper carries the person's envelope (ADR 0087).
-mutation procedure startChildSession(threadId: String, body: ChildSessionStart, promptUserSignature: String?): ChildSessionStartAccepted
+mutation procedure startChildSession(threadId: Uuid, body: ChildSessionStart, promptUserSignature: String?): ChildSessionStartAccepted
   @allow(auth() != null)
 
 // POST /api/threads/{threadId}/fork (201, or 200 for a fork made already). promptUserSignature is the
 // Prompt-User-Signature header: base64url of the COSE_Sign1 envelope, at most 16384 characters.
-mutation procedure forkThread(threadId: String, body: ForkRequest, promptUserSignature: String?): Thread
+mutation procedure forkThread(threadId: Uuid, body: ForkRequest, promptUserSignature: String?): Thread
   @allow(auth() != null)
+  @no_share
 
 // GET /api/threads/{threadId}/branches
-procedure listBranches(threadId: String): Branches
+procedure listBranches(threadId: Uuid): Branches
   @allow(auth() != null)
+  @no_share
 
 // POST /api/search/threads (a read: nothing is written)
 procedure searchThreads(body: SearchThreadsRequest): ThreadSearchPage
   @allow(auth() != null)
+  @no_share

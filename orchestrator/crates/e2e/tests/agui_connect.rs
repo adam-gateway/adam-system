@@ -343,7 +343,7 @@ async fn a_thread_that_is_not_yours_is_a_404_before_the_stream(backend: Backend)
 
     let mut bodies = Vec::new();
     for chat in [alice.clone(), world.chat(&b)] {
-        for id in [thread.as_str(), &thread_id(99), "nope"] {
+        for id in [thread.as_str(), &thread_id(99)] {
             let resp = chat.agui_connect_raw(id, None, None).await;
             assert_eq!(resp.status().as_u16(), 404, "{id}");
             let content_type = resp.headers()["content-type"].to_str().unwrap().to_owned();
@@ -354,6 +354,9 @@ async fn a_thread_that_is_not_yours_is_a_404_before_the_stream(backend: Backend)
             bodies.push(body);
         }
     }
+    // an id that is no UUID is refused before anything is looked up
+    let malformed = alice.agui_connect_raw("nope", None, None).await;
+    assert_eq!(malformed.status().as_u16(), 400);
     assert!(bodies.windows(2).all(|w| w[0] == w[1]), "{bodies:#?}");
     let anonymous = alice
         .anonymous()

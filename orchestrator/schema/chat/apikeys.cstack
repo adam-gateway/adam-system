@@ -17,27 +17,27 @@ type CreateApiKeyRequest {
   roles String?
 }
 
-/// What a person sees of a key: never the key. `rolesMode` is `snapshot` or `follow`. `createdAt` and `expiresAt` are RFC 3339 text.
+/// What a person sees of a key: never the key. `rolesMode` is `snapshot` or `follow`.
 type ApiKeyView {
-  id String
+  id Uuid
   name String
   scopes String[]
   last4 String
   rolesMode String
-  createdAt String
-  expiresAt String
+  createdAt DateTime
+  expiresAt DateTime
 }
 
 /// The key as a view and, this once, `key` itself: `ak_` and 43 characters. It is in no other answer.
 type CreatedApiKey {
-  id String
+  id Uuid
   key String
   name String
   scopes String[]
   last4 String
   rolesMode String
-  createdAt String
-  expiresAt String
+  createdAt DateTime
+  expiresAt DateTime
 }
 
 /// `followRolesMaxAgeHours` is `auth.followRoles.maxAgeHours`: how many hours a person may go unseen before the keys that follow
@@ -50,6 +50,7 @@ type MyApiKeys {
 // GET /api/me/api-keys. Newest first. The permission `thread.read`. 404 `api_keys_disabled`.
 procedure listMyApiKeys(): MyApiKeys
   @allow(auth() != null)
+  @share
 
 // POST /api/me/api-keys (201). The permission `apikey.create`, which no role holds by default. 404 `api_keys_disabled`, 409
 // `too_many_api_keys` (the eleventh that is still good), 422 `scope_not_grantable` or `follow_roles_unavailable`, 503 `api_keys_unavailable`.
@@ -57,5 +58,5 @@ mutation procedure createApiKey(body: CreateApiKeyRequest): CreatedApiKey
   @allow(auth() != null)
 
 // DELETE /api/me/api-keys/{keyId} (204): the key is deleted. A key of another person is a 404, whoever asks.
-mutation procedure revokeApiKey(keyId: String): NoContent
+mutation procedure revokeApiKey(keyId: Uuid): NoContent
   @allow(auth() != null)

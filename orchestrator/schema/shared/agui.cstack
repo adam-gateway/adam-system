@@ -38,7 +38,7 @@ type HistoryCarry {
 }
 
 type HistoryPage {
-  threadId String
+  threadId Uuid
   start Int
   end Int
   head Int

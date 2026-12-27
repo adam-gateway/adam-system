@@ -12,8 +12,8 @@ use orch_core::{AgentId, AgentTarget, UserId};
 use orch_ports::memory::{MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{AgentEndpoint, NoModel, PortSet, Principal, SystemClock};
 use orch_sdk::{
-    AuthorizationRequest, CborCodec, ClientConfig, ClientError, CratestackClient, JsonCodec,
-    RequestAuthorizer, Url, chat, public,
+    AuthorizationRequest, CborCodec, ClientConfig, ClientError, CompactStart, CratestackClient,
+    JsonCodec, RequestAuthorizer, Url, chat, public,
 };
 use tokio::task::JoinHandle;
 
@@ -154,23 +154,23 @@ async fn drive(client: chat::client::Client, thread: &str) {
         listed.push(item.unwrap());
     }
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].id, thread);
+    assert_eq!(listed[0].id.to_string(), thread);
 
     // one thread, with a path parameter
     let one = procedures
         .get_thread(&chat::procedures::get_thread::Args {
-            threadId: thread.to_owned(),
+            threadId: thread.parse().unwrap(),
         })
         .await
         .unwrap();
-    assert_eq!(one.id, thread);
+    assert_eq!(one.id.to_string(), thread);
     assert_eq!(one.owner, ALICE);
     assert_eq!(one.title, "parity");
 
     // a thread that is not there (or is somebody else's) is an error, and says what
     let missing = procedures
         .get_thread(&chat::procedures::get_thread::Args {
-            threadId: "0190aaaa-0000-7000-8000-000000000123".to_owned(),
+            threadId: "0190aaaa-0000-7000-8000-000000000123".parse().unwrap(),
         })
         .await
         .unwrap_err();
@@ -183,7 +183,7 @@ async fn drive(client: chat::client::Client, thread: &str) {
     // a stream: the first frame arrives while the stream is open
     let mut frames = procedures
         .connect_thread(&chat::procedures::connect_thread::Args {
-            threadId: thread.to_owned(),
+            threadId: thread.parse().unwrap(),
             lastEventId: None,
             mode: None,
             deviceId: None,
@@ -217,6 +217,16 @@ async fn and_with_compact_field_keys() {
     let world = start().await;
     drive(
         chat::client::Client::with_compact_keys(runtime(&world)),
+        &world.thread,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn and_with_packed_bodies() {
+    let world = start().await;
+    drive(
+        chat::client::Client::with_packed(runtime(&world), CompactStart::Always),
         &world.thread,
     )
     .await;

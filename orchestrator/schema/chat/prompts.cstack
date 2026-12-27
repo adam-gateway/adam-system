@@ -20,7 +20,7 @@ type Prompt {
   own Boolean
   audience Json?
   revision String
-  updatedAt String
+  updatedAt DateTime
 }
 
 type PromptSummary {
@@ -32,7 +32,7 @@ type PromptSummary {
   own Boolean
   audience Json?
   revision String
-  updatedAt String
+  updatedAt DateTime
 }
 
 type PromptList {
@@ -79,6 +79,7 @@ type RenderedPrompt {
 // GET /api/prompts
 procedure listPrompts(scope: PromptScope?, cursor: String?): PromptList
   @allow(auth() != null)
+  @no_share
 
 // POST /api/prompts (201)
 mutation procedure createPrompt(body: CreatePromptRequest): Prompt

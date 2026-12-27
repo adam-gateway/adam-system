@@ -14,13 +14,13 @@ enum AccountLinkState {
 
 /// What a person's link to one provider is now. `available` is false when the deployment links no accounts of
 /// the provider; then `state` is `unlinked`. `id` is the provider's own id of the account and `login` its name,
-/// for display; both are absent when `state` is `unlinked`. `linkedAt` is RFC 3339 text.
+/// for display; both are absent when `state` is `unlinked`.
 type AccountLinkView {
   available Boolean
   state AccountLinkState
   id Int?
   login String?
-  linkedAt String?
+  linkedAt DateTime?
 }
 
 /// `redirectUri` is one of the addresses the deployment lists (`links.github.redirectUris`), exactly.
@@ -31,7 +31,7 @@ type StartGithubLinkRequest {
 /// `authorizeUrl` carries the `state` and the PKCE challenge: send the person there, and keep nothing of it.
 type StartedGithubLink {
   authorizeUrl String
-  expiresAt String
+  expiresAt DateTime
 }
 
 /// What GitHub sent the browser back with. Both are one-time values and write-only.

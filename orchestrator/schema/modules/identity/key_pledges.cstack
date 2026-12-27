@@ -26,19 +26,20 @@ type PutKeyPledgeRequest {
 }
 
 /// What was signed for the key `keyId`. `monthlyLimit` is an amount as text with six decimals, in `currency` (three letters).
-/// `endsAt` and `signedAt` are RFC 3339 text. One that has ended is still listed: the key then only reads.
+/// One that has ended is still listed: the key then only reads.
 type KeyPledgeLine {
   keyId String
   revision Int
   monthlyLimit String
   currency String
-  endsAt String
-  signedAt String
+  endsAt DateTime
+  signedAt DateTime
 }
 
 // GET /api/me/key-pledges. What the caller signed, by key.
 procedure listKeyPledges(): KeyPledgeLine[]
   @allow(auth() != null)
+  @share
 
 // PUT /api/me/key-pledges/{keyId}. Keeps the statement for the key, in place of an older one. The gateway reads it first.
 mutation procedure putKeyPledge(keyId: String, body: PutKeyPledgeRequest): KeyPledgeLine

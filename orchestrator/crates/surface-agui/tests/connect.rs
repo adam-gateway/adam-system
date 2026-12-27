@@ -445,19 +445,17 @@ async fn refusals_come_before_the_stream_and_reveal_nothing() {
         }
     };
 
-    // Someone else's thread, a thread that does not exist, and an id that is no UUID: one answer.
+    // Someone else's thread and a thread that does not exist: one answer. An id that is no UUID is refused before it.
     let foreign = get(&thread, Some(ALICE), None, None).await.problem(404);
     let missing = get(&new_thread_id(), Some(ALICE), None, None)
         .await
         .problem(404);
-    let malformed = get("not-a-uuid", Some(ALICE), None, None)
+    get("not-a-uuid", Some(ALICE), None, None)
         .await
-        .problem(404);
-    for other in [&missing, &malformed] {
-        assert_eq!(other["title"], foreign["title"]);
-        assert_eq!(other["detail"], foreign["detail"]);
-        assert_eq!(other["type"], foreign["type"]);
-    }
+        .problem(400);
+    assert_eq!(missing["title"], foreign["title"]);
+    assert_eq!(missing["detail"], foreign["detail"]);
+    assert_eq!(missing["type"], foreign["type"]);
     assert!(!foreign.to_string().contains(BOB), "{foreign}");
     assert!(!foreign.to_string().contains(&thread), "{foreign}");
     // With a cursor and a mode as well.

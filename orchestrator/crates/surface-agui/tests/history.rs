@@ -223,15 +223,15 @@ async fn every_refusal_comes_with_a_problem_and_reveals_nothing() {
     let thread = turns(&h, 1).await;
     // 401: no identity
     h.history(&thread, None, "", None).await.problem(401);
-    // 404: someone else's thread, one that does not exist, an id that is not one
+    // 404: someone else's thread, one that does not exist
     h.history(&thread, Some(BOB), "", None).await.problem(404);
     h.history(&new_thread_id(), Some(ALICE), "", None)
         .await
         .problem(404);
+    // 400: an id that is no UUID, and a query out of bounds
     h.history("not-a-uuid", Some(ALICE), "", None)
         .await
-        .problem(404);
-    // 400
+        .problem(400);
     for query in [
         "before=0",
         "before=abc",

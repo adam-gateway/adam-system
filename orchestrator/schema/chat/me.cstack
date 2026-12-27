@@ -135,7 +135,7 @@ type MyUsage {
 /// The thread a conversation group is of. `title` is read from the thread itself, and is absent for a thread that
 /// no longer exists.
 type UsageConversation {
-  id String
+  id Uuid
   title String?
 }
 
@@ -239,14 +239,17 @@ type PublicConfig {
 // GET /api/me
 procedure getMe(): Me
   @allow(auth() != null)
+  @no_share
 
 // GET /api/me/usage
 procedure getMyUsage(month: String?): MyUsage
   @allow(auth() != null)
+  @no_share
 
 // GET /api/me/usage/breakdown
 procedure getMyUsageBreakdown(month: String?, by: String, limit: Int?): MyUsageBreakdown
   @allow(auth() != null)
+  @no_share
 
 // GET /api/config
 procedure getConfig(): PublicConfig

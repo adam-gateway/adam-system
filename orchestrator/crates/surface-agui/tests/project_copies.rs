@@ -120,12 +120,12 @@ async fn only_a_persons_own_chat_is_copied() {
     let shared = class.chat(ALICE, "everyone").await;
     for (who, id) in [
         (ALICE, bobs.as_str()),
-        (ALICE, "nothing"),
         (ALICE, &new_thread_id()),
         (ALICE, &shared),
     ] {
         assert_eq!(copy(&class, who, body(id)).await.status, 404, "{id}");
     }
+    assert_eq!(copy(&class, ALICE, body("nothing")).await.status, 400);
     let private = class.chat(BOB, "only_me").await;
     assert_eq!(copy(&class, CLEO, body(&private)).await.status, 404);
     // a chat where nothing was said holds nothing to copy

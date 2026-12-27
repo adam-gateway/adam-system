@@ -96,8 +96,14 @@ export function schemas(): Schemas {
   return into;
 }
 
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
+/** An instant as text, always with an offset. */
+const INSTANT = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/;
+
 const PRIMITIVES: Record<string, (v: unknown) => boolean> = {
   String: (v) => typeof v === "string",
+  Uuid: (v) => typeof v === "string" && UUID.test(v),
+  DateTime: (v) => typeof v === "string" && INSTANT.test(v),
   Int: (v) => typeof v === "number" && Number.isInteger(v),
   Boolean: (v) => typeof v === "boolean",
   Json: (v) => v !== undefined,

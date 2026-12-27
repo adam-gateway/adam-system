@@ -5216,6 +5216,7 @@ dependencies = [
  "orch-sdk",
  "serde_json",
  "tokio",
+ "uuid",
 ]
 
 [[package]]
@@ -5382,6 +5383,7 @@ dependencies = [
  "tokio",
  "tower",
  "tracing",
+ "uuid",
 ]
 
 [[package]]

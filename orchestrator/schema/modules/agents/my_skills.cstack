@@ -28,7 +28,7 @@ type MySkill {
   files Json
   source MySkillSource
   revision String
-  updatedAt String
+  updatedAt DateTime
 }
 
 /// One line of the list: the skill without its text. `size` is the bytes it weighs in a form, the unit of `maxSkillBytes`.
@@ -41,7 +41,7 @@ type MySkillSummary {
   fileCount Int
   source MySkillSource
   revision String
-  updatedAt String
+  updatedAt DateTime
 }
 
 /// What a save is held to: how many skills a person may have, the bytes of one, and of all together.
@@ -87,6 +87,7 @@ type UpdateMySkillRequest {
 // is 1 to 100 (default 100) and `offset` from 0.
 procedure listMySkills(query: String?, limit: Int?, offset: Int?): MySkillList
   @allow(auth() != null)
+  @no_share
 
 // GET /api/my-skills/{id}
 procedure getMySkill(id: String): MySkill
