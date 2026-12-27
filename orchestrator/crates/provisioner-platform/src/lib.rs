@@ -49,6 +49,7 @@ use reqwest::header::{AUTHORIZATION, ETAG, HeaderValue, IF_MATCH, IF_NONE_MATCH}
 use reqwest::{Method, StatusCode};
 use secrecy::{ExposeSecret, SecretString};
 use serde_json::{Value, json};
+use sha2::{Digest as _, Sha256};
 use tokio::time::Instant;
 use url::Url;
 use zeroize::Zeroizing;
@@ -333,6 +334,11 @@ fn push_pem(out: &mut String, label: &str, der: &[u8]) {
 /// What a read of one agent said.
 struct Seen {
     state: AgentState,
+    /// `spec.suspend`, as stored. A sleeping agent is `Suspended` with `false` here; one that was
+    /// stopped has `true`, and the platform never wakes it.
+    suspend: bool,
+    /// The runtime names a fault that a new form can mend, such as an image that cannot be pulled.
+    broken: bool,
     /// For a `Blocked` agent: the reason of a condition that waiting cannot clear, if there is one.
     terminal: Option<BlockedReason>,
     etag: Option<HeaderValue>,
@@ -579,8 +585,14 @@ impl PlatformProvisioner {
                 } else {
                     None
                 };
+                let suspend = body
+                    .get("suspend")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 Ok(Some(Seen {
                     state,
+                    suspend,
+                    broken: broken(&body),
                     terminal,
                     etag,
                 }))
@@ -681,6 +693,21 @@ fn terminal_reason(body: &Value) -> Option<BlockedReason> {
             ("StoreReady", "CNPGNotInstalled") => Some(BlockedReason::StoreOperatorMissing),
             _ => None,
         }
+    })
+}
+
+/// Whether the runtime says why the agent cannot run (`RuntimeReady` is `False` for one of the platform's
+/// issues). A rollout and a wake are `False` too, with a reason of their own, and pass by themselves.
+fn broken(body: &Value) -> bool {
+    let conditions = body.get("conditions").and_then(Value::as_array);
+    conditions.into_iter().flatten().any(|c| {
+        let field = |name: &str| c.get(name).and_then(Value::as_str);
+        field("type") == Some("RuntimeReady")
+            && field("status") == Some("False")
+            && matches!(
+                field("reason"),
+                Some("ImagePull" | "CrashLoop" | "ConfigRejected" | "MissingSecret")
+            )
     })
 }
 
@@ -1024,6 +1051,20 @@ impl PlatformProvisioner {
         id: &CloudAgentId,
         form: &CloudAgentForm,
     ) -> Result<CloudAgentRecord, CloudAgentsError> {
+        self.write_cloud_agent(owner, account, id, form, Write::Save)
+            .await?;
+        Ok(CloudAgentRecord::starting(id.clone(), form))
+    }
+
+    /// The `PUT` of a save and of a refresh. `false`: a refresh found the agent in use and wrote nothing.
+    async fn write_cloud_agent(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+        write: Write,
+    ) -> Result<bool, CloudAgentsError> {
         if id.owner() != owner.as_str() {
             return Err(CloudAgentsError::NotFound);
         }
@@ -1035,9 +1076,22 @@ impl PlatformProvisioner {
             if seen.state == AgentState::Deleting {
                 return Err(CloudAgentsError::NotFound);
             }
+            let lift_stop = match write {
+                Write::Save => false,
+                Write::Refresh { lift_stop } => {
+                    let unused = matches!(seen.state, AgentState::Suspended | AgentState::Blocked)
+                        || (seen.state == AgentState::Degraded && seen.broken);
+                    if !unused {
+                        return Ok(false);
+                    }
+                    lift_stop
+                }
+            };
             let etag = seen.etag.ok_or_else(|| cloud_error(raced()))?;
             if let Some(object) = body.as_object_mut() {
-                object.insert("suspend".into(), json!(seen.state == AgentState::Suspended));
+                // The stored flag and never the state: a sleeping agent is `Suspended` too, and
+                // `true` would stop it for good.
+                object.insert("suspend".into(), json!(seen.suspend && !lift_stop));
             }
             let response = self
                 .send(
@@ -1049,9 +1103,7 @@ impl PlatformProvisioner {
                 .await
                 .map_err(cloud_error)?;
             match response.status() {
-                StatusCode::OK | StatusCode::CREATED => {
-                    return Ok(CloudAgentRecord::starting(id.clone(), form));
-                }
+                StatusCode::OK | StatusCode::CREATED => return Ok(true),
                 StatusCode::NOT_FOUND => return Err(CloudAgentsError::NotFound),
                 StatusCode::PRECONDITION_FAILED | StatusCode::CONFLICT => {}
                 other => return Err(cloud_error(Self::unexpected(other))),
@@ -1059,6 +1111,15 @@ impl PlatformProvisioner {
         }
         Err(cloud_error(raced()))
     }
+}
+
+/// Who writes a cloud agent again.
+#[derive(Clone, Copy)]
+enum Write {
+    /// A person's save: at once, whatever the agent does.
+    Save,
+    /// The deployment changed: only an agent nobody uses.
+    Refresh { lift_stop: bool },
 }
 
 impl CloudAgents for PlatformProvisioner {
@@ -1071,6 +1132,30 @@ impl CloudAgents for PlatformProvisioner {
     ) -> Result<CloudAgentRecord, CloudAgentsError> {
         // the inherent method of the same name and shape
         PlatformProvisioner::update(self, owner, account, id, form).await
+    }
+
+    fn digest(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<String, CloudAgentsError> {
+        let body = self.cloud_agent_form(owner, account, id, form)?;
+        let bytes = serde_json::to_vec(&body).map_err(|_| CloudAgentsError::Invalid)?;
+        Ok(format!("{:x}", Sha256::digest(bytes)))
+    }
+
+    async fn refresh(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+        lift_stop: bool,
+    ) -> Result<bool, CloudAgentsError> {
+        self.write_cloud_agent(owner, account, id, form, Write::Refresh { lift_stop })
+            .await
     }
 
     async fn create(

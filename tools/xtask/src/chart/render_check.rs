@@ -57,6 +57,7 @@ mod platform_api;
 mod policy;
 mod project_reader;
 mod provisioner;
+mod push;
 mod rate_limit;
 mod redis_sessions;
 mod refusals;
@@ -181,6 +182,8 @@ pub enum Section {
     Commands,
     /// The sign-up gate and the hook it asks
     Signup,
+    /// Notifications to people's devices (`orchestrator.push`).
+    Push,
     /// The Platform API under /v1
     PlatformApi,
     /// The configuration the orchestrator binary accepts (needs `ORCH_BIN`; skipped without it)
@@ -704,6 +707,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::Memory => memory::plan(plan),
         Section::Commands => commands::plan(plan),
         Section::Signup => signup::plan(plan, chart),
+        Section::Push => push::plan(plan, chart),
         Section::PlatformApi => platform_api::plan(plan, chart),
         Section::BinaryCheck => binary_check::plan(plan, chart),
     }
@@ -922,7 +926,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link github-webhooks person account-erase kill-switch model-relay report-reader project-reader key-pledges memory commands signup platform-api binary-check"
+             external-edge github-link github-webhooks person account-erase kill-switch model-relay report-reader project-reader key-pledges memory commands signup push platform-api binary-check"
         );
     }
 

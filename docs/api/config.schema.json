@@ -799,6 +799,10 @@
           },
           "maxItems": 64,
           "type": "array"
+        },
+        "updateExisting": {
+          "description": "Whether a changed `forms` or `models` (a new image, a new limit) is also written to the cloud agents made before it, each while nobody uses it. **Absent: false**, an agent keeps what it was made or last saved with.",
+          "type": "boolean"
         }
       },
       "required": [

@@ -80,7 +80,8 @@ fn row(name: &str, a: &Agent) -> Value {
         "kind": a.form.pointer("/agent/kind"),
         "state": a.state.0,
         "conditions": a.state.1,
-        "suspend": false,
+        // `spec.suspend` as stored, whatever the state: a sleeping agent is `suspended` with `false` here
+        "suspend": a.form.get("suspend").and_then(Value::as_bool).unwrap_or(false),
         "tags": a.form.get("tags").cloned().unwrap_or(json!([])),
         "audience": a.form.get("audience"),
         "deleting": a.state.0 == "deleting",
@@ -848,6 +849,119 @@ async fn a_create_writes_each_skill_to_the_agents_folder_as_skill_md() {
     // and a skill grants no tool: the tags are the form's tool servers alone
     assert_eq!(sent["tags"], json!(["tool-websearch"]));
     assert!(!files.keys().any(|k| k.contains("tools")));
+}
+
+/// The platform says `suspended` of an agent that sleeps and of one that was stopped. Only its `suspend` tells them apart:
+/// it never wakes an agent whose `suspend` is `true`, so a save that sets it on a sleeping one would stop it for good.
+#[tokio::test]
+async fn an_update_of_a_sleeping_agent_lets_it_wake_and_a_stopped_one_stays_stopped() {
+    let (p, platform) = rig();
+    for (suffix, stopped) in [("aaaaaa", false), ("bbbbbb", true)] {
+        let id = id(1, suffix);
+        p.create(&owner(1), &account(1), &id, &form("One"), None)
+            .await
+            .unwrap();
+        platform.agents.with(|agents| {
+            let agent = agents.get_mut(id.as_str()).unwrap();
+            agent.state = ("suspended", vec![]);
+            agent.form["suspend"] = json!(stopped);
+        });
+        // Twice: a second save must not change it either.
+        for title in ["Two", "Three"] {
+            p.update(&owner(1), &account(1), &id, &form(title))
+                .await
+                .unwrap();
+            let sent = platform.bodies.with(|b| b.last().unwrap().clone());
+            assert_eq!(sent["title"], title);
+            assert_eq!(sent["suspend"], stopped, "{suffix} {title}");
+        }
+    }
+}
+
+/// A changed deployment is written only to an agent nobody uses. The person's part of the form goes with it, a stop
+/// stays unless the caller lifts it, and an agent that cannot run is one a new form may mend.
+#[tokio::test]
+async fn a_refresh_writes_an_agent_nobody_uses_and_no_other() {
+    let (p, platform) = rig();
+    let agent = id(1, "aaaaaa");
+    p.create(&owner(1), &account(1), &agent, &form("One"), None)
+        .await
+        .unwrap();
+    let runtime =
+        |reason: &str| vec![json!({"type": "RuntimeReady", "status": "False", "reason": reason})];
+    let cases = [
+        ("ready", vec![], false, false, None),
+        ("saving", vec![], false, false, None),
+        ("degraded", runtime("Provisioning"), false, false, None),
+        ("degraded", runtime("Waking"), false, false, None),
+        ("degraded", runtime("ImagePull"), false, false, Some(false)),
+        ("degraded", runtime("CrashLoop"), false, false, Some(false)),
+        ("blocked", vec![], false, false, Some(false)),
+        ("suspended", runtime("Sleeping"), false, false, Some(false)),
+        ("suspended", runtime("Suspended"), true, false, Some(true)),
+        ("suspended", runtime("Suspended"), true, true, Some(false)),
+    ];
+    for (state, conditions, stopped, lift, sent) in cases {
+        let what = format!("{state} {conditions:?} stopped={stopped} lift={lift}");
+        platform.agents.with(|agents| {
+            let agent = agents.get_mut(agent.as_str()).unwrap();
+            agent.state = (state, conditions);
+            agent.form["suspend"] = json!(stopped);
+        });
+        platform.bodies.with(Vec::clear);
+        let wrote = p
+            .refresh(&owner(1), &account(1), &agent, &form("One"), lift)
+            .await
+            .unwrap();
+        assert_eq!(wrote, sent.is_some(), "{what}");
+        let body = platform.bodies.with(|b| b.last().cloned());
+        assert_eq!(body.map(|b| b["suspend"] == true), sent, "{what}");
+    }
+    let err = p
+        .refresh(&owner(1), &account(1), &id(1, "zzzzzz"), &form("One"), true)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::NotFound), "{err:?}");
+}
+
+/// The digest follows the person's part and the deployment's, and holds no text.
+#[test]
+fn a_digest_changes_with_the_form_and_with_the_deployment() {
+    let with = |image: &str, window: Option<u64>| {
+        let mut defaults = folder_defaults();
+        defaults["image"] = json!(image);
+        let cfg = PlatformConfig::new("http://platform.test", SecretString::from(TOKEN.to_owned()))
+            .with_cloud_agent_form(CloudAgentKind::Folder, defaults)
+            .with_cloud_agent_models(vec![CloudAgentModel {
+                id: "m1".to_owned(),
+                endpoint: "gateway".to_owned(),
+                model: "alias-1".to_owned(),
+                context_window: window,
+            }])
+            .without_system_proxy();
+        PlatformProvisioner::new(cfg).unwrap()
+    };
+    let digest = |p: &PlatformProvisioner, title: &str| {
+        p.digest(&owner(1), &account(1), &id(1, "aaaaaa"), &form(title))
+            .unwrap()
+    };
+    let first = digest(&with("image@sha256:1", None), "One");
+    assert_eq!(first, digest(&with("image@sha256:1", None), "One"));
+    let others = [
+        digest(&with("image@sha256:2", None), "One"),
+        digest(&with("image@sha256:1", Some(1_000_000)), "One"),
+        digest(&with("image@sha256:1", None), "Two"),
+    ];
+    for other in &others {
+        assert_ne!(*other, first);
+    }
+    assert_eq!(first.len(), 64);
+    let mut unknown = form("One");
+    unknown.model = "gone".to_owned();
+    let err = with("image@sha256:1", None)
+        .digest(&owner(1), &account(1), &id(1, "aaaaaa"), &unknown)
+        .unwrap_err();
+    assert!(matches!(err, CloudAgentsError::Invalid), "{err:?}");
 }
 
 #[tokio::test]

@@ -48,10 +48,10 @@ use orch_ports::{
 };
 use orch_store_postgres::{PgRunBindings, PgStore, PgWakeup};
 use orch_workers::{
-    CloudAgentAuditConfig, CloudAgentAuditWorker, FileSweepConfig, FileSweepWorker,
-    InboxSweepConfig, InboxSweepWorker, OrphanSweepConfig, OrphanSweepWorker, PurgeConfig,
-    PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig, ThreadSweepWorker,
-    UsageSweepConfig, UsageSweepWorker,
+    CloudAgentAuditConfig, CloudAgentAuditWorker, CloudAgentRefreshConfig, CloudAgentRefreshWorker,
+    FileSweepConfig, FileSweepWorker, InboxSweepConfig, InboxSweepWorker, OrphanSweepConfig,
+    OrphanSweepWorker, PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig,
+    ThreadSweepWorker, UsageSweepConfig, UsageSweepWorker,
 };
 use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
@@ -917,6 +917,13 @@ fn app_config_of(
     )?;
     // The report of cloud agents the platform holds with no row here: built where the sweeps run.
     app_config.cloud_agent_audit = crate::cloud_agents::audit_for_role(
+        cfg.role,
+        cfg.cloud_agents.as_ref(),
+        cfg.provisioner.as_ref(),
+        store,
+    )?;
+    // A changed deployment, written to the cloud agents made before it: where the sweeps run, when it is on.
+    app_config.cloud_agent_refresh = crate::cloud_agents::refresh_for_role(
         cfg.role,
         cfg.cloud_agents.as_ref(),
         cfg.provisioner.as_ref(),
@@ -2177,6 +2184,22 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
             move |stop| async move {
                 let _mark = mark;
                 audit.run(stop).await;
+                Ok(())
+            },
+        )
+    } else {
+        host
+    };
+
+    let host = if app.has_cloud_agent_refresh() {
+        let refresh =
+            CloudAgentRefreshWorker::new(Arc::clone(&app), CloudAgentRefreshConfig::default());
+        let mark = MarkStopping(Arc::clone(&app));
+        host.worker(
+            "the update of cloud agents to the deployment",
+            move |stop| async move {
+                let _mark = mark;
+                refresh.run(stop).await;
                 Ok(())
             },
         )

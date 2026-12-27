@@ -6,5 +6,5 @@ Answering a tool call the agent holds, and listing the calls that wait; see [app
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|
-| `answerApproval` | mutation | Answers the tool call that waits for the person: allow it, or refuse it with an optional reason. | `threadId`: `String`, `callId`: `String`, `body`: `ApprovalAnswerRequest` | `ApprovalAnswered` |
-| `listPendingApprovals` | query | Lists the tool calls that wait for the person's answer, with what they would run. | `threadId`: `String` | `PendingApproval[]` |
+| `answerApproval` | mutation | Answers the tool call that waits for the person: allow it, or refuse it with an optional reason. | `threadId`: `Uuid`, `callId`: `String`, `body`: `ApprovalAnswerRequest` | `ApprovalAnswered` |
+| `listPendingApprovals` | query | Lists the tool calls that wait for the person's answer, with what they would run. | `threadId`: `Uuid` | `PendingApproval[]` |

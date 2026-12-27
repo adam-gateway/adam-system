@@ -913,10 +913,12 @@ impl<P: Ports> App<P> {
             .map_err(|_| AppError::missing_permission(Permission::ThreadWrite))?;
         let agent = self.agents.canonical(&target.agent_id);
         target.agent_id = agent.clone();
-        if CloudAgentId::parse(agent.as_str()).is_err() {
+        if CloudAgentId::parse(agent.as_str()).is_err()
+            && !self.is_the_lines_own(&threads.owner(), &agent)
+        {
             self.validate_target(&access, &target).await?;
         } else if self.resolve_agent(&agent).await?.is_none() {
-            // its maker's, and lent: the registry alone says whether it is there
+            // its maker's, and lent, or the line's: the registry alone says whether it is there
             return Err(ProjectRefusal::AgentNotFound.into());
         }
         self.check_signup(&access, who).await?;

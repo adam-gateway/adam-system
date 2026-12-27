@@ -29,6 +29,7 @@ mod error;
 pub mod forward;
 mod front;
 mod lists;
+mod plain_calls;
 pub mod registry;
 pub mod route;
 
@@ -229,6 +230,16 @@ pub fn chat_router(internal: Router) -> Router {
         module!(identity, IdentityProcedures),
         module!(projects, ProjectsProcedures),
     )
+    .layer(axum::middleware::from_fn_with_state(
+        plain_calls::text_contracts(&[
+            conversation::KEY_TABLES,
+            collab::KEY_TABLES,
+            agents::KEY_TABLES,
+            identity::KEY_TABLES,
+            projects::KEY_TABLES,
+        ]),
+        plain_calls::name_the_contract,
+    ))
     .layer(axum::middleware::map_response(no_store))
     .layer(axum::middleware::from_fn(auth::mark_short_pieces))
     .layer(axum::middleware::from_fn(small_calls))
@@ -253,4 +264,8 @@ pub fn public_router(internal: Router) -> Router {
         PublicAuth,
         MAX_BODY_BYTES,
     )
+    .layer(axum::middleware::from_fn_with_state(
+        plain_calls::text_contracts(&[public::KEY_TABLES]),
+        plain_calls::name_the_contract,
+    ))
 }

@@ -261,7 +261,7 @@ orchestrator:
     repository: ghcr.io/vymalo/another-agentic-system/orchestrator
     # Bumped on every green build of main by .github/workflows/orchestrator.yml (`sha-<7 hex>`).
     # A plain key, so `cargo xtask chart bump-tag` can edit it.
-    tag: sha-cb21e78
+    tag: sha-44a0589
     pullPolicy: IfNotPresent
   # Processes of role `all`. 1 (default): `Recreate`, nothing else rendered. 2 or more: a RollingUpdate (maxUnavailable 0, maxSurge 1) and a
   # PodDisruptionBudget (maxUnavailable 1), no HPA (the owner's decision, 2026-11-28). Refused unless `artifacts.store: s3` (the directory store is
@@ -853,6 +853,16 @@ orchestrator:
       url: ""
       secretProperty: ""
       timeoutMs: null
+  # Notifications (`push` of the configuration, ADR 0077; docs/api/config/people/push.md; push.md). OFF by default: no `push` key and no property
+  # asked of the AWS secret. On, a person's browser or UnifiedPush device can be told that a thread of theirs waits or ended. It needs the `secrets`
+  # section (`userSecrets` or an OpenBao store above), which seals each device's address. `addressKeyProperty` and `vapidPrivateKeyProperty` are
+  # properties of the AWS secret, mounted as files: add them first. `subject` is the operator's contact, a `mailto:` or `https:` URI.
+  push:
+    enabled: false
+    addressKeyProperty: ""
+    webPush:
+      vapidPrivateKeyProperty: ""
+      subject: ""
   # Who a person is for the agents (`person` of the configuration, ADR 0064; docs/api/config/people/person.md). OFF by default: no `person` key
   # and no property asked of the AWS secret. Every key is an AWS property, mounted as a file and read as `{ file }`, never a value here.
   # `issuer` empty: the thread-tools URL. `signing.keys` is 1 to 8 `{ id, property }` (an Ed25519 PKCS#8 PEM each); `signing.current` is one `id`.
@@ -1059,7 +1069,7 @@ web:
     repository: ghcr.io/vymalo/another-agentic-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
-    tag: sha-cd9759d
+    tag: sha-625da67
     pullPolicy: IfNotPresent
   replicas: 1
   # The web behind an external edge: the origin of the API the page calls, such as https://api.example.com. Empty (the default):

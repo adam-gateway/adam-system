@@ -288,6 +288,12 @@ spec:
                 path: sharing-rate-limit-redis-url
               {{- end }}
               {{- end }}
+              {{- if .Values.orchestrator.push.enabled }}
+              - key: push-address-key
+                path: push-address-key
+              - key: push-vapid-private-key
+                path: push-vapid-private-key
+              {{- end }}
               {{- if include "agentic.signupHook" . }}
               - key: signup-hook-secret
                 path: signup-hook-secret

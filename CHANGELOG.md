@@ -1,5 +1,48 @@
 # Changelog
 
+## [0.69.0](https://github.com/vymalo/another-agentic-system/compare/v0.68.0...v0.69.0) (2026-12-27)
+
+
+### Features
+
+* **app:** a changed deployment reaches the cloud agents made before it ([#1426](https://github.com/vymalo/another-agentic-system/issues/1426)) ([7dfd6a3](https://github.com/vymalo/another-agentic-system/commit/7dfd6a39a3c6e49e3773a4772b96d36fd4c14b0f))
+
+
+### Tests
+
+* **api:** give the invitation of the off test a real id ([#1430](https://github.com/vymalo/another-agentic-system/issues/1430)) ([44a0589](https://github.com/vymalo/another-agentic-system/commit/44a058934d780c7485cc91dff3111f1f112edea6))
+* **e2e:** compare the times of an export as times ([#1428](https://github.com/vymalo/another-agentic-system/issues/1428)) ([3d8c01d](https://github.com/vymalo/another-agentic-system/commit/3d8c01dbad7ca1e99fed7c9b9e0dab22318a3735))
+
+## [0.68.0](https://github.com/vymalo/another-agentic-system/compare/v0.67.0...v0.68.0) (2026-12-27)
+
+
+### ⚠ BREAKING CHANGES
+
+* **api:** orch-sdk's types hold `uuid::Uuid` and `chrono::DateTime<Utc>` where they held `String`. An installed app is not affected.
+
+### Features
+
+* **api:** real types for ids and times, and packed bodies ([#1421](https://github.com/vymalo/another-agentic-system/issues/1421)) ([625da67](https://github.com/vymalo/another-agentic-system/commit/625da679b81dfcc36e60d22964a2e97424f5345e))
+* **chart:** notifications to people's devices can be switched on ([#1424](https://github.com/vymalo/another-agentic-system/issues/1424)) ([2fee05e](https://github.com/vymalo/another-agentic-system/commit/2fee05ef3b218d492f671270c372e8a25cdf0694))
+
+
+### Bug Fixes
+
+* **agent-a2a:** use the cratestack client that adam-rs uses ([#1419](https://github.com/vymalo/another-agentic-system/issues/1419)) ([a2e42a0](https://github.com/vymalo/another-agentic-system/commit/a2e42a053a98175433b95b39239e4d7ccaf6ee31))
+* **projects:** a line uses the deployment's own agent, and its tools say what to do ([#1422](https://github.com/vymalo/another-agentic-system/issues/1422)) ([34e1861](https://github.com/vymalo/another-agentic-system/commit/34e1861f9c9dc89733ac3c13e1c3cc5149694abd))
+* **provisioner-platform:** a save of a sleeping cloud agent no longer stops it ([#1425](https://github.com/vymalo/another-agentic-system/issues/1425)) ([27818dc](https://github.com/vymalo/another-agentic-system/commit/27818dc77e15870202b1f34688776c5584702fb1))
+* **rpc:** a call that names no contract gets its ids as text ([#1427](https://github.com/vymalo/another-agentic-system/issues/1427)) ([745e4ea](https://github.com/vymalo/another-agentic-system/commit/745e4eabc3a778520acf1570b213858d244890e7))
+
+
+### Documentation
+
+* **api:** the reference shows the real types of ids and times ([#1423](https://github.com/vymalo/another-agentic-system/issues/1423)) ([58d1f08](https://github.com/vymalo/another-agentic-system/commit/58d1f080fb13b2f6940de2d2b8c3d953d88a5139))
+
+
+### Chores
+
+* **deploy:** bump web to sha-625da67 ([8122191](https://github.com/vymalo/another-agentic-system/commit/812219148926dffb6cd1c28092ac22179a34deb9))
+
 ## [0.67.0](https://github.com/vymalo/another-agentic-system/compare/v0.66.0...v0.67.0) (2026-12-27)
 
 

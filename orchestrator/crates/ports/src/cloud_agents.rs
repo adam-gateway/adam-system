@@ -16,6 +16,7 @@
 //! - a create of an id that exists is [`CloudAgentsError::Exists`], and changes nothing;
 //! - a delete or an update of an absent agent is [`CloudAgentsError::NotFound`];
 //! - an update keeps the id, and a form of another kind than the agent's is [`CloudAgentsError::Invalid`];
+//! - a refresh writes only an agent that nobody is using, and never wakes one that sleeps;
 //! - nothing in an error, a log line or a `Debug` holds a person's account or the form's text.
 
 use std::collections::BTreeSet;
@@ -166,6 +167,36 @@ pub trait CloudAgents: Send + Sync + 'static {
         id: &CloudAgentId,
         form: &CloudAgentForm,
     ) -> impl Future<Output = Result<CloudAgentRecord, CloudAgentsError>> + Send;
+
+    /// A digest of what a create or an update of this agent sends the platform: the person's form and the
+    /// deployment's part of it (the image, the limits). It changes when either does, holds no text of the
+    /// form, and asks nobody.
+    ///
+    /// # Errors
+    /// [`CloudAgentsError::Invalid`] for a form the deployment does not offer.
+    fn digest(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+    ) -> Result<String, CloudAgentsError>;
+
+    /// Writes the owner's agent `id` again as [`update`](Self::update) does, but only while nobody uses it:
+    /// it sleeps, it was stopped, or it cannot run. `false`: it is awake or on its way, and nothing was
+    /// written. A sleeping agent stays asleep and starts from the new form at its next message. A stop
+    /// stays, unless `lift_stop`.
+    ///
+    /// # Errors
+    /// As [`update`](Self::update).
+    fn refresh(
+        &self,
+        owner: &AgentOwner,
+        account: &AccountId,
+        id: &CloudAgentId,
+        form: &CloudAgentForm,
+        lift_stop: bool,
+    ) -> impl Future<Output = Result<bool, CloudAgentsError>> + Send;
 
     /// Deletes the owner's agent `id`. Its place under the limit is freed once it is gone.
     ///
