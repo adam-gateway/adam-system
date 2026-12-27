@@ -10,7 +10,7 @@ Part of [Message parts (v1)](../message-parts-v1.md).
 
 An agent takes a file only when its card lists [`file-refs/v1`](../file-refs-v1.md); its `defaultInputModes` then say which types. The card is read for every request and remembered by nothing.
 
-Where the deployment lets agents [read a chat's documents with tools](../config/tools/chat-documents.md), an agent that lists [thread tools](../thread-tools-v1.md) also takes PDF, text, JSON, Word and PowerPoint files, with or without `file-refs/v1`. The members below then list those types too.
+A deployment can let agents [read a chat's documents with tools](../config/tools/chat-documents.md). An agent that lists [thread tools](../thread-tools-v1.md) then also takes PDF, text, JSON, Word and PowerPoint files. It does not need `file-refs/v1` for that. The members below then list those types too.
 
 | Where | Member | Present when |
 |---|---|---|

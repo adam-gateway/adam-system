@@ -1,6 +1,6 @@
 # chatDocuments: the files of a chat, read with tools
 
-Off by default ([ADR 0142](../../../architecture/09-architecture-decisions.md), accepted). The agents of every chat then read the documents people send there with tools, a page at a time, and a document's text is not in the message.
+Off by default ([ADR 0142](../../../architecture/09-architecture-decisions.md), accepted). When on, the agents of every chat read the documents people send there with tools, a page at a time. A document's text is then not in the message.
 
 ```yaml
 toolServers:
@@ -17,7 +17,7 @@ chatDocuments:
 
 In the Helm chart: `orchestrator.chatDocuments.url`, with `orchestrator.toolServers.documents`.
 
-**Refused** at start: a server that is not there or takes no stamp, a `url` with a user name or password, and a tool server with the id `chat-documents`.
+**Refused** at start: a server that is not there or takes no stamp, and a `url` with a user name or password. So is a tool server with the id `chat-documents`.
 
 ## What the agent gets
 
