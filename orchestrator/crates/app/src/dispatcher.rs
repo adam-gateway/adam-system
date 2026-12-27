@@ -391,9 +391,10 @@ pub struct Dispatcher<P: Ports, B: RunBindings = NoRunBindings> {
 }
 
 /// The most tries of a message whose agent does not start ([`AgentError::NotStarted`]). The front of a sleeping
-/// agent has waited about a minute for it each time, so three are long enough for a new server and its image, and
-/// the person is told after about three minutes, not after `max_attempts` of them.
-const MAX_STARTS: u32 = 3;
+/// agent has waited about a minute for it each time, and the start goes on between them. An agent with a computer
+/// of its own waits for a new server, which takes two to four minutes, more when the cloud refuses the first one.
+/// So five: the person is told after about six minutes, however high `max_attempts` is.
+const MAX_STARTS: u32 = 5;
 
 /// The most rounds of one parent's child sessions a dispatcher follows at once (ADR 0072). Each
 /// followed round holds a worker for as long as the round runs, and an agent chooses how many
