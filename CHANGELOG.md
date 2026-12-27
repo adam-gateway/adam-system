@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.64.0](https://github.com/vymalo/another-agentic-system/compare/v0.63.0...v0.64.0) (2026-12-27)
+
+
+### Features
+
+* **agui:** short live pieces, and an off-by-default gzip for chat lists ([#1395](https://github.com/vymalo/another-agentic-system/issues/1395)) ([4847756](https://github.com/vymalo/another-agentic-system/commit/48477564593c9a857ec8e9ed18782af3939a50d8))
+
+
+### Refactoring
+
+* **rpc:** ask for short live pieces by a query, so a new app works with an older server ([#1397](https://github.com/vymalo/another-agentic-system/issues/1397)) ([4b936b7](https://github.com/vymalo/another-agentic-system/commit/4b936b7ca8afb1d5623f023385a51da21f699afd))
+
+
+### Tests
+
+* **web:** the mock's route check reads the live rows of the orchestrator's table ([#1398](https://github.com/vymalo/another-agentic-system/issues/1398)) ([a69cc40](https://github.com/vymalo/another-agentic-system/commit/a69cc404ff52c78ff319e9be777824e928706bd4))
+
 ## [0.63.0](https://github.com/vymalo/another-agentic-system/compare/v0.62.0...v0.63.0) (2026-12-27)
 
 
