@@ -3687,6 +3687,20 @@ fn a_production_cors_origin_is_https_or_an_apps_own_or_local() {
 }
 
 #[test]
+fn chat_lists_are_compressed_only_when_the_file_says_so() {
+    let valid = load(MINIMAL, &minimal_env()).unwrap();
+    assert!(!valid.config.server.compress_chat_lists);
+    let text = format!("{MINIMAL}server:\n  compressChatLists: true\n");
+    assert!(
+        load(&text, &minimal_env())
+            .unwrap()
+            .config
+            .server
+            .compress_chat_lists
+    );
+}
+
+#[test]
 fn min_client_version_is_off_by_default_and_reads_dotted_numbers() {
     let valid = load(MINIMAL, &minimal_env()).unwrap();
     assert!(valid.config.server.min_client_version.is_none());

@@ -13,3 +13,5 @@ A 2xx JSON body is the output: `{}` for a 202 or 204, a JSON array for a list. A
 The Problem's `code` leads the message as `<code>: <detail>`. Its other members are the error's `details`, whatever the status: `at`, `offset`, `question`, `rule`, `offered`, `limit`, `inUse`, `max`, `reason`, `minClientVersion` (CrateStack 0.23.1's `CratestackError::with_details`). An error a stream carries before its first frame has no details.
 
 **Headers.** Every answer of the signed-in schema is `Cache-Control: private, no-store` and `X-Robots-Tag: noindex, nofollow`. A stream adds `no-transform` and `X-Accel-Buffering: no`.
+
+`compress_chat_lists` gzips the four lists of chats (`LISTS`) for a client that takes it. It is off unless [`server.compressChatLists`](../../../../docs/api/config/server/compress-chat-lists.md) is set.

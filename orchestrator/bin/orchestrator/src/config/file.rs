@@ -1776,6 +1776,7 @@ fn project(
             .map(|cors| cors.allowed_origins.clone())
             .unwrap_or_default(),
         min_client_version: c.server.min_client_version.clone(),
+        compress_chat_lists: c.server.compress_chat_lists,
         // an empty value is none; the file's rules have refused it where one is needed
         public_origin: c
             .server

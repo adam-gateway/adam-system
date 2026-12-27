@@ -2,5 +2,6 @@
 server:
   publicOrigin: https://api.another.camer.digital
   minClientVersion: 4.0.0
+  compressChatLists: true
 auth:
   signingClients: [phone, desktop, web]

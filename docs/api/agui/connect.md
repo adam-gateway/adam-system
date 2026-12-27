@@ -6,4 +6,4 @@
 - [Replay, tail, keepalive](connect/stream.md), [lifetime](connect/lifetime.md)
 - [Resume points](connect/resume.md), [the head marker](connect/head-marker.md)
 - [How a request is served](connect/serving.md)
-- [Compact answers (`application/cbor-seq`)](connect/compact.md)
+- [Compact answers (`application/cbor-seq`)](connect/compact.md), [short live pieces](connect/short-pieces.md)

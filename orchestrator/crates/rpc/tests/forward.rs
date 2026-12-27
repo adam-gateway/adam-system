@@ -527,3 +527,155 @@ async fn a_refusal_before_the_stream_opens_is_the_one_item_of_the_stream() {
     assert_eq!(body["message"], "it did not work");
     assert!(frames.next().await.is_none());
 }
+
+/// A live piece of the reply `m`, as the handler's stream carries it.
+fn live(offset: u64, delta: &str) -> Bytes {
+    let event = json!({
+        "type": "TEXT_MESSAGE_CONTENT", "messageId": "m", "delta": delta, "subagentRunId": "sub-2",
+        "metadata": {"vymalo.live": {"offset": offset}},
+    });
+    let mut wire = Vec::new();
+    orch_agui_proto::compact::encode_value(None, &event, &mut wire).unwrap();
+    Bytes::from(wire)
+}
+
+/// The `event`s of a stream that carries three live pieces with a resume point between them.
+async fn live_events(procedure: &str, args: Value) -> Vec<Value> {
+    let handler = any(|| async {
+        let items = [
+            live(0, "Fib"),
+            live(3, "onacci"),
+            event(Some(4), "SUBAGENT_FINISHED"),
+            live(9, "!"),
+        ];
+        Response::builder()
+            .header(header::CONTENT_TYPE, "application/cbor-seq")
+            .body(Body::from_stream(futures::stream::iter(
+                items.map(Ok::<_, Infallible>),
+            )))
+            .unwrap()
+    });
+    let internal = Router::new()
+        .route("/agui/threads/{id}/connect", handler.clone())
+        .route("/agui/agents/{id}", handler);
+    let router = signed_in(internal);
+    let mut frames = Frames::new(open(&router, procedure, &args).await);
+    let mut events = Vec::new();
+    while let Some(frame) = frames.next().await {
+        events.push(as_json(frame)["event"].clone());
+    }
+    events
+}
+
+#[tokio::test]
+async fn a_client_that_asks_gets_short_live_pieces_and_any_other_gets_whole_events() {
+    for (procedure, args) in [
+        ("connectThread", json!({"threadId": "t"})),
+        ("runAgent", json!({"agentId": "a", "body": {}})),
+    ] {
+        let whole = live_events(procedure, args.clone()).await;
+        assert_eq!(whole.len(), 4, "{procedure}");
+        assert!(whole.iter().all(Value::is_object), "{procedure}: {whole:?}");
+
+        let mut ask = args;
+        ask["shortPieces"] = json!(true);
+        let short = live_events(procedure, ask).await;
+        assert_eq!(short[0], whole[0]);
+        assert_eq!(short[1], json!("onacci"));
+        assert_eq!(short[2], whole[2], "a resume point goes whole");
+        assert_eq!(short[3], json!("!"));
+        let mut expander = orch_agui_proto::short::Expander::new();
+        let read: Vec<_> = short
+            .into_iter()
+            .map(|event| expander.expand(event).unwrap())
+            .collect();
+        assert_eq!(read, whole, "{procedure}");
+    }
+}
+
+/// Forty chats as `listThreads` answers them, with ids and titles that differ as real ones do.
+async fn chats() -> Response {
+    let words = [
+        "Plan", "the", "trip", "to", "Kribi", "fix", "invoice", "June", "school", "letter", "for",
+        "Ada",
+    ];
+    let rows: Vec<Value> = (0..40usize)
+        .map(|n| {
+            // splitmix64: ids and times as random as real ones, or gzip would look better than it is
+            let mixed = |salt: u64| {
+                let mut x = (n as u64 * 16 + salt + 1).wrapping_mul(0x9E37_79B9_7F4A_7C15);
+                x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+                x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+                x ^ (x >> 31)
+            };
+            let title: Vec<_> = (0..5u64)
+                .map(|w| words[usize::try_from(mixed(w + 8) >> 58).unwrap() % words.len()])
+                .collect();
+            json!({
+                "id": format!("019b5c1e-{:04x}-7{:03x}-8{:03x}-{:012x}",
+                    mixed(1) >> 48, mixed(2) >> 52, mixed(3) >> 52, mixed(4) >> 16),
+                "owner": "019a11f0-0c1e-7a40-9d57-2f1b8f3f9a10", "title": title.join(" "),
+                "target": {"agentId": if n % 3 == 0 { "deep" } else { "chat" }}, "state": "done",
+                "createdAt": format!("2026-12-{:02}T{:02}:{:02}:07.{:03}Z", 1 + n / 2, n % 24, n * 7 % 60, mixed(5) >> 55),
+                "updatedAt": format!("2026-12-{:02}T{:02}:{:02}:41.{:03}Z", 1 + n / 2, n % 24, n * 11 % 60, mixed(6) >> 55),
+                "lastSeq": 5 + (mixed(7) >> 57),
+            })
+        })
+        .collect();
+    axum::Json(rows).into_response()
+}
+
+#[tokio::test]
+async fn a_chat_list_is_gzipped_only_when_it_is_on_and_the_client_takes_it() {
+    let internal = Router::new()
+        .route("/api/threads", get(chats))
+        .route("/api/threads/{id}", get(echo));
+    let off = orch_rpc::chat_router(internal);
+    let on = orch_rpc::compress_chat_lists(off.clone()).layer(from_fn(identity));
+    let off = off.layer(from_fn(identity));
+    let ask = |router: &Router, name: &str, accept: &str, encoding: Option<&str>| {
+        let mut request = Request::builder()
+            .method(Method::POST)
+            .uri(format!("/rpc/procedure.{name}"))
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(header::ACCEPT, accept);
+        if let Some(encoding) = encoding {
+            request = request.header(header::ACCEPT_ENCODING, encoding);
+        }
+        let router = router.clone();
+        async move {
+            let request = request.body(Body::from(r#"{"threadId":"t"}"#)).unwrap();
+            let response = router.oneshot(request).await.unwrap();
+            let encoding = response
+                .headers()
+                .get(header::CONTENT_ENCODING)
+                .map(|value| value.to_str().unwrap().to_owned());
+            let body = to_bytes(response.into_body(), 1 << 20).await.unwrap();
+            (encoding, body)
+        }
+    };
+    for accept in [
+        "application/cbor-seq",
+        "application/cbor",
+        "application/json",
+    ] {
+        let (none, plain) = ask(&off, "listThreads", accept, Some("br, gzip")).await;
+        assert_eq!(none, None, "off by default");
+        let (none, same) = ask(&on, "listThreads", accept, None).await;
+        assert_eq!((none, &same), (None, &plain), "a client that does not ask");
+        let (gzip, small) = ask(&on, "listThreads", accept, Some("br, gzip")).await;
+        assert_eq!(gzip.as_deref(), Some("gzip"), "{accept}");
+        let mut read = Vec::new();
+        std::io::Read::read_to_end(&mut flate2::read::GzDecoder::new(&small[..]), &mut read)
+            .unwrap();
+        assert_eq!(read, plain, "{accept}");
+        println!(
+            "40 chats, {accept}: {} bytes, {} gzipped",
+            plain.len(),
+            small.len()
+        );
+        assert!(small.len() * 2 < plain.len(), "{accept}");
+    }
+    let (none, _) = ask(&on, "getThread", "application/cbor", Some("gzip")).await;
+    assert_eq!(none, None, "nothing but a list");
+}
