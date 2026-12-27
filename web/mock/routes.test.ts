@@ -27,14 +27,14 @@ type Row = {
   body: boolean;
 };
 
-/** The rows of the forwarder's two tables, as the Rust source writes them. */
+/** The rows of the forwarder's two tables, as the Rust source writes them. A `live` row is a stream that can send short pieces. */
 function rustRows(): Row[] {
   const rows: Row[] = [];
   const row =
-    /(unary|stream|file|upload) \w+ = "(\w+)" (\w+) "([^"]+)"\s+query \[([^\]]*)\] headers \[([^\]]*)\] body (true|false);/g;
+    /(unary|stream|live|file|upload) \w+ = "(\w+)" (\w+) "([^"]+)"\s+query \[([^\]]*)\] headers \[([^\]]*)\] body (true|false);/g;
   for (const m of REGISTRY.matchAll(row)) {
     rows.push({
-      kind: m[1] ?? "",
+      kind: m[1] === "live" ? "stream" : (m[1] ?? ""),
       name: m[2] ?? "",
       verb: (m[3] ?? "").toUpperCase(),
       path: m[4] ?? "",
