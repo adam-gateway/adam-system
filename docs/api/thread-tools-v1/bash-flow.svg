@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="860" height="420" viewBox="0 0 860 420" font-family="IBM Plex Sans, Arial, sans-serif" font-size="13">
+<rect width="860" height="420" fill="#ffffff"/>
+<defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#33414d"/></marker></defs>
+<g stroke="#33414d" stroke-width="1.5" fill="#f2f5f7">
+<rect x="20" y="20" width="150" height="40" rx="8"/><rect x="330" y="20" width="200" height="40" rx="8"/><rect x="670" y="20" width="170" height="40" rx="8"/>
+<rect x="20" y="340" width="180" height="50" rx="8"/><rect x="240" y="340" width="180" height="50" rx="8"/><rect x="460" y="340" width="180" height="50" rx="8"/><rect x="680" y="340" width="160" height="50" rx="8"/>
+</g>
+<g stroke="#33414d" stroke-dasharray="4 4"><path d="M95 60V285"/><path d="M430 60V285"/><path d="M755 60V285"/></g>
+<g fill="none" stroke="#33414d" stroke-width="1.5" marker-end="url(#a)">
+<path d="M95 95H428"/><path d="M430 150H753"/><path d="M755 210H432"/><path d="M430 270H97"/>
+<path d="M200 365H238"/><path d="M420 365H458"/><path d="M640 365H678"/>
+</g>
+<g fill="#13181c" text-anchor="middle">
+<text x="95" y="45" font-weight="600">Agent</text><text x="430" y="45" font-weight="600">Orchestrator</text><text x="755" y="45" font-weight="600">command-runner</text>
+<text x="262" y="88">1. bash, with the thread's token</text>
+<text x="430" y="122">2. write the step, read the chat's files</text>
+<text x="592" y="143">3. the command and the files</text>
+<text x="755" y="183">4. a new process runs it, then ends</text>
+<text x="592" y="203">5. output, exit code, new files</text>
+<text x="430" y="238">6. keep the new files in the chat</text>
+<text x="262" y="263">7. the answer</text>
+<text x="430" y="322" font-weight="600">What becomes of a command</text>
+<text x="110" y="361" font-weight="600">Waits</text><text x="110" y="379">no place in time: busy</text>
+<text x="330" y="361" font-weight="600">Runs</text><text x="330" y="379">15 seconds at most</text>
+<text x="550" y="361" font-weight="600">Ended or stopped</text><text x="550" y="379">the process is gone</text>
+<text x="760" y="361" font-weight="600">Answered</text><text x="760" y="379">the step is closed</text>
+</g></svg>

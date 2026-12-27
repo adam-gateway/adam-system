@@ -38,7 +38,7 @@ pub const MAX_PER_OWNER: usize = 4;
 pub const PERMIT_WAIT: Duration = Duration::from_secs(10);
 
 /// The places of a process: the global semaphore and one per owner with a request in flight.
-pub(super) struct Limits {
+pub(crate) struct Limits {
     global: Arc<Semaphore>,
     per_owner: usize,
     wait: Duration,
@@ -50,17 +50,17 @@ pub(super) struct Limits {
 
 /// The places a request holds until it is dropped.
 #[derive(Debug)]
-pub(super) struct Places {
+pub(crate) struct Places {
     _owner: OwnedSemaphorePermit,
     _global: OwnedSemaphorePermit,
 }
 
 /// The wait for a place ran out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) struct Busy;
+pub(crate) struct Busy;
 
 impl Limits {
-    pub(super) fn new(global: usize, per_owner: usize, wait: Duration) -> Self {
+    pub(crate) fn new(global: usize, per_owner: usize, wait: Duration) -> Self {
         Limits {
             global: Arc::new(Semaphore::new(global)),
             per_owner,
@@ -69,7 +69,7 @@ impl Limits {
         }
     }
 
-    pub(super) fn standard() -> Self {
+    pub(crate) fn standard() -> Self {
         Self::new(MAX_IN_FLIGHT, MAX_PER_OWNER, PERMIT_WAIT)
     }
 
@@ -88,7 +88,7 @@ impl Limits {
 
     /// The places for one request of `owner`: theirs first, then the process's, both within the
     /// wait. [`Busy`] when the wait runs out.
-    pub(super) async fn acquire(&self, owner: &UserId) -> Result<Places, Busy> {
+    pub(crate) async fn acquire(&self, owner: &UserId) -> Result<Places, Busy> {
         let deadline = Instant::now() + self.wait;
         let semaphore = self.semaphore_of(owner);
         let own = tokio::time::timeout_at(deadline, semaphore.acquire_owned())

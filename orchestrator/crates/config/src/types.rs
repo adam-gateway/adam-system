@@ -248,6 +248,11 @@ pub struct Config {
     /// write notes, and every agent still has no grant until the person gives one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub memory: Option<PersonMemory>,
+    /// Quick commands (ADR 0143, `docs/api/thread-tools-v1/bash.md`): the `bash` tool, which runs one command
+    /// over the files of a chat on the `command-runner` service. **Off unless the section is written**: absent,
+    /// no agent is given the tool. It needs the `thread-tools` surface.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commands: Option<Commands>,
     /// What one person may use (issue #282): rules over runs at once, messages and tokens, by role, group or
     /// person, and named profiles an operator assigns. **Off unless the section is written**: absent, nothing is
     /// limited, no store is read and the assignment procedures answer 404 `limits_disabled`. Present, even as `{}`
@@ -3508,6 +3513,28 @@ pub struct ModelRelayModel {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PersonMemory {}
+
+/// The smallest value of `commands.timeoutSecs`: a command may run for 15 seconds, and its files travel too.
+pub const MIN_COMMANDS_TIMEOUT_SECS: u64 = 20;
+/// The largest value of `commands.timeoutSecs`: under the 60 seconds an agent waits for the tool.
+pub const MAX_COMMANDS_TIMEOUT_SECS: u64 = 50;
+
+/// Quick commands (ADR 0143): where the `command-runner` service is. What a command may use (time, memory,
+/// files) is the service's and the tool's, not a key.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct Commands {
+    /// The origin of the service, `http(s)://host[:port]` with no path.
+    pub url: String,
+    /// Seconds one call may take as a whole, its files included, 20 to 50 (default 40).
+    #[serde(default = "default_commands_timeout_secs")]
+    #[schemars(range(min = 20, max = 50))]
+    pub timeout_secs: u64,
+}
+
+fn default_commands_timeout_secs() -> u64 {
+    40
+}
 
 /// What a rule limits (issue #282). The names are the meters'.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]

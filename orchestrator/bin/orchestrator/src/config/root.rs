@@ -223,6 +223,9 @@ pub struct Config {
     /// root builds a person's memory from it, over the thread store's own pool. `None` without it (it has no
     /// variable): no note is kept and nothing changes.
     pub memory: Option<orch_config::PersonMemory>,
+    /// `commands` of the configuration file (ADR 0143): where quick commands run. `None` without the section (it
+    /// has no variable): no agent is given the `bash` tool.
+    pub commands: Option<orch_config::Commands>,
     /// `limits` of the configuration file (issue #282): `Some` only when the section is there. The composition
     /// root builds the rules from it, with the store of profile assignments. `None` without it (it has no
     /// variable): nobody is limited and nothing changes.
@@ -412,6 +415,7 @@ impl fmt::Debug for Config {
             .field("signup_hook", &self.signup_hook)
             .field("kill_switch", &self.kill_switch)
             .field("memory", &self.memory)
+            .field("commands", &self.commands)
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
             .field("own_keys", &self.own_keys)
@@ -951,6 +955,7 @@ impl Config {
             signup_hook: resolved.signup_hook,
             kill_switch: resolved.kill_switch,
             memory: resolved.memory,
+            commands: resolved.commands,
             limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
             own_keys: resolved.own_keys,

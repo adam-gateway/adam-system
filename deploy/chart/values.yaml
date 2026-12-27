@@ -805,6 +805,22 @@ orchestrator:
   # it by, `host[:port]`. Only people's own API keys get in.
   mcp:
     allowedHosts: []
+  # Quick commands (`commands` of the configuration; commands.md): the `bash` tool for an agent with no computer of its own. OFF by default: no
+  # `commands` key and no pod. On, a pod of this same image runs each command in a throwaway process: no secret, no service account token, no way
+  # out of the pod (a NetworkPolicy, so `networkPolicy.enabled` is required). `places` (1 to 8) is how many commands one pod runs at once; each may
+  # take up to 448Mi, so `resources.limits.memory` is at least 128Mi plus 448Mi for each place. `timeoutSecs` (20 to 50): one call as a whole.
+  commands:
+    enabled: false
+    replicas: 1
+    places: 2
+    timeoutSecs: 40
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: "1"
+        memory: 1Gi
   # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:

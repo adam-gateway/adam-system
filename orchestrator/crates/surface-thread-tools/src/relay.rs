@@ -59,7 +59,7 @@
 //! first one from a guard that records the end from a task of its own, because a dropped future
 //! cannot await.
 
-mod limits;
+pub(crate) mod limits;
 mod own;
 
 pub use limits::{MAX_IN_FLIGHT, MAX_PER_OWNER, PERMIT_WAIT};

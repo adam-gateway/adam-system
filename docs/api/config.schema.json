@@ -782,6 +782,28 @@
       ],
       "type": "object"
     },
+    "Commands": {
+      "additionalProperties": false,
+      "description": "Quick commands (ADR 0143): where the `command-runner` service is. What a command may use (time, memory, files) is the service's and the tool's, not a key.",
+      "properties": {
+        "timeoutSecs": {
+          "default": 40,
+          "description": "Seconds one call may take as a whole, its files included, 20 to 50 (default 40).",
+          "format": "uint64",
+          "maximum": 50,
+          "minimum": 20,
+          "type": "integer"
+        },
+        "url": {
+          "description": "The origin of the service, `http(s)://host[:port]` with no path.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "type": "object"
+    },
     "DacPlaneProvisioner": {
       "additionalProperties": false,
       "description": "The dac-plane backend of the orchestrator's agent provisioner.",
@@ -4160,6 +4182,10 @@
     "cloudAgents": {
       "$ref": "#/$defs/CloudAgents",
       "description": "A person's own cloud agents (ADR 0131): the kinds a person may make, the platform form of each, the models and tool servers a form may name, and an optional limit by tier. Absent: off, and every procedure answers `cloud_agents_off`. Needs `provisioner`, whose connection it uses."
+    },
+    "commands": {
+      "$ref": "#/$defs/Commands",
+      "description": "Quick commands (ADR 0143, `docs/api/thread-tools-v1/bash.md`): the `bash` tool, which runs one command over the files of a chat on the `command-runner` service. **Off unless the section is written**: absent, no agent is given the tool. It needs the `thread-tools` surface."
     },
     "dacPlaneProvisioner": {
       "$ref": "#/$defs/DacPlaneProvisioner",

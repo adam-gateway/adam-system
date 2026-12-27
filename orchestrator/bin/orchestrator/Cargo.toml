@@ -26,7 +26,7 @@ surface-mcp = ["dep:orch-surface-mcp"]
 # `thread-tools`, and then it needs THREAD_TOOLS_SECRET and THREAD_TOOLS_URL. The same two
 # variables make the A2A adapter mint grants, so every role gets them. Without the feature the
 # variables are not read and no agent is given a grant.
-surface-thread-tools = ["dep:orch-surface-thread-tools", "dep:orch-thread-token"]
+surface-thread-tools = ["dep:orch-surface-thread-tools", "dep:orch-thread-token", "dep:orch-commands"]
 # The relay of the thread-tools endpoint (ADR 0024, `thread-tools/v1`): the tools of the MCP servers a
 # person attached to a thread, called for the agent with the credentials of the `toolServers` of the
 # configuration, each call a step with the server's icon. Needs the thread-tools surface (the relay is
@@ -122,6 +122,7 @@ orch-surface-agui = { workspace = true, optional = true }
 orch-surface-mcp = { workspace = true, optional = true }
 orch-surface-model-relay = { workspace = true, optional = true }
 orch-surface-thread-tools = { workspace = true, optional = true }
+orch-commands = { workspace = true, features = ["http"], optional = true }
 orch-thread-token = { workspace = true, optional = true }
 orch-tools-mcp = { workspace = true, optional = true }
 # Reads the signing key of a tool server at startup, so that a key that is not one stops the process (`tool-relay`, ADR 0080).

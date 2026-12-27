@@ -32,11 +32,13 @@ FROM chef AS build
 ARG ORCH_FEATURES=""
 COPY --from=planner /src/recipe.json recipe.json
 RUN cargo chef cook --release --locked --recipe-path recipe.json --package orchestrator \
-    --features "$ORCH_FEATURES"
+    --features "$ORCH_FEATURES" \
+ && cargo chef cook --release --locked --recipe-path recipe.json --package command-runner
 COPY . .
 ARG ORCH_BUILD_REVISION=""
 RUN if [ -n "$ORCH_BUILD_REVISION" ]; then export ORCH_BUILD_REVISION; else unset ORCH_BUILD_REVISION; fi; \
-    cargo build --release --locked --package orchestrator --features "$ORCH_FEATURES"
+    cargo build --release --locked --package orchestrator --features "$ORCH_FEATURES" \
+ && cargo build --release --locked --package command-runner
 # The directory of the directory artifact store (ADR 0032), made here because the final image has no shell: copied
 # with its owner, so a volume mounted on it is writable by the runtime user the first time it is used.
 RUN mkdir -p /out/var/lib/orchestrator/artifacts
@@ -46,6 +48,8 @@ LABEL org.opencontainers.image.source="https://github.com/vymalo/another-agentic
       org.opencontainers.image.description="Orchestration layer: chat API and durable A2A delegation" \
       org.opencontainers.image.licenses="MIT OR Apache-2.0"
 COPY --from=build /src/target/release/orchestrator /orchestrator
+# The service of quick commands (ADR 0143): the same image, another command. The chart runs it in a pod of its own.
+COPY --from=build /src/target/release/command-runner /command-runner
 COPY --from=build --chown=65532:65532 /out/var/lib/orchestrator /var/lib/orchestrator
 # Numeric, so Kubernetes can verify `runAsNonRoot` (this is distroless's `nonroot` user).
 USER 65532:65532

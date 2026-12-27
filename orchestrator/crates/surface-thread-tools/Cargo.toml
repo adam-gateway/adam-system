@@ -17,6 +17,7 @@ orch-api.workspace = true
 orch-thread-token.workspace = true
 orch-identity.workspace = true
 orch-window.workspace = true
+orch-commands.workspace = true
 rmcp.workspace = true
 axum.workspace = true
 serde.workspace = true
@@ -38,6 +39,7 @@ secrecy.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+orch-commands = { workspace = true, features = ["testkit"] }
 orch-rpc = { workspace = true, features = ["testing"] }
 orch-ports = { workspace = true, features = ["testkit"] }
 orch-auth-header.workspace = true

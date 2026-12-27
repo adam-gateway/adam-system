@@ -755,6 +755,28 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (kindIs "bool" .Values.orchestrator.memory.enabled) -}}
 {{- fail (printf "orchestrator.memory.enabled must be true or false, got %v" .Values.orchestrator.memory.enabled) -}}
 {{- end -}}
+{{- /* Quick commands (ADR 0143): anybody's command runs in that pod, so it is never without its policy. */ -}}
+{{- $commands := .Values.orchestrator.commands -}}
+{{- if not (kindIs "bool" $commands.enabled) -}}
+{{- fail (printf "orchestrator.commands.enabled must be true or false, got %v" $commands.enabled) -}}
+{{- end -}}
+{{- if $commands.enabled -}}
+{{- if not .Values.networkPolicy.enabled -}}
+{{- fail "orchestrator.commands.enabled needs networkPolicy.enabled: the policy is what keeps the pod that runs people's commands off the network" -}}
+{{- end -}}
+{{- if not (has "thread-tools" .Values.orchestrator.surfaces) -}}
+{{- fail "orchestrator.commands.enabled needs the thread-tools surface in orchestrator.surfaces: the tool is served there" -}}
+{{- end -}}
+{{- if or (lt (int $commands.places) 1) (gt (int $commands.places) 8) -}}
+{{- fail (printf "orchestrator.commands.places must be 1 to 8, got %v" $commands.places) -}}
+{{- end -}}
+{{- if or (lt (int $commands.timeoutSecs) 20) (gt (int $commands.timeoutSecs) 50) -}}
+{{- fail (printf "orchestrator.commands.timeoutSecs must be 20 to 50, got %v" $commands.timeoutSecs) -}}
+{{- end -}}
+{{- if not (and $commands.resources.limits $commands.resources.limits.cpu $commands.resources.limits.memory) -}}
+{{- fail "orchestrator.commands.resources.limits needs cpu and memory: without them one person's command could take the node" -}}
+{{- end -}}
+{{- end -}}
 {{- /* The model gateway that counts a project's work: every call to it is signed with the orchestrator's leaf and names people by their `sub`. */ -}}
 {{- $pg := .Values.orchestrator.projects.gateway -}}
 {{- if not (or (kindIs "invalid" $pg) (kindIs "map" $pg)) -}}

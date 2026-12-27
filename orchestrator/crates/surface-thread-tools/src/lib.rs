@@ -38,10 +38,12 @@
 //! [`ThreadToolsConfig::with_provider`]), computed per request. `tools/call` offers the name to
 //! the built-ins, then to the providers in order; a name nobody owns is the JSON-RPC error
 //! `-32602`. Later slices add providers (the tools of attached MCP servers, `ask_agent`, the window
-//! tools of [`WindowTools`], `secret_collect` of [`SecretCollect`], a person's notes of [`MemoryTools`]); they do not change the
+//! tools of [`WindowTools`], `secret_collect` of [`SecretCollect`], a person's notes of [`MemoryTools`], the small
+//! shell of [`BashTools`]); they do not change the
 //! token or the route.
 
 mod ask;
+mod bash;
 mod comments;
 mod guard;
 mod jwks;
@@ -77,6 +79,7 @@ pub use ask::{
     AskTools, HEARTBEAT as ASK_HEARTBEAT, MAX_MESSAGE_CHARS as ASK_MAX_MESSAGE_CHARS,
     TOOL_NAME as ASK_TOOL_NAME, WAIT_MARGIN as ASK_WAIT_MARGIN,
 };
+pub use bash::{BashTools, TOOL_NAME as BASH_TOOL_NAME};
 pub use comments::{
     CommentTools, LIST_TOOL as COMMENT_LIST_TOOL, REPLY_TOOL as COMMENT_REPLY_TOOL,
     RESOLVE_TOOL as COMMENT_RESOLVE_TOOL,
