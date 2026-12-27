@@ -6,6 +6,46 @@
 type NoContent {
 }
 
+enum AccountLinkState {
+  unlinked
+  linked
+  needs_relink
+}
+
+/// What a person's link to one provider is now. `available` is false when the deployment links no accounts of
+/// the provider; then `state` is `unlinked`. `id` is the provider's own id of the account and `login` its name,
+/// for display; both are absent when `state` is `unlinked`. `linkedAt` is RFC 3339 text.
+type AccountLinkView {
+  available Boolean
+  state AccountLinkState
+  id Int?
+  login String?
+  linkedAt String?
+}
+
+/// `redirectUri` is one of the addresses the deployment lists (`links.github.redirectUris`), exactly.
+type StartGithubLinkRequest {
+  redirectUri String
+}
+
+/// `authorizeUrl` carries the `state` and the PKCE challenge: send the person there, and keep nothing of it.
+type StartedGithubLink {
+  authorizeUrl String
+  expiresAt String
+}
+
+/// What GitHub sent the browser back with. Both are one-time values and write-only.
+type CompleteGithubLinkRequest {
+  code String
+  state String
+}
+
+/// `revokedAtGitHub` is false when there was nothing to revoke with, or when `force` removed the link while
+/// GitHub could not be reached.
+type DeletedGithubLink {
+  revokedAtGitHub Boolean
+}
+
 enum AccessTier {
   plan
   edits

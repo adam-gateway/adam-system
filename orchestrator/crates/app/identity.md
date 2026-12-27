@@ -8,6 +8,7 @@ Part of the [`orch-app` README](README.md). Erasing an account: [account erase](
 
 `AppConfig.links` (`LinkSettings`) holds the flow behind the object-safe `LinkFlows` (every `LinkFlow` is one).
 
+- `App::agent_link`, `start_agent_link`, `complete_agent_link` and `unlink_agent` are the same for a link of one cloud agent's own (`LinkFlow::of_agent`), and only for its creator. Tests: `orch-api`'s `tests/links.rs`.
 - `App::my_links` lists the caller's links and says `available: false` where nothing is linked.
 - `App::start_link` needs `account.link` and is refused before the flow is asked.
 - `App::complete_link` and `App::unlink` need no permission: what a person linked, they can always remove.

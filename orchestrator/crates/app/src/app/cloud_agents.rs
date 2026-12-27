@@ -3,7 +3,7 @@
 //! [`CloudAgentService`] for the rules.
 
 use orch_core::{CloudAgentForm, CloudAgentSkill};
-use orch_ports::{Clock, IdGen, Ports, Principal};
+use orch_ports::{Clock, IdGen, LinkProvider, Ports, Principal};
 
 use super::App;
 use crate::cloud_agents::{
@@ -38,7 +38,7 @@ impl<P: Ports> App<P> {
         self.cfg.cloud_agent_audit.as_ref()?.count()
     }
 
-    fn cloud_agent_service(&self) -> Result<&CloudAgentService, AppError> {
+    pub(super) fn cloud_agent_service(&self) -> Result<&CloudAgentService, AppError> {
         self.cfg
             .cloud_agents
             .as_ref()
@@ -129,9 +129,19 @@ impl<P: Ports> App<P> {
     /// `deleteCloudAgent`: deletes the caller's agent `id`. Another person's id is
     /// [`CloudAgentRefusal::NotFound`].
     ///
+    /// The links the agent has of its own go first: a key is never left for an agent that nobody can name any
+    /// more. When that fails the agent stays, and the person tries again.
+    ///
     /// # Errors
-    /// As [`create_cloud_agent`](Self::create_cloud_agent).
+    /// As [`create_cloud_agent`](Self::create_cloud_agent), and [`AppError::Link`].
     pub async fn delete_cloud_agent(&self, who: &Principal, id: &str) -> Result<(), AppError> {
+        for provider in LinkProvider::ALL {
+            if let Some(flow) = self.agent_link_flow(who, id, provider).await? {
+                flow.unlink(&who.user, provider, false, self.ports().clock().now())
+                    .await
+                    .map_err(AppError::Link)?;
+            }
+        }
         self.cloud_agent_service()?.delete(who, id).await
     }
 

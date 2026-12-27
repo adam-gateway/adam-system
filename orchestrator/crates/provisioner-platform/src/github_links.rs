@@ -8,13 +8,17 @@
 //! GitHub takes a manifest as a form post, never in an address. `begin` therefore sends the person to the client's
 //! own page, `connect_page`, with the post address and the manifest in the fragment (which no server sees); that
 //! page posts them. A person who has an App already is sent to the page where they install it.
+//!
+//! [`LinkFlow::of_agent`] is the same for an App of one agent's own, which the platform prefers to the person's:
+//! the bodies name the agent as `kombi`, and the App is at `/v1/github-apps/kombis/{kombi}`. A platform before 0.27
+//! knows neither: it refuses the bodies, and has no App at that path.
 
 use std::sync::Arc;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::{SignedDuration, Timestamp};
-use orch_core::UserId;
+use orch_core::{AgentId, UserId};
 use orch_ports::{
     AccountLink, ExternalId, ExternalLogin, LinkFlow, LinkFlowError, LinkProvider, LinkRemoved,
     LinkStart, LinkState, TokenLease,
@@ -29,10 +33,13 @@ use crate::{BuildError, PlatformProvisioner};
 const FLOW_LASTS: SignedDuration = SignedDuration::from_mins(10);
 
 /// [`LinkFlow`] over the platform's GitHub Apps. See the module's docs.
+#[derive(Clone)]
 pub struct PlatformGithubLinks {
     platform: Arc<PlatformProvisioner>,
     connect_page: Url,
     return_url: String,
+    /// The agent whose own App this is about; `None`: the person's.
+    kombi: Option<AgentId>,
 }
 
 /// The App of a person, as the platform answers it.
@@ -64,6 +71,7 @@ impl PlatformGithubLinks {
             platform,
             connect_page,
             return_url: return_url.to_owned(),
+            kombi: None,
         })
     }
 
@@ -78,9 +86,20 @@ impl PlatformGithubLinks {
     }
 
     fn url_of(&self, owner: &UserId) -> Result<Url, LinkFlowError> {
-        let mut url = self.url(&["of"])?;
+        let mut url = match &self.kombi {
+            Some(kombi) => self.url(&["kombis", kombi.as_str()])?,
+            None => self.url(&["of"])?,
+        };
         url.query_pairs_mut().append_pair("person", owner.as_str());
         Ok(url)
+    }
+
+    /// `body` for the person's App, and with the agent's name for one of its own.
+    fn about(&self, mut body: Value) -> Value {
+        if let Some(kombi) = &self.kombi {
+            body["kombi"] = json!(kombi.as_str());
+        }
+        body
     }
 
     async fn ask(
@@ -155,6 +174,13 @@ impl LinkFlow for PlatformGithubLinks {
         vec![LinkProvider::GitHub]
     }
 
+    fn of_agent(&self, agent: &AgentId) -> Option<Self> {
+        Some(Self {
+            kombi: Some(agent.clone()),
+            ..self.clone()
+        })
+    }
+
     async fn status(
         &self,
         owner: &UserId,
@@ -184,7 +210,7 @@ impl LinkFlow for PlatformGithubLinks {
                 expires_at,
             });
         }
-        let person = json!({ "person": owner.as_str() });
+        let person = self.about(json!({ "person": owner.as_str() }));
         let (status, body) = self
             .ask(Method::POST, self.url(&["flows"])?, Some(&person))
             .await?;
@@ -215,7 +241,7 @@ impl LinkFlow for PlatformGithubLinks {
         _now: Timestamp,
     ) -> Result<AccountLink, LinkFlowError> {
         github_only(provider)?;
-        let sent = json!({ "person": owner.as_str(), "code": code, "state": state });
+        let sent = self.about(json!({ "person": owner.as_str(), "code": code, "state": state }));
         match self
             .ask(Method::POST, self.url(&["flows", "complete"])?, Some(&sent))
             .await?
@@ -241,7 +267,8 @@ impl LinkFlow for PlatformGithubLinks {
     ) -> Result<LinkRemoved, LinkFlowError> {
         github_only(provider)?;
         match self.ask(Method::DELETE, self.url_of(owner)?, None).await? {
-            (StatusCode::OK, _) => Ok(LinkRemoved {
+            // 404: a platform that keeps no Apps of agents has none to forget.
+            (StatusCode::OK | StatusCode::NOT_FOUND, _) => Ok(LinkRemoved {
                 revoked_at_provider: false,
             }),
             _ => Err(unavailable("the platform did not forget a GitHub App")),

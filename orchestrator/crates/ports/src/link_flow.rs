@@ -26,7 +26,7 @@ use std::fmt;
 use std::future::Future;
 
 use jiff::{SignedDuration, Timestamp};
-use orch_core::{Classify, ErrorClass, UserId};
+use orch_core::{AgentId, Classify, ErrorClass, UserId};
 
 use crate::links::{AccountLink, LinkProvider};
 use crate::tools::ToolSecret;
@@ -156,6 +156,16 @@ impl Classify for LinkFlowError {
 pub trait LinkFlow: Send + Sync + 'static {
     /// The providers this deployment links, in the order of [`LinkProvider::ALL`].
     fn providers(&self) -> Vec<LinkProvider>;
+
+    /// The same flow for a link that belongs to one agent of the person and not to the person: the agent acts
+    /// through it instead of the person's. Every call of what is returned still names the person, and the
+    /// application has checked that the agent is theirs. `None`, the default: an agent has no link of its own.
+    fn of_agent(&self, _agent: &AgentId) -> Option<Self>
+    where
+        Self: Sized,
+    {
+        None
+    }
 
     /// The person's link for `provider`; `None` when they have none.
     ///
