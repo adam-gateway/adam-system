@@ -252,7 +252,10 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: orch_test
         ports: ["5432:5432"]
+        # Docker gives a container 64 MiB of shared memory: with many tests at once a query then fails with "could not resize shared
+        # memory segment" (run 52021986180, 2026-12-27).
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
@@ -400,7 +403,10 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: orch_test
         ports: ["5432:5432"]
+        # Docker gives a container 64 MiB of shared memory: with many tests at once a query then fails with "could not resize shared
+        # memory segment" (run 52021986180, 2026-12-27).
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
@@ -656,7 +662,10 @@ jobs:
           POSTGRES_PASSWORD: postgres
           POSTGRES_DB: orch
         ports: ["5432:5432"]
+        # Docker gives a container 64 MiB of shared memory: with many tests at once a query then fails with "could not resize shared
+        # memory segment" (run 52021986180, 2026-12-27).
         options: >-
+          --shm-size 1g
           --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
