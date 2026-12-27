@@ -333,6 +333,9 @@ fn push_pem(out: &mut String, label: &str, der: &[u8]) {
 /// What a read of one agent said.
 struct Seen {
     state: AgentState,
+    /// `spec.suspend`, as stored. A sleeping agent is `Suspended` with `false` here; one that was
+    /// stopped has `true`, and the platform never wakes it.
+    suspend: bool,
     /// For a `Blocked` agent: the reason of a condition that waiting cannot clear, if there is one.
     terminal: Option<BlockedReason>,
     etag: Option<HeaderValue>,
@@ -579,8 +582,13 @@ impl PlatformProvisioner {
                 } else {
                     None
                 };
+                let suspend = body
+                    .get("suspend")
+                    .and_then(Value::as_bool)
+                    .unwrap_or(false);
                 Ok(Some(Seen {
                     state,
+                    suspend,
                     terminal,
                     etag,
                 }))
@@ -1037,7 +1045,9 @@ impl PlatformProvisioner {
             }
             let etag = seen.etag.ok_or_else(|| cloud_error(raced()))?;
             if let Some(object) = body.as_object_mut() {
-                object.insert("suspend".into(), json!(seen.state == AgentState::Suspended));
+                // The stored flag and never the state: a sleeping agent is `Suspended` too, and
+                // `true` would stop it for good.
+                object.insert("suspend".into(), json!(seen.suspend));
             }
             let response = self
                 .send(

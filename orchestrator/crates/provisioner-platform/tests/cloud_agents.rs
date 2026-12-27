@@ -80,7 +80,8 @@ fn row(name: &str, a: &Agent) -> Value {
         "kind": a.form.pointer("/agent/kind"),
         "state": a.state.0,
         "conditions": a.state.1,
-        "suspend": false,
+        // `spec.suspend` as stored, whatever the state: a sleeping agent is `suspended` with `false` here
+        "suspend": a.form.get("suspend").and_then(Value::as_bool).unwrap_or(false),
         "tags": a.form.get("tags").cloned().unwrap_or(json!([])),
         "audience": a.form.get("audience"),
         "deleting": a.state.0 == "deleting",
@@ -848,6 +849,33 @@ async fn a_create_writes_each_skill_to_the_agents_folder_as_skill_md() {
     // and a skill grants no tool: the tags are the form's tool servers alone
     assert_eq!(sent["tags"], json!(["tool-websearch"]));
     assert!(!files.keys().any(|k| k.contains("tools")));
+}
+
+/// The platform says `suspended` of an agent that sleeps and of one that was stopped. Only its `suspend` tells them apart:
+/// it never wakes an agent whose `suspend` is `true`, so a save that sets it on a sleeping one would stop it for good.
+#[tokio::test]
+async fn an_update_of_a_sleeping_agent_lets_it_wake_and_a_stopped_one_stays_stopped() {
+    let (p, platform) = rig();
+    for (suffix, stopped) in [("aaaaaa", false), ("bbbbbb", true)] {
+        let id = id(1, suffix);
+        p.create(&owner(1), &account(1), &id, &form("One"), None)
+            .await
+            .unwrap();
+        platform.agents.with(|agents| {
+            let agent = agents.get_mut(id.as_str()).unwrap();
+            agent.state = ("suspended", vec![]);
+            agent.form["suspend"] = json!(stopped);
+        });
+        // Twice: a second save must not change it either.
+        for title in ["Two", "Three"] {
+            p.update(&owner(1), &account(1), &id, &form(title))
+                .await
+                .unwrap();
+            let sent = platform.bodies.with(|b| b.last().unwrap().clone());
+            assert_eq!(sent["title"], title);
+            assert_eq!(sent["suspend"], stopped, "{suffix} {title}");
+        }
+    }
 }
 
 #[tokio::test]
