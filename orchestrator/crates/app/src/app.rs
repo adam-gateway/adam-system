@@ -1155,10 +1155,16 @@ impl<P: Ports> App<P> {
         let _ = self.leaf_ready.set(probe);
     }
 
+    /// Whether the process can sign its calls: its own leaf is valid, or none is configured. Without one the
+    /// dispatcher takes no work, which another process can do.
+    pub fn can_sign(&self) -> bool {
+        self.leaf_ready.get().is_none_or(|valid| valid())
+    }
+
     /// Ready flag set, the leaf valid when one is configured, and the store reachable.
     pub async fn is_ready(&self) -> bool {
         self.ready.load(Ordering::SeqCst)
-            && self.leaf_ready.get().is_none_or(|valid| valid())
+            && self.can_sign()
             && self.ports.store().ping().await.is_ok()
     }
 
