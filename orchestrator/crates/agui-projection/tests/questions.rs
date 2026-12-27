@@ -5,12 +5,13 @@
 
 mod support;
 
-use orch_agui_projection::{Audience, Frame, Projector, ThreadView};
+use orch_agui_projection::{Audience, CUSTOM_QUESTIONS_ANSWERED, Frame, Projector, ThreadView};
 use orch_agui_proto::testkit::assert_conforms;
 use orch_agui_proto::{Event as Agui, RunFinishedOutcome};
 use orch_core::{
-    Actor, AgentId, AgentStatus, AgentStatusData, Event, EventBody, GatePolicy, QuestionsAskedData,
-    ThreadState, ThreadStateData, Timestamp, UserId, UserMessageData,
+    Actor, AgentId, AgentStatus, AgentStatusData, Event, EventBody, GatePolicy,
+    QuestionsAnsweredData, QuestionsAskedData, ThreadState, ThreadStateData, Timestamp, UserId,
+    UserMessageData,
 };
 use serde_json::{Value, json};
 use support::log::{meta_under, thread_id};
@@ -161,4 +162,55 @@ fn the_view_hands_the_open_set_to_translate() {
         panic!()
     };
     assert!(known.open_questions.is_none());
+}
+
+/// The pause, then what the person sent: the message, and the answer beside it.
+fn answered(answer: &Value) -> Vec<Event> {
+    let mut log = paused(true);
+    let person = Actor::user(&UserId::new("alice@example.com"));
+    log.push(event(
+        5,
+        person.clone(),
+        EventBody::UserMessage(UserMessageData::new("Which venue? Framotel")),
+    ));
+    log.push(event(
+        6,
+        person,
+        EventBody::QuestionsAnswered(QuestionsAnsweredData::from_data(answer).unwrap()),
+    ));
+    log
+}
+
+#[test]
+fn an_answer_is_one_custom_event_after_the_message_that_carries_it() {
+    let picked = json!({"askId": "ask-7", "answers": [{"id": "venue", "choices": ["b"]}]});
+    for (answer, outcome) in [
+        (picked, "answered"),
+        (json!({"askId": "ask-7", "skipped": true}), "skipped"),
+    ] {
+        let (_, frames) = project(&answered(&answer));
+        let said: Vec<_> = frames.iter().map(|f| &f.event).collect();
+        let at = said
+            .iter()
+            .position(|e| matches!(e, Agui::Custom(c) if c.name == CUSTOM_QUESTIONS_ANSWERED))
+            .expect("the answer is said");
+        let message = said
+            .iter()
+            .rposition(|e| matches!(e, Agui::TextMessageEnd(_)))
+            .expect("the message is said");
+        assert!(message < at, "the words come first: {said:?}");
+        let Agui::Custom(custom) = said[at] else {
+            unreachable!()
+        };
+        assert_eq!(custom.name, "vymalo.questionsAnswered");
+        assert_eq!(custom.value["askId"], "ask-7");
+        assert_eq!(custom.value["outcome"], outcome);
+        assert_eq!(custom.value["answers"], answer);
+        assert_eq!(custom.value["at"], "2026-01-01T00:00:00Z");
+        let asked_again = frames
+            .iter()
+            .filter(|f| matches!(&f.event, Agui::RunFinished(_)))
+            .count();
+        assert_eq!(asked_again, 1, "the run the answer opened still runs");
+    }
 }
