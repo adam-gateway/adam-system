@@ -1,5 +1,34 @@
 # Changelog
 
+## [0.63.0](https://github.com/vymalo/another-agentic-system/compare/v0.62.0...v0.63.0) (2026-12-27)
+
+
+### Features
+
+* **cloud-agents:** a cloud agent may name 16 tool servers, as a thread may ([#1392](https://github.com/vymalo/another-agentic-system/issues/1392)) ([4b6aeea](https://github.com/vymalo/another-agentic-system/commit/4b6aeea4f81b449b2c42129c3ab8b4c2ea76f100))
+
+
+### Bug Fixes
+
+* **app:** a process without its leaf takes no work ([#1393](https://github.com/vymalo/another-agentic-system/issues/1393)) ([d5993a1](https://github.com/vymalo/another-agentic-system/commit/d5993a1025dbc4fc3fb407c57361085800634dc4))
+* **dispatcher:** wait out the start of an agent that needs a new server ([#1394](https://github.com/vymalo/another-agentic-system/issues/1394)) ([6ca3692](https://github.com/vymalo/another-agentic-system/commit/6ca36923f00696a9191f2188c0c6c540ae87fdb8))
+
+
+### Tests
+
+* **chart:** name key-pledges in the order of the render check ([#1389](https://github.com/vymalo/another-agentic-system/issues/1389)) ([fc0ae5a](https://github.com/vymalo/another-agentic-system/commit/fc0ae5abeba5dadcb224d59536ca43b969a2fd16))
+
+
+### Continuous Integration
+
+* **orchestrator:** give the test databases 1 GiB of shared memory ([#1391](https://github.com/vymalo/another-agentic-system/issues/1391)) ([34b6be6](https://github.com/vymalo/another-agentic-system/commit/34b6be6f847a6c02d069c5b300bac03a32b94661))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-34b6be6 ([c0eac9b](https://github.com/vymalo/another-agentic-system/commit/c0eac9b3cb4d19cac750c1fe638fff72489d9c89))
+* **deploy:** bump web to sha-6db7216 ([2902141](https://github.com/vymalo/another-agentic-system/commit/290214149cd7d664442e6665bf8c6c9320cfd342))
+
 ## [0.62.0](https://github.com/vymalo/another-agentic-system/compare/v0.61.0...v0.62.0) (2026-12-26)
 
 
