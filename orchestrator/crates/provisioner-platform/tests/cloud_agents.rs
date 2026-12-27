@@ -688,6 +688,47 @@ async fn an_answer_that_quotes_the_form_puts_no_text_of_the_person_in_an_error()
 }
 
 /// The replace of the stand-in: `If-Match` needed, stale is `412`, the form is kept as sent.
+/// A deployment that adds a model later: a Kombi made before keeps its own and can change to the new one, and
+/// the change sends that model's alias with the form's other `model` keys.
+#[tokio::test]
+async fn an_update_changes_the_model_of_an_agent_made_before() {
+    let (url, platform) = serve();
+    let mut defaults = folder_defaults();
+    defaults["model"] = json!({"auth": "injector", "contextWindow": 57_344});
+    let model = |id: &str, alias: &str| CloudAgentModel {
+        id: id.to_owned(),
+        endpoint: "gateway".to_owned(),
+        model: alias.to_owned(),
+    };
+    let with = |models: Vec<CloudAgentModel>| {
+        let cfg = PlatformConfig::new(url.as_str(), SecretString::from(TOKEN.to_owned()))
+            .with_cloud_agent_form(CloudAgentKind::Folder, defaults.clone())
+            .with_cloud_agent_models(models)
+            .with_poll_interval(Duration::from_millis(20))
+            .without_system_proxy();
+        PlatformProvisioner::new(cfg).unwrap()
+    };
+    with(vec![model("m1", "alias-1")])
+        .create(&owner(1), &account(1), &id(1, "aaaaaa"), &form("One"), None)
+        .await
+        .unwrap();
+    let later = with(vec![model("m1", "alias-1"), model("m2", "alias-2")]);
+    let mut changed = form("One");
+    for (picked, alias) in [("m1", "alias-1"), ("m2", "alias-2"), ("m1", "alias-1")] {
+        changed.model = picked.to_owned();
+        later
+            .update(&owner(1), &account(1), &id(1, "aaaaaa"), &changed)
+            .await
+            .unwrap();
+        let sent = platform.bodies.with(|b| b.last().unwrap().clone());
+        assert_eq!(
+            sent["model"],
+            json!({"auth": "injector", "contextWindow": 57_344, "endpoint": "gateway", "model": alias})
+        );
+        assert_eq!(sent["name"], id(1, "aaaaaa").to_string());
+    }
+}
+
 #[tokio::test]
 async fn an_update_replaces_the_form_of_the_same_agent_and_never_another_owners() {
     let (p, platform) = rig();
