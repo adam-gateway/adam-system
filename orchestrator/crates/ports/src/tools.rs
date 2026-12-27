@@ -150,6 +150,9 @@ pub struct ToolServerEndpoint {
     /// The shared project in whose chat the call is made, for a server that takes the stamp: it reads that project's own and
     /// nothing of the person's. Set by the relay, as `acting_for` is.
     pub acting_project: Option<ProjectId>,
+    /// The chat whose own files the server is to read, for a server that takes the stamp. Set by the relay, as `acting_for` is,
+    /// and only for the files of the chat the call is made in.
+    pub acting_thread: Option<ThreadId>,
 }
 
 /// The headers of the person's stamp on a request to a tool server, all of them on every request
@@ -166,6 +169,9 @@ pub const STAMP_HEADERS: [&str; 5] = [
 /// The one header more of a stamp in a chat of a shared project: the project's id. No other request has it, so an address of a
 /// project that somebody wrote into their own agent opens nothing.
 pub const PROJECT_HEADER: &str = "x-edge-project";
+
+/// The one header more of a stamp that reads the files of the chat a call is made in: the chat's id (ADR 0142).
+pub const THREAD_HEADER: &str = "x-edge-thread";
 
 /// The MCP revision a tool server speaks: how the orchestrator opens a session with it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -239,6 +245,7 @@ impl ToolServerEndpoint {
             person_stamp: false,
             acting_agent: None,
             acting_project: None,
+            acting_thread: None,
         }
     }
 
@@ -285,6 +292,13 @@ impl ToolServerEndpoint {
         self
     }
 
+    /// The same endpoint, for a call that reads the files of the chat `thread`. Only a server that takes the stamp is told.
+    #[must_use]
+    pub fn with_acting_thread(mut self, thread: ThreadId) -> Self {
+        self.acting_thread = Some(thread);
+        self
+    }
+
     /// The same endpoint with `bearer` as its bearer token.
     #[must_use]
     pub fn with_bearer(mut self, bearer: ToolSecret) -> Self {
@@ -328,6 +342,7 @@ impl fmt::Debug for ToolServerEndpoint {
             .field("person_stamp", &self.person_stamp)
             .field("acting_agent", &self.acting_agent)
             .field("acting_project", &self.acting_project)
+            .field("acting_thread", &self.acting_thread)
             .finish()
     }
 }

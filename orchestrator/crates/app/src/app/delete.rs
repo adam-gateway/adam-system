@@ -270,6 +270,9 @@ impl<P: Ports> App<P> {
                 tracing::info!(%thread, "the purge row names no owner; no files of a person are looked for");
             }
         }
+        if !self.purge_chat_documents(thread).await {
+            return false;
+        }
         match self.ports.artifacts().delete_prefix(thread).await {
             Ok(files) => {
                 tracing::debug!(%thread, files, "the files of a deleted thread were erased")

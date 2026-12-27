@@ -18,7 +18,7 @@ use bytes::Bytes;
 use orch_core::{EventBody, MessagePart, ThreadId, UserId, check_parts};
 use orch_ports::{
     AccountSegment, ArtifactError, ArtifactMeta, FileId, PersonFileKey, PersonFiles, Ports,
-    ThreadStore, declared_parts_refusal,
+    StoreError, ThreadStore, declared_parts_refusal,
 };
 
 use super::{App, AttachmentRefusal};
@@ -161,6 +161,7 @@ impl<P: Ports> App<P> {
         let Some(card) = self.live_card(&endpoint).await else {
             return Ok(());
         };
+        let parts = self.parts_for_the_agent(&card.extensions, parts);
         let files = parts.iter().filter_map(|part| match part {
             MessagePart::File { media_type, .. } => Some(media_type.as_str()),
             MessagePart::Data { .. } => None,
@@ -356,7 +357,18 @@ impl<P: Ports> App<P> {
         }
         let key = key_of(&owner, thread, sha256)?;
         self.own_or_unknown_thread(&owner, thread).await?;
-        self.ports.files().delete(&key).await.map_err(port_error)
+        self.ports.files().delete(&key).await.map_err(port_error)?;
+        self.forget_documents(thread).await
+    }
+
+    /// Erases what the document service has of `thread`, whose files a person takes away. Those that are left are handed over
+    /// again when an agent asks for them.
+    async fn forget_documents(&self, thread: ThreadId) -> Result<(), AppError> {
+        if self.purge_chat_documents(thread).await {
+            Ok(())
+        } else {
+            Err(StoreError::unavailable("the documents of the chat could not be erased").into())
+        }
     }
 
     /// Removes every file the caller uploaded for `thread` (`DELETE /api/files/{thread}`), and no
@@ -381,11 +393,14 @@ impl<P: Ports> App<P> {
             return Err(AppError::missing_permission(Permission::ThreadDelete));
         }
         self.own_or_unknown_thread(who.user(), thread).await?;
-        self.ports
+        let files = self
+            .ports
             .files()
             .delete_thread(&account_of(who.user()), thread)
             .await
-            .map_err(port_error)
+            .map_err(port_error)?;
+        self.forget_documents(thread).await?;
+        Ok(files)
     }
 
     /// Removes every file of `owner`, and no other account's: the part of an account erase

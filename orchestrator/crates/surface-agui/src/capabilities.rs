@@ -31,10 +31,7 @@ pub(crate) async fn capabilities<P: Ports>(
     };
     let parts = state.intake.parts;
     let facts = agent.card.map(|card| CardFacts {
-        // the types a person may attach, only to an agent that takes a file by id (ADR 0128)
-        input_modes: card
-            .offers(orch_core::KnownExtension::FileRefs)
-            .then(|| card.input_modes.clone()),
+        input_modes: state.app.file_types_for(&card),
         parts,
         description: card.description,
         version: card.version,

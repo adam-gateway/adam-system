@@ -19,6 +19,7 @@ rmcp = { workspace = true, features = ["client", "transport-streamable-http-clie
 # `stream`: the body of a response is read in chunks, to cut it at a bound (`wire.rs`).
 reqwest = { workspace = true, features = ["stream"] }
 rustls.workspace = true
+serde.workspace = true
 serde_json.workspace = true
 tokio = { workspace = true, features = ["time", "net"] }
 thiserror.workspace = true

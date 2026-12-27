@@ -165,7 +165,7 @@ fn not_transcribed(name: &str) -> String {
 }
 
 /// A file name as an attribute value: no quote, angle bracket or line break.
-fn attribute(name: &str) -> String {
+pub(super) fn attribute(name: &str) -> String {
     name.chars()
         .map(|c| match c {
             '"' | '<' | '>' | '\n' | '\r' => '_',

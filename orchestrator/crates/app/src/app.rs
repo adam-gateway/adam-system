@@ -23,7 +23,8 @@ mod attachments;
 mod commit;
 mod forks;
 pub use attachments::{AttachmentRefusal, StoredAttachment};
-mod chat_files;
+pub(crate) mod chat_documents;
+pub(crate) mod chat_files;
 mod person_files;
 pub use chat_files::{
     CHAT_FILE_WINDOW, ChatFile, ChatFileBy, ChatFiles, KeepFileError, NewChatFile,
@@ -384,6 +385,9 @@ pub struct AppConfig {
     /// Shared projects (ADR 0139). `None` (the default) has none, and every procedure of a project answers
     /// `projects_off`.
     pub projects: Option<crate::Projects>,
+    /// The service that keeps the text of the files people send in a chat, for the document tools (ADR 0142:
+    /// `chatDocuments`). `None` (the default): an agent gets a document itself, as any other file.
+    pub chat_documents: Option<crate::ChatDocumentService>,
     /// The skills catalogue a person browses to add a skill to a Kombi (`marketplace.skills` of the
     /// configuration). `None` (the default) has none; both procedures then answer
     /// `skill_marketplace_off`.
@@ -508,6 +512,7 @@ impl Default for AppConfig {
             kombi_models: None,
             kombi_sharing: None,
             projects: None,
+            chat_documents: None,
             skill_marketplace: None,
             skill_library: None,
             key_pledges: None,

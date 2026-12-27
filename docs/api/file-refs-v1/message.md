@@ -25,6 +25,8 @@ A file reference:
 | `size` | Bytes |
 | `filename` | The person's name for it; absent when none |
 
+A deployment can keep documents out of the message: the agent then gets a line that names the file, and [reads it with tools](../config/tools/chat-documents.md).
+
 A2A 1.0 carries a data part as a protobuf `Struct`, so `size` arrives as a float such as `2048.0`. An agent MUST read it as a number, not an integer.
 
 ## A steer

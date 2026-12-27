@@ -324,10 +324,7 @@ impl<P: Ports> App<P> {
             let (description, releases, pick, input_modes) =
                 match self.live_card(&entry.endpoint).await {
                     Some(card) => {
-                        // the types a person may attach, only to an agent that takes files by id
-                        let input_modes = card
-                            .offers(orch_core::KnownExtension::FileRefs)
-                            .then(|| card.input_modes.clone());
+                        let input_modes = self.file_types_for(&card);
                         let pick = orch_core::AgentPick::of(&self.pick_listings_of(
                             access,
                             &entry.endpoint.id,
