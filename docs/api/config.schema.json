@@ -643,6 +643,25 @@
       },
       "type": "object"
     },
+    "ChatDocuments": {
+      "additionalProperties": false,
+      "description": "Where the files of chats are read: one server of `toolServers`, which every agent of a chat then has as `chat-documents`.",
+      "properties": {
+        "server": {
+          "description": "The id of a server in `toolServers` that takes the person's stamp (`personStamp`). The agents of a chat read it at its `url`, `/threads/` and the chat's id.",
+          "type": "string"
+        },
+        "url": {
+          "description": "The `http` or `https` URL at which the same server takes a file of a chat (`PUT`) and erases a chat (`DELETE`), with a `/` and the chat's id added.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "server",
+        "url"
+      ],
+      "type": "object"
+    },
     "CloudAgentLimit": {
       "additionalProperties": false,
       "description": "The limit of cloud agents per person, by tier (ADR 0131, decision 4). The names and numbers are the deployment's.",
@@ -4184,6 +4203,10 @@
         "parts": true
       },
       "description": "What the chat surface takes of a person's message beyond its words (ADR 0128)."
+    },
+    "chatDocuments": {
+      "$ref": "#/$defs/ChatDocuments",
+      "description": "The files people send in a chat, read by its agents with tools (ADR 0142, `docs/api/config/tools/chat-documents.md`). **Off unless the section is written**: absent, an agent gets a document itself, as any other file."
     },
     "cloudAgents": {
       "$ref": "#/$defs/CloudAgents",

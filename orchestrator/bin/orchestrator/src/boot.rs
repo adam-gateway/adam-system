@@ -487,6 +487,11 @@ fn with_relay<P: orch_ports::Ports>(
             .with_project_documents(&documents.server)
             .map_err(|e| invalid(e.to_string()))?;
     }
+    if let Some(documents) = &cfg.chat_documents {
+        relay = relay
+            .with_chat_documents(&documents.server)
+            .map_err(|e| invalid(e.to_string()))?;
+    }
     if people {
         // a person's URL is a stranger's: the client judges the URL and the address of every
         // connection, with the policy the bundle exposes (the broker's own)
@@ -717,6 +722,33 @@ fn with_documents(
     })
 }
 
+/// The server that takes the files of chats, when the file names one (ADR 0142).
+#[cfg(feature = "tool-relay")]
+fn chat_documents(cfg: &Config) -> Result<Option<orch_app::ChatDocumentService>, ConfigError> {
+    let Some(documents) = &cfg.chat_documents else {
+        return Ok(None);
+    };
+    let documents = orch_tools_mcp::HttpChatDocuments::new(&documents.url).map_err(|e| {
+        ConfigError::Invalid {
+            var: "chatDocuments",
+            reason: e.to_string(),
+        }
+    })?;
+    Ok(Some(orch_app::ChatDocumentService::new(documents)))
+}
+
+/// An agent would be told to read with tools it has not, so the process does not start.
+#[cfg(not(feature = "tool-relay"))]
+fn chat_documents(cfg: &Config) -> Result<Option<orch_app::ChatDocumentService>, ConfigError> {
+    match cfg.chat_documents {
+        None => Ok(None),
+        Some(_) => Err(ConfigError::Invalid {
+            var: "chatDocuments",
+            reason: "this build has no relay (Cargo feature `tool-relay`)".to_owned(),
+        }),
+    }
+}
+
 /// Who may use a shared Kombi, over the thread store's own pool.
 fn kombi_sharing(store: &PgStore) -> orch_app::KombiSharing {
     orch_app::KombiSharing::new(orch_store_postgres::PgCloudAgents::from_pool(
@@ -768,6 +800,8 @@ fn app_config_of(
         app_config.projects =
             Some(projects(cfg, store)?.with_line_agent(line_agent.map(orch_core::AgentId::new)));
     }
+    // Every role: a worker hands the files over and erases them.
+    app_config.chat_documents = chat_documents(cfg)?;
     // The roles people were last seen with (draft ADR amendment to ADR 0083): kept in the thread store's own
     // pool, and only where the deployment reads a roles claim: without one it cannot know roles and keeps none.
     // Every role: a schedule fires with the roles its owner still holds, not the ones they had when they made it.

@@ -186,6 +186,10 @@ pub struct Config {
     /// Not finished: leave it out until the page says what is built.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub projects: Option<Projects>,
+    /// The files people send in a chat, read by its agents with tools (ADR 0142, `docs/api/config/tools/chat-documents.md`).
+    /// **Off unless the section is written**: absent, an agent gets a document itself, as any other file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_documents: Option<ChatDocuments>,
     /// API keys in a person's chats (ADR 0141, `docs/api/config/people/key-pledges.md`). **Off unless the section is
     /// written**: absent, no key of the edge is let in, and `putKeyPledge` and `listKeyPledges` answer 404
     /// `key_pledges_off`.
@@ -3382,6 +3386,18 @@ pub struct ProjectDocuments {
     /// The `http` or `https` URL at which the same server erases a project that is deleted: `DELETE`, with a `/` and the
     /// project's id added.
     pub erase_url: String,
+}
+
+/// Where the files of chats are read: one server of `toolServers`, which every agent of a chat then has as `chat-documents`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatDocuments {
+    /// The id of a server in `toolServers` that takes the person's stamp (`personStamp`). The agents of a chat read it at its
+    /// `url`, `/threads/` and the chat's id.
+    pub server: String,
+    /// The `http` or `https` URL at which the same server takes a file of a chat (`PUT`) and erases a chat (`DELETE`), with a
+    /// `/` and the chat's id added.
+    pub url: String,
 }
 
 /// The model gateway's internal listener, which the orchestrator calls about a pledge, of a project or of an API key, and a

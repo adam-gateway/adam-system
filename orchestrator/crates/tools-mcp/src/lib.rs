@@ -27,7 +27,8 @@
 //! A server that takes **the person's stamp** (`toolServers[].personStamp`) is sent the headers of
 //! `stamp.rs` instead of a credential, on every request, or nothing at all.
 //!
-//! [`HttpProjectDocuments`] tells the same server that a shared project is gone.
+//! [`HttpProjectDocuments`] tells the same server that a shared project is gone, and [`HttpChatDocuments`] hands it the files
+//! of a chat.
 //!
 //! # Servers people name
 //!
@@ -92,6 +93,7 @@
 //! (`without_url`) before it is kept, so a secret in a person's URL path is in no log line, for the
 //! guarded client and for the deployment's.
 
+mod chat_documents;
 mod peer;
 mod project_documents;
 mod sign;
@@ -104,6 +106,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub use chat_documents::HttpChatDocuments;
 use orch_ports::{
     EgressPolicy, EgressRefusal, LOOKUP_TIMEOUT, LookupFailure, MAX_RESULT_BYTES,
     MAX_USER_SERVER_TOOLS, MAX_USER_TOOL_SCHEMA_BYTES, ToolCall, ToolCallOutput, ToolDef,

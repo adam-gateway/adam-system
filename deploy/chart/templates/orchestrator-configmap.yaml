@@ -392,6 +392,12 @@ data:
     {{- end }}
     {{- end }}
     {{- end }}
+    {{- /* Only when set (ADR 0142): the section's presence is the switch. */}}
+    {{- with .Values.orchestrator.chatDocuments.url }}
+    chatDocuments:
+      server: documents
+      url: {{ . | quote }}
+    {{- end }}
     {{- /* Only when set (ADR 0141): the section's presence is the switch. */}}
     {{- with .Values.orchestrator.keyPledges }}
     keyPledges:

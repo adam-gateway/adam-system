@@ -1040,6 +1040,7 @@ impl Checker<'_> {
         self.stamped_tool_servers(cfg);
         self.per_agent_tool_servers(cfg);
         self.project_documents(cfg);
+        self.chat_documents(cfg);
         self.auth(cfg);
     }
 
@@ -1408,6 +1409,10 @@ impl Checker<'_> {
                 .as_ref()
                 .is_some_and(|section| section.tool_servers.contains(&server.id))
                 && project_documents_of(cfg).is_none_or(|documents| documents.server != server.id)
+                && cfg
+                    .chat_documents
+                    .as_ref()
+                    .is_none_or(|documents| documents.server != server.id)
             {
                 self.invalid(
                     &here,
@@ -1422,22 +1427,48 @@ impl Checker<'_> {
         let Some(documents) = project_documents_of(cfg) else {
             return;
         };
+        self.document_server(cfg, "projects.documents.server", &documents.server);
+        self.document_url("projects.documents.eraseUrl", &documents.erase_url);
+    }
+
+    /// `chatDocuments`: a server that is told the person and the chat, and where it takes the files of one.
+    fn chat_documents(&mut self, cfg: &Config) {
+        let Some(documents) = &cfg.chat_documents else {
+            return;
+        };
+        self.document_server(cfg, "chatDocuments.server", &documents.server);
+        self.document_url("chatDocuments.url", &documents.url);
+        if let Some(i) = cfg
+            .tool_servers
+            .iter()
+            .position(|server| server.id == CHAT_DOCUMENTS)
+        {
+            self.invalid(
+                format!("toolServers[{i}].id"),
+                "is the name the files of a chat are read under (chatDocuments): give the server another",
+            );
+        }
+    }
+
+    fn document_server(&mut self, cfg: &Config, key: &str, id: &str) {
         if !cfg
             .tool_servers
             .iter()
-            .any(|server| server.id == documents.server && server.person_stamp)
+            .any(|server| server.id == id && server.person_stamp)
         {
             self.invalid(
-                "projects.documents.server",
+                key,
                 "is not the id of a server in toolServers with personStamp: it must know who asks",
             );
         }
-        if !is_plain_http_url(&documents.erase_url)
-            || Url::parse(&documents.erase_url)
-                .is_ok_and(|u| u.query().is_some() || u.fragment().is_some())
+    }
+
+    fn document_url(&mut self, key: &str, url: &str) {
+        if !is_plain_http_url(url)
+            || Url::parse(url).is_ok_and(|u| u.query().is_some() || u.fragment().is_some())
         {
             self.invalid(
-                "projects.documents.eraseUrl",
+                key,
                 "expected an absolute http:// or https:// URL with a host and no user name, password, query or fragment",
             );
         }
@@ -5510,6 +5541,9 @@ fn is_cluster_local_url(raw: &str) -> bool {
         None => false,
     }
 }
+
+/// The id of the server in a chat that reads its files (`orch_surface_thread_tools::CHAT_DOCUMENTS`).
+const CHAT_DOCUMENTS: &str = "chat-documents";
 
 /// The documents of shared projects, when the file has some.
 fn project_documents_of(cfg: &Config) -> Option<&crate::ProjectDocuments> {
