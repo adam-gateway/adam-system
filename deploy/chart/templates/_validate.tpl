@@ -1503,6 +1503,31 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- end -}}
 {{- end -}}
+{{- /* `push` (docs/api/config/people/push.md): the rules of the orchestrator's own check. Both keys are properties of the AWS secret, never values. */ -}}
+{{- $pu := .Values.orchestrator.push -}}
+{{- if not (kindIs "bool" $pu.enabled) -}}
+{{- fail (printf "orchestrator.push.enabled must be true or false, got %v" $pu.enabled) -}}
+{{- end -}}
+{{- if $pu.enabled -}}
+{{- if not (or (include "agentic.userSecrets" .) (include "agentic.secrets.openbao" .)) -}}
+{{- fail "orchestrator.push needs the secrets section (orchestrator.userSecrets.enabled, or orchestrator.secrets.store: openbao): the address of a device is sealed there" -}}
+{{- end -}}
+{{- if not .Values.externalSecrets.enabled -}}
+{{- fail "orchestrator.push needs externalSecrets.enabled: its keys are properties of the AWS secret" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $pu.addressKeyProperty) $pu.addressKeyProperty) -}}
+{{- fail "orchestrator.push needs addressKeyProperty: the property of the AWS secret that holds the key of the address digests (openssl rand -hex 32)" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $pu.webPush.vapidPrivateKeyProperty) $pu.webPush.vapidPrivateKeyProperty) -}}
+{{- fail "orchestrator.push.webPush needs vapidPrivateKeyProperty: the property of the AWS secret that holds the VAPID private key" -}}
+{{- end -}}
+{{- if eq $pu.addressKeyProperty $pu.webPush.vapidPrivateKeyProperty -}}
+{{- fail "orchestrator.push: addressKeyProperty and webPush.vapidPrivateKeyProperty name one property: they are two keys" -}}
+{{- end -}}
+{{- if not (and (kindIs "string" $pu.webPush.subject) (le (len $pu.webPush.subject) 256) (regexMatch "^(mailto:[^@[:space:]\"]+@[^@[:space:]\"]+|https://[^[:space:]\"]+)$" $pu.webPush.subject)) -}}
+{{- fail (printf "orchestrator.push.webPush.subject must be a mailto: or https: URI of at most 256 characters, got %v" $pu.webPush.subject) -}}
+{{- end -}}
+{{- end -}}
 {{- /* `person` (ADR 0064): the rules of the orchestrator's own check. Every key is a property of the AWS secret, never a value. */ -}}
 {{- $pe := .Values.orchestrator.person -}}
 {{- if not (kindIs "bool" $pe.enabled) -}}

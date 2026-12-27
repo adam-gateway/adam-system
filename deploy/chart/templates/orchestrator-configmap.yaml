@@ -452,6 +452,16 @@ data:
       {{- end }}
     {{- end }}
     {{- end }}
+    {{- /* Only when on: the default render has no `push` key. Both keys are file references. */}}
+    {{- with .Values.orchestrator.push }}
+    {{- if .enabled }}
+    push:
+      addressKey: { file: /run/secrets/orchestrator/push-address-key }
+      webPush:
+        vapidPrivateKey: { file: /run/secrets/orchestrator/push-vapid-private-key }
+        subject: {{ .webPush.subject | quote }}
+    {{- end }}
+    {{- end }}
     {{- with .Values.orchestrator.links.githubApps }}
     {{- if .connectPage }}
     links:
