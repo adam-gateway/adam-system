@@ -67,7 +67,8 @@ pub fn compress_chat_lists(router: Router) -> Router {
     router.layer(from_fn(compress))
 }
 
-/// Compresses the answer of a list. Any other answer, and an answer of unknown or great length, passes as it came.
+/// Compresses the answer of a list. Any other answer, and one of great length, passes as it came. A list in compact keys
+/// states no length, so it is read first: a page of rows, which the handler held whole already.
 async fn compress(request: Request, next: Next) -> Response {
     let list = is_list(request.uri().path());
     let wanted = list && takes_gzip(request.headers());
@@ -78,12 +79,12 @@ async fn compress(request: Request, next: Next) -> Response {
     response
         .headers_mut()
         .append(VARY, HeaderValue::from_static("accept-encoding"));
-    let known = response.body().size_hint().exact();
+    let least = response.body().size_hint().lower();
     if !wanted
         || response.status() != StatusCode::OK
         || !response.headers().contains_key(CONTENT_TYPE)
         || response.headers().contains_key(CONTENT_ENCODING)
-        || known.is_none_or(|length| length > MAX_BYTES)
+        || least > MAX_BYTES
     {
         return response;
     }
@@ -91,7 +92,7 @@ async fn compress(request: Request, next: Next) -> Response {
     let Ok(plain) = to_bytes(body, usize::MAX).await else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    if plain.len() < MIN_BYTES {
+    if plain.len() < MIN_BYTES || plain.len() as u64 > MAX_BYTES {
         return Response::from_parts(parts, Body::from(plain));
     }
     match gzip(&plain) {
