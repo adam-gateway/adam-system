@@ -82,7 +82,14 @@ allow = [
 # The workspace's own crates carry the repository's licence; `clarify` names each, so that the check
 # reads a licence for every package rather than guessing from a manifest field.
 confidence-threshold = 0.93
-exceptions = []
+# Two permissive licences, each for one package and no other, both under the shell of `command-runner` (ADR 0143). Allowed by
+# the owner on 2026-12-27.
+exceptions = [
+  # CPython's own licence: the Python that a quick command runs.
+  { crate = "bashkit-cpython-wasm", allow = ["Python-2.0"] },
+  # bzip2's own licence, in its port to Rust: `tar` and `bzip2` of a quick command.
+  { crate = "libbz2-rs-sys", allow = ["bzip2-1.0.6"] },
+]
 
 [sources]
 unknown-registry = "deny"
