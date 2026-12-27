@@ -14,6 +14,7 @@ Other code reaches the files too:
 
 - A thread delete (`erase_and_purge`) removes the owner's files of each deleted thread.
 - `erase_person_files(owner)` removes every file of one account. The account erase calls it once its rows are gone.
+- The tools of a chat's agent list and open the files through `App::chat_files` and `App::read_chat_file` (`src/app/chat_files.rs`): what the people sent and what the agents handed over, each read at the keys of that thread and its owner. They check no person: the caller already holds the thread's record. Tests: `tests/chat_files.rs`.
 - A fork copies, for the person who forks, each file its copied messages name (`copy_person_files_to_fork`).
 
 ## A voice note, for the agent

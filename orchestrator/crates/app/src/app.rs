@@ -23,7 +23,9 @@ mod attachments;
 mod commit;
 mod forks;
 pub use attachments::{AttachmentRefusal, StoredAttachment};
+mod chat_files;
 mod person_files;
+pub use chat_files::{CHAT_FILE_WINDOW, ChatFile, ChatFileBy, ChatFiles};
 pub use person_files::PersonFile;
 mod thread_artifacts;
 pub use thread_artifacts::{
