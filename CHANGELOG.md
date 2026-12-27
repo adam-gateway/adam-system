@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.69.0](https://github.com/vymalo/another-agentic-system/compare/v0.68.0...v0.69.0) (2026-12-27)
+
+
+### Features
+
+* **app:** a changed deployment reaches the cloud agents made before it ([#1426](https://github.com/vymalo/another-agentic-system/issues/1426)) ([7dfd6a3](https://github.com/vymalo/another-agentic-system/commit/7dfd6a39a3c6e49e3773a4772b96d36fd4c14b0f))
+
+
+### Tests
+
+* **api:** give the invitation of the off test a real id ([#1430](https://github.com/vymalo/another-agentic-system/issues/1430)) ([44a0589](https://github.com/vymalo/another-agentic-system/commit/44a058934d780c7485cc91dff3111f1f112edea6))
+* **e2e:** compare the times of an export as times ([#1428](https://github.com/vymalo/another-agentic-system/issues/1428)) ([3d8c01d](https://github.com/vymalo/another-agentic-system/commit/3d8c01dbad7ca1e99fed7c9b9e0dab22318a3735))
+
 ## [0.68.0](https://github.com/vymalo/another-agentic-system/compare/v0.67.0...v0.68.0) (2026-12-27)
 
 
