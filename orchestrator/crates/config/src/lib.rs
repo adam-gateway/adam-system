@@ -89,11 +89,12 @@ pub use types::{
     RetentionAge, RetentionFiles, Role, SecretRef, SecretStoreKind, Server, ServerAgentListener,
     ServerAgentTls, ServerAgentVerify, ServerAgentVerifyRedis, ServerInternal, Sharing,
     SharingMode, SharingPublic, SharingRateLimit, SharingRateLimitBackend, SharingRateLimitRedis,
-    Signup, SignupHook, SignupMode, SplitScope, Steps, SuggestionsTask, Surface, Tasks,
-    ThreadTools, TitleTask, ToolServer, ToolServerProtocol, ToolServerSigning, TranscriptionTask,
-    Ui, UrlRef, Usage, UsageModelPrice, UsagePrices, UsageSandboxPrice, UserSecretKey, UserSecrets,
-    UserSecretsOpenbao, UserSecretsPg, UserToolServers, UserToolServersEgress,
-    UserToolServersOauth, WebhookGeneric, WebhookGithub, WebhookGithubApps, Webhooks,
+    Signup, SignupHook, SignupMode, SignupOwnAgents, SplitScope, Steps, SuggestionsTask, Surface,
+    Tasks, ThreadTools, TitleTask, ToolServer, ToolServerProtocol, ToolServerSigning,
+    TranscriptionTask, Ui, UrlRef, Usage, UsageModelPrice, UsagePrices, UsageSandboxPrice,
+    UserSecretKey, UserSecrets, UserSecretsOpenbao, UserSecretsPg, UserToolServers,
+    UserToolServersEgress, UserToolServersOauth, WebhookGeneric, WebhookGithub, WebhookGithubApps,
+    Webhooks,
 };
 
 /// The version of the file's format this build reads.

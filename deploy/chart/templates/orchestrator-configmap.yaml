@@ -413,6 +413,9 @@ data:
       {{- if not (kindIs "invalid" .inviteDays) }}
       inviteDays: {{ int64 .inviteDays }}
       {{- end }}
+      {{- if not (kindIs "invalid" .ownAgents) }}
+      ownAgents: {{ .ownAgents }}
+      {{- end }}
       {{- if .hook.url }}
       hook:
         url: {{ .hook.url | quote }}

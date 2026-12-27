@@ -280,8 +280,8 @@ pub fn build_with_cloud_agents(
         config = config.with_form(kind, form.clone());
     }
     if let Some(cloud) = cloud {
-        if let Some(form) = &cloud.folder_form {
-            config = config.with_form(AgentKind::Folder, form.clone());
+        for (kind, form) in &cloud.forms {
+            config = config.with_cloud_agent_form(*kind, form.clone());
         }
         config = config.with_cloud_agent_models(
             cloud

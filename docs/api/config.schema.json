@@ -747,7 +747,7 @@
             "additionalProperties": true,
             "type": "object"
           },
-          "description": "The platform's agent form of each kind a person may make, at least one. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's. **Every form carries `idleTimeout`** (ADR 0132): a string such as `10m`, `^[1-9][0-9]*[smh]$`, from `1m` to `24h`. It is passed to the platform unchanged and a person's input never sets it.",
+          "description": "The platform's agent form of each kind a person may make, at least one. The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, `model` and the folder's `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's. A `coder` form names `agent.runPodSizeClass` and `agent.githubAccount`, and never a GitHub App: it would be everybody's. **Every form carries `idleTimeout`** (ADR 0132): a string such as `10m`, `^[1-9][0-9]*[smh]$`, from `1m` to `24h`. It is passed to the platform unchanged and a person's input never sets it.",
           "type": "object"
         },
         "limit": {
@@ -3156,6 +3156,10 @@
           "$ref": "#/$defs/SignupMode",
           "default": "invite_only",
           "description": "How people are let in: `invite_only` (the default) or `verify`."
+        },
+        "ownAgents": {
+          "$ref": "#/$defs/SignupOwnAgents",
+          "description": "Which of a person's own agents need a proof with `mode: verify`: `every` (the default) or `commands`, which lets a cloud agent of the kind `folder` run without one. Refused with `invite_only`, which asks for no proof."
         }
       },
       "type": "object"
@@ -3192,6 +3196,14 @@
       "enum": [
         "invite_only",
         "verify"
+      ],
+      "type": "string"
+    },
+    "SignupOwnAgents": {
+      "description": "Which of a person's own agents need a proof with `signup.mode: verify` (`signup.ownAgents`). Closed.",
+      "enum": [
+        "every",
+        "commands"
       ],
       "type": "string"
     },

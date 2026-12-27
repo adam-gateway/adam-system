@@ -6,6 +6,7 @@
 |---|---|
 | `mode` | `verify` (the default here) or `invite_only` |
 | `inviteDays` | `inviteDays`, 1 to 90. `null` is not written |
+| `ownAgents` | `ownAgents`: `every` or `commands`, for `verify` alone. `null` is not written |
 | `hook.url` | `hook.url`, an `https` URL. `verify` needs it |
 | `hook.secretProperty` | `hook.secret`, a file. At least 32 bytes, and the service behind the URL has the same value |
 | `hook.timeoutMs` | `hook.timeoutMs`, 100 to 10000. `null` is not written |

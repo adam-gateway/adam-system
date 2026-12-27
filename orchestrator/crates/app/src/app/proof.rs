@@ -7,7 +7,8 @@
 //!
 //! # Which agents need a proof
 //!
-//! - An agent of the person's own: a cloud agent they made, or one the deployment makes for each person.
+//! - An agent of the person's own: a cloud agent they made, or one the deployment makes for each person. With
+//!   [`ProofSettings::for_commands_only`] a cloud agent of the kind `folder` is not one of them.
 //! - Every agent whose live card (or, for a card that says nothing, the operator's `agents[].sandbox`) does
 //!   not declare the environment `none`. An agent that declares nothing needs one: the operator states
 //!   `none` for the agents that only talk.
@@ -34,7 +35,9 @@ use std::pin::Pin;
 use std::sync::Arc;
 
 use jiff::Timestamp;
-use orch_core::{AgentId, CloudAgentId, SandboxDeclaration, ThreadRecord, Unproven, UserId};
+use orch_core::{
+    AgentId, CloudAgentId, CloudAgentKind, SandboxDeclaration, ThreadRecord, Unproven, UserId,
+};
 use orch_ports::{AgentEndpoint, Clock as _, Ports, SignupError, SignupProofs};
 use orch_signup_hook::{FirstRun, FirstRunHook, Verdict};
 
@@ -82,6 +85,7 @@ impl<S: SignupProofs> ProofStore for S {
 pub struct ProofSettings {
     store: Arc<dyn ProofStore>,
     hook: Arc<dyn FirstRunHook>,
+    commands_only: bool,
 }
 
 impl ProofSettings {
@@ -90,7 +94,16 @@ impl ProofSettings {
         ProofSettings {
             store: Arc::new(store),
             hook,
+            commands_only: false,
         }
+    }
+
+    /// Lets a person use a cloud agent of the kind `folder` they made without a proof (`signup.ownAgents:
+    /// commands`): the deployment says that its folder form makes an agent that runs no commands.
+    #[must_use]
+    pub fn for_commands_only(mut self) -> Self {
+        self.commands_only = true;
+        self
     }
 }
 
@@ -139,7 +152,10 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         agent: &AgentId,
     ) -> Result<(), AppError> {
-        if self.cfg.proof.is_none() || !self.is_persons_own(agent) {
+        if self.cfg.proof.is_none()
+            || !self.is_persons_own(agent)
+            || self.runs_no_commands(agent).await?
+        {
             return Ok(());
         }
         match self.unproven(access, who).await? {
@@ -161,7 +177,11 @@ impl<P: Ports> App<P> {
         agent: &AgentId,
         endpoint: &AgentEndpoint,
     ) -> Result<bool, AppError> {
-        if !self.is_persons_own(agent) {
+        if self.is_persons_own(agent) {
+            if self.runs_no_commands(agent).await? {
+                return Ok(false);
+            }
+        } else {
             let declared =
                 self.declared_sandbox(endpoint)
                     .await
@@ -180,6 +200,24 @@ impl<P: Ports> App<P> {
     /// person.
     fn is_persons_own(&self, agent: &AgentId) -> bool {
         CloudAgentId::parse(agent.as_str()).is_ok() || self.provisioned_per_person(agent)
+    }
+
+    /// Whether `agent`, one of the person's own, is a cloud agent the deployment lets run without a proof. An
+    /// agent whose row is not found is none: it needs the proof.
+    ///
+    /// # Errors
+    /// The store's failures: a person is never let through because the kind could not be read.
+    async fn runs_no_commands(&self, agent: &AgentId) -> Result<bool, AppError> {
+        if !self.cfg.proof.as_ref().is_some_and(|s| s.commands_only) {
+            return Ok(false);
+        }
+        let Some(kombis) = &self.cfg.kombi_models else {
+            return Ok(false);
+        };
+        Ok(match kombis.kind_of(agent.as_str()).await? {
+            Some(CloudAgentKind::Folder) => true,
+            Some(CloudAgentKind::Coder) | None => false,
+        })
     }
 
     /// Asks the hook about `person` and records an `allow`.

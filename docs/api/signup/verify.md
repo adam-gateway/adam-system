@@ -16,10 +16,21 @@ The hook is required: without it the file is refused (exit 78). People may be na
 
 ## Which agents need a proof
 
-- An agent of the person's own: a cloud agent, or one the deployment makes for each person.
+- An agent of the person's own: a cloud agent, or one the deployment makes for each person. [A setting](#a-persons-own-agents) leaves out those that run no commands.
 - Any agent that doesn't declare `none` as its sandbox environment, on its card or in the operator's `agents[].sandbox`. An agent that declares nothing needs a proof.
 
 **Before you turn it on, state `sandbox: { environment: none }` for your chat agents** whose cards say nothing.
+
+## A person's own agents
+
+`signup.ownAgents` says which of them need a proof:
+
+| Value | Needs a proof |
+|---|---|
+| `every` (default) | every one |
+| `commands` | every one but a cloud agent of the kind `folder`. So a person's coder waits for the proof and their other agents don't |
+
+Write `commands` only when your `cloudAgents.forms.folder` makes an agent that runs no commands. The orchestrator reads the kind from its own row. When it can't read it, the message is refused. With `invite_only` the key is refused (exit 78).
 
 ## What happens
 

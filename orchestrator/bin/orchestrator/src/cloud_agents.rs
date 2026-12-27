@@ -12,7 +12,7 @@
 //! **Which roles build it.** Only a process that serves routes (`all`, `control-plane`): the procedures are the
 //! control plane's, and a worker builds nothing for them.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use adam_host::Role;
 #[cfg(not(feature = "provisioner-platform"))]
@@ -40,10 +40,9 @@ pub struct CloudAgentsSettings {
     /// authenticator that copies the stamp into the `Principal` reads.
     #[allow(dead_code)]
     pub tier_header: Option<String>,
-    /// `cloudAgents.forms.folder`: the platform's form of a folder agent, to which the person's text is
-    /// merged. `None` when the section names no folder form.
+    /// `cloudAgents.forms`: the platform's form of each kind, to which the person's text is merged.
     #[cfg_attr(not(feature = "provisioner-platform"), allow(dead_code))]
-    pub folder_form: Option<serde_json::Value>,
+    pub forms: BTreeMap<CloudAgentKind, serde_json::Value>,
     /// `cloudAgents.models`, as the platform wants them: the id, the endpoint and the alias.
     #[cfg_attr(not(feature = "provisioner-platform"), allow(dead_code))]
     pub platform_models: Vec<(String, String, String)>,
@@ -61,16 +60,19 @@ impl CloudAgentsSettings {
         let Some(section) = valid.config.cloud_agents.as_ref() else {
             return Ok(None);
         };
-        let kinds: BTreeSet<CloudAgentKind> = section
+        let forms: BTreeMap<CloudAgentKind, serde_json::Value> = section
             .forms
-            .keys()
-            .map(|kind| match kind {
-                orch_config::CloudAgentKindName::Folder => CloudAgentKind::Folder,
-                orch_config::CloudAgentKindName::Coder => CloudAgentKind::Coder,
+            .iter()
+            .map(|(kind, form)| {
+                let kind = match kind {
+                    orch_config::CloudAgentKindName::Folder => CloudAgentKind::Folder,
+                    orch_config::CloudAgentKindName::Coder => CloudAgentKind::Coder,
+                };
+                (kind, serde_json::Value::Object(form.clone()))
             })
             .collect();
         let offer = CloudAgentOffer {
-            kinds,
+            kinds: forms.keys().copied().collect(),
             models: section.models.iter().map(|m| m.id.clone()).collect(),
             tool_servers: section.tool_servers.iter().cloned().collect(),
             per_agent_tool_servers: valid
@@ -125,10 +127,7 @@ impl CloudAgentsSettings {
             tool_server_names,
             limits,
             tier_header,
-            folder_form: section
-                .forms
-                .get(&orch_config::CloudAgentKindName::Folder)
-                .map(|form| serde_json::Value::Object(form.clone())),
+            forms,
             platform_models: section
                 .models
                 .iter()
