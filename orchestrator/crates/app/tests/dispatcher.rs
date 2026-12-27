@@ -328,18 +328,18 @@ async fn transport_text_reaches_the_outbox_and_never_the_chat() {
 }
 
 #[tokio::test]
-async fn an_agent_that_does_not_start_is_tried_three_times_and_the_chat_says_what_to_do() {
+async fn an_agent_that_does_not_start_is_tried_five_times_and_the_chat_says_what_to_do() {
     let w = World::new();
     w.agent.fail_next_sends(10, || {
         AgentError::not_started().with_source(std::io::Error::other("HTTP 503"))
     });
     let app = w.app();
     let mut cfg = fast();
-    cfg.max_attempts = 5;
+    cfg.max_attempts = 8;
     let run = spawn_dispatcher(&app, cfg, "d1");
     let t = create(&app, &alice(), "plain", "echo asleep").await;
     wait_state(&app, &alice(), t.id, ThreadState::Blocked).await;
-    assert_eq!(w.agent.sends().len(), 3);
+    assert_eq!(w.agent.sends().len(), 5);
     let ev = events(&app, &alice(), t.id).await;
     match &ev[1].body {
         EventBody::Error(e) => {
