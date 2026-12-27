@@ -25,7 +25,7 @@ use super::{App, AttachmentRefusal};
 use crate::Requester;
 use crate::dispatcher::{canonical_media_type, clean_filename, person_file_type};
 use crate::error::AppError;
-use orch_authz::Permission;
+use orch_authz::{Access, Permission};
 
 /// A file a person uploaded: what the port keeps, as a client names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -42,9 +42,43 @@ pub struct PersonFile {
     pub filename: Option<String>,
 }
 
+/// The name a client gives the parts of a file it sends in pieces. A joined file takes away the parts
+/// that carry it, and never a file the person attached under a name of its own.
+pub const PART_NAME: &str = "upload.part";
+
+/// The most parts one file is joined of.
+pub const MAX_PARTS: usize = 64;
+
+/// A file sent in parts: what [`App::join_person_file`] makes one file of.
+#[derive(Debug, Clone, Copy)]
+pub struct PartsOfFile<'a> {
+    /// The hashes of the parts, in order.
+    pub parts: &'a [String],
+    /// The hash of the whole file.
+    pub sha256: &'a str,
+    /// The file's name, a hint as in an upload.
+    pub filename: Option<&'a str>,
+    /// The file's type, a hint as in an upload.
+    pub media_type: Option<&'a str>,
+}
+
+/// What joining the parts of a file came to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum JoinedFile {
+    /// The file is kept.
+    Kept(PersonFile),
+    /// These parts are not there, each named once. Nothing was kept.
+    Missing(Vec<String>),
+}
+
 /// The account segment of a requester: the hash of their user key.
 fn account_of(user: &UserId) -> AccountSegment {
     AccountSegment::of(user.as_str())
+}
+
+/// Whether a kept file is a part of one that comes in pieces, by the name its client gave it.
+fn is_part(meta: &ArtifactMeta) -> bool {
+    meta.filename.as_deref() == Some(PART_NAME)
 }
 
 /// The key of file `sha256` in `thread` for `user`, or the refusal for a hash that is not one.
@@ -232,6 +266,21 @@ impl<P: Ports> App<P> {
         }
         let user = &self.files_of(&access, thread, true).await?;
         self.own_or_unknown_thread(user, thread).await?;
+        self.keep_person_file(&access, user, thread, (filename, media_type), bytes, 0)
+            .await
+    }
+
+    /// Keeps `bytes` as a file of `user` in `thread`, whose right to it the caller checked. `freed` bytes
+    /// of the person's files go away right after, so the storage limit does not count them twice.
+    async fn keep_person_file(
+        &self,
+        access: &Access<'_>,
+        user: &UserId,
+        thread: ThreadId,
+        (filename, media_type): (Option<&str>, Option<&str>),
+        bytes: &[u8],
+        freed: u64,
+    ) -> Result<PersonFile, AppError> {
         let max = self.attachment_limit();
         if bytes.is_empty() {
             return Err(AttachmentRefusal::Empty.into());
@@ -255,13 +304,15 @@ impl<P: Ports> App<P> {
         let key = PersonFileKey::new(account_of(user), id);
         // Over a `fileStorage` rule the file is refused before it is kept. The same bytes again are one file
         // (the port is idempotent by content): they add nothing, so they are never refused for size.
-        if self.limits_on()
+        let added = (bytes.len() as u64).saturating_sub(freed);
+        if added > 0
+            && self.limits_on()
             && Box::pin(self.ports.files().head(&key))
                 .await
                 .map_err(port_error)?
                 .is_none()
         {
-            Box::pin(self.check_file_storage(&access, user, bytes.len() as u64)).await?;
+            Box::pin(self.check_file_storage(access, user, added)).await?;
         }
         self.ports
             .files()
@@ -275,6 +326,114 @@ impl<P: Ports> App<P> {
             media_type,
             filename,
         })
+    }
+
+    /// Makes one file of parts the caller uploaded to `thread` before, each a file of its own
+    /// ([`store_person_file`](Self::store_person_file)). A network that breaks off a long upload then
+    /// costs one part, not the file. Needs `thread.write`.
+    ///
+    /// The parts that are not there are answered, and nothing is kept: the client sends them and asks
+    /// again. Asked again once the file is kept, it answers that file, so a lost answer costs nothing.
+    /// The parts named [`PART_NAME`] are removed afterwards; one that stays behind goes with its thread.
+    ///
+    /// # Errors
+    /// Those of [`store_person_file`](Self::store_person_file), and [`AppError::Invalid`] for a hash
+    /// that is not one, for fewer than 2 or more than [`MAX_PARTS`] parts, and for parts that do not hash
+    /// to the file.
+    pub async fn join_person_file(
+        &self,
+        who: &impl Requester,
+        thread: ThreadId,
+        whole: PartsOfFile<'_>,
+    ) -> Result<JoinedFile, AppError> {
+        let access = self.access(who);
+        if !access.has(Permission::ThreadWrite) {
+            return Err(AppError::missing_permission(Permission::ThreadWrite));
+        }
+        if !(2..=MAX_PARTS).contains(&whole.parts.len()) {
+            return Err(AppError::Invalid(format!(
+                "a file is joined of 2 to {MAX_PARTS} parts"
+            )));
+        }
+        let user = &self.files_of(&access, thread, true).await?;
+        self.own_or_unknown_thread(user, thread).await?;
+        let key = key_of(user, thread, whole.sha256)?;
+        let parts = whole
+            .parts
+            .iter()
+            .map(|part| key_of(user, thread, part))
+            .collect::<Result<Vec<_>, _>>()?;
+        let files = self.ports.files();
+
+        if let Some(kept) = files.head(&key).await.map_err(port_error)? {
+            self.remove_parts(&key, &parts).await;
+            return Ok(JoinedFile::Kept(PersonFile {
+                id: *key.id(),
+                sha256: key.id().sha256_hex(),
+                size: kept.size,
+                media_type: kept.media_type,
+                filename: kept.filename,
+            }));
+        }
+
+        // The sizes first, so that no byte is read for a file that is refused or not whole.
+        let max = self.attachment_limit();
+        let (mut size, mut freed) = (0_u64, 0_u64);
+        let mut missing = BTreeSet::new();
+        let mut seen = BTreeSet::new();
+        for part in &parts {
+            let Some(meta) = files.head(part).await.map_err(port_error)? else {
+                missing.insert(part.id().sha256_hex());
+                continue;
+            };
+            size = size.saturating_add(meta.size);
+            if seen.insert(part) && is_part(&meta) {
+                freed = freed.saturating_add(meta.size);
+            }
+        }
+        if size > max {
+            return Err(AttachmentRefusal::TooLarge { max }.into());
+        }
+        if !missing.is_empty() {
+            return Ok(JoinedFile::Missing(missing.into_iter().collect()));
+        }
+
+        let mut bytes = Vec::with_capacity(usize::try_from(size).unwrap_or_default());
+        for part in &parts {
+            // One that went since its size was read is missing after all.
+            let Some((_, piece)) = files.get(part, max).await.map_err(port_error)? else {
+                return Ok(JoinedFile::Missing(vec![part.id().sha256_hex()]));
+            };
+            bytes.extend_from_slice(&piece);
+        }
+        if ArtifactMeta::of("", None, &bytes).sha256 != *key.id().sha256() {
+            return Err(AppError::Invalid(
+                "the parts together are not the file with this hash".to_owned(),
+            ));
+        }
+        let hints = (whole.filename, whole.media_type);
+        let kept = self
+            .keep_person_file(&access, user, thread, hints, &bytes, freed)
+            .await?;
+        self.remove_parts(&key, &parts).await;
+        Ok(JoinedFile::Kept(kept))
+    }
+
+    /// Removes the parts a joined file no longer needs. The file is kept by now, so a part the store does
+    /// not give up is only logged: it goes with the thread's other files.
+    async fn remove_parts(&self, whole: &PersonFileKey, parts: &[PersonFileKey]) {
+        let files = self.ports.files();
+        for part in parts.iter().filter(|part| *part != whole) {
+            let removed = match files.head(part).await {
+                Ok(Some(meta)) if is_part(&meta) => files.delete(part).await,
+                Ok(_) => Ok(()),
+                Err(e) => Err(e),
+            };
+            if let Err(e) = removed {
+                tracing::warn!(thread = %part.thread(), error = %orch_core::report(&e),
+                    "a part of a joined file could not be removed");
+            }
+        }
     }
 
     /// The meta and the bytes of the caller's own file `sha256` of `thread`

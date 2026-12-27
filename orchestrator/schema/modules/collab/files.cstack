@@ -113,6 +113,29 @@ mutation procedure importThread(agentId: String, title: String?, data: Bytes, me
 mutation procedure uploadFile(threadId: Uuid, data: Bytes, mediaType: String?, filename: String?): PersonFile
   @allow(auth() != null)
 
+/// The parts of one file, sent one by one with `uploadFile` under the name `upload.part`: their hashes in
+/// order, and the hash of the whole file.
+type FileJoin {
+  parts String[]
+  sha256 String
+  mediaType String?
+  filename String?
+}
+
+/// The joined file, or the hashes of the parts that are not there. One of the two is always empty.
+type FileJoined {
+  file PersonFile?
+  missing String[]
+}
+
+// POST /api/files/{threadId}/join: makes one file of parts that `uploadFile` kept in the same thread, for a
+// client whose network breaks off a long upload. A part that is not there is named in `missing` and nothing
+// is kept: the client sends it and asks again. Asked again after the file was made, it answers the same file.
+// 2 to 64 parts; the whole is at most what one upload is, else `too_large`. 400 when the parts do not hash to
+// `sha256`. The parts are removed once the file is kept.
+mutation procedure joinFile(threadId: Uuid, body: FileJoin): FileJoined
+  @allow(auth() != null)
+
 // GET /api/files/{threadId}/{sha256}: the caller's own file
 procedure readFile(threadId: Uuid, sha256: String): FileFrame[]
   @allow(auth() != null)

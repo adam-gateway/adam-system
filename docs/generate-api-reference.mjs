@@ -46,7 +46,7 @@ const TOPICS = [
   ["sharing", "Sharing", null, ["chat/sharing.cstack"]],
   ["agui", "Running an agent (AG-UI)", null, ["chat/agui.cstack"]],
   ["export-and-artifacts", "Export and artifacts", null, [["chat/files.cstack", ["exportThread", "listThreadArtifacts", "readArtifact", "readSharedArtifact"]]]],
-  ["files", "Files and imports", null, [["chat/files.cstack", ["uploadAttachment", "importThread", "uploadFile", "readFile", "deleteFile", "deleteThreadFiles"]]]],
+  ["files", "Files and imports", null, [["chat/files.cstack", ["uploadAttachment", "importThread", "uploadFile", "joinFile", "readFile", "deleteFile", "deleteThreadFiles"]]]],
   ["public", "Without sign-in", null, ["public.cstack"]],
 ];
 
@@ -222,6 +222,7 @@ const WHAT = {
   readSharedArtifact: "Streams a file of a thread shared with the signed-in person, or says `file_erased` when the age sweep removed it.",
   uploadAttachment: "Keeps a file the person sends to one of their threads, and returns its reference.",
   uploadFile: "Keeps a file the person attaches to a message, and returns its id.",
+  joinFile: "Makes one file of parts the person uploaded before, or names the parts that are missing.",
   readFile: "Streams one of the person's own files.",
   deleteFile: "Deletes one of the person's own files.",
   deleteThreadFiles: "Deletes every file the person put in a thread.",

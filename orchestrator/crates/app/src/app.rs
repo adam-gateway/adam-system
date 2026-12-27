@@ -29,7 +29,7 @@ mod person_files;
 pub use chat_files::{
     CHAT_FILE_WINDOW, ChatFile, ChatFileBy, ChatFiles, KeepFileError, NewChatFile,
 };
-pub use person_files::PersonFile;
+pub use person_files::{JoinedFile, MAX_PARTS, PART_NAME, PartsOfFile, PersonFile};
 mod thread_artifacts;
 pub use thread_artifacts::{
     ARTIFACT_LIST_WINDOW, ThreadArtifact, ThreadArtifactVersion, ThreadArtifacts, fold_artifacts,

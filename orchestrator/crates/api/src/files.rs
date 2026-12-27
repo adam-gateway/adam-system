@@ -5,6 +5,8 @@
 //!   deployment's cap before a byte over it is buffered. The type is `Content-Type` and the name
 //!   `Content-Disposition`'s `filename`, both optional and both hints: the application reads the
 //!   type from the bytes. The answer names the file by id and never by a URL.
+//! - `POST /api/files/{threadId}/join`: one file of parts that were uploaded one by one, for a network
+//!   that breaks off a long upload. It answers the file, or which parts are missing.
 //! - `GET /api/files/{threadId}/{sha256}`: the caller's own file, sent as an attachment.
 //! - `DELETE /api/files/{threadId}/{sha256}` and `DELETE /api/files/{threadId}`: one file, or every
 //!   file of the thread the caller uploaded.
@@ -17,12 +19,14 @@ use axum::body::Body;
 use axum::extract::{Path, Request, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use orch_app::{JoinedFile, PartsOfFile};
 use orch_ports::{Ports, Principal};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::ApiState;
 use crate::artifacts::attachment_disposition;
 use crate::attachments::{content_length, content_type, file_name, read_body, too_large};
+use crate::extract::ApiJson;
 use crate::problem::ApiError;
 use crate::routes::parse_thread_id;
 
@@ -36,6 +40,36 @@ struct FileAnswer {
     media_type: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     filename: Option<String>,
+}
+
+impl From<orch_app::PersonFile> for FileAnswer {
+    fn from(kept: orch_app::PersonFile) -> Self {
+        FileAnswer {
+            file_id: kept.id.to_string(),
+            sha256: kept.sha256,
+            size: kept.size,
+            media_type: kept.media_type,
+            filename: kept.filename,
+        }
+    }
+}
+
+/// The parts of one file, by their hashes.
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct JoinBody {
+    parts: Vec<String>,
+    sha256: String,
+    media_type: Option<String>,
+    filename: Option<String>,
+}
+
+/// The joined file, or the parts that are not there.
+#[derive(Debug, Serialize)]
+struct JoinAnswer {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    file: Option<FileAnswer>,
+    missing: Vec<String>,
 }
 
 /// A file is read by its owner's own device and never shared or cached by anything between.
@@ -71,17 +105,38 @@ pub(crate) async fn upload_file<P: Ports>(
             &bytes,
         )
         .await?;
-    Ok((
-        StatusCode::CREATED,
-        axum::Json(FileAnswer {
-            file_id: kept.id.to_string(),
-            sha256: kept.sha256,
-            size: kept.size,
-            media_type: kept.media_type,
-            filename: kept.filename,
-        }),
-    )
-        .into_response())
+    Ok((StatusCode::CREATED, axum::Json(FileAnswer::from(kept))).into_response())
+}
+
+/// `POST /api/files/{threadId}/join`: one file of the parts that were uploaded before.
+pub(crate) async fn join_file<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(thread): Path<String>,
+    ApiJson(body): ApiJson<JoinBody>,
+) -> Result<Response, ApiError> {
+    let thread = parse_thread_id(&thread)?;
+    let whole = PartsOfFile {
+        parts: &body.parts,
+        sha256: &body.sha256,
+        filename: body.filename.as_deref(),
+        media_type: body.media_type.as_deref(),
+    };
+    let answer = match state
+        .app
+        .join_person_file(&principal, thread, whole)
+        .await?
+    {
+        JoinedFile::Kept(file) => JoinAnswer {
+            file: Some(file.into()),
+            missing: Vec::new(),
+        },
+        JoinedFile::Missing(missing) => JoinAnswer {
+            file: None,
+            missing,
+        },
+    };
+    Ok(axum::Json(answer).into_response())
 }
 
 /// `GET /api/files/{threadId}/{sha256}`.

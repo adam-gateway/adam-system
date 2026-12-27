@@ -981,6 +981,7 @@ pub fn router_with_surfaces<P: Ports>(
             "/api/files/{thread_id}",
             post(files::upload_file::<P>).delete(files::delete_thread_files::<P>),
         )
+        .route("/api/files/{thread_id}/join", post(files::join_file::<P>))
         .route(
             "/api/files/{thread_id}/{sha256}",
             get(files::read_file::<P>).delete(files::delete_file::<P>),

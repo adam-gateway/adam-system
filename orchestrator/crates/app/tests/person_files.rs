@@ -8,8 +8,8 @@ mod support;
 use std::sync::Arc;
 
 use orch_app::{
-    App, AppConfig, AppError, AttachmentRefusal, FileLimits, ForkAt, ForkRequest, LimitsSettings,
-    NewThread, Policy, RoleGrant,
+    App, AppConfig, AppError, AttachmentRefusal, FileLimits, ForkAt, ForkRequest, JoinedFile,
+    LimitsSettings, MAX_PARTS, NewThread, PART_NAME, PartsOfFile, Policy, RoleGrant,
 };
 use orch_core::{Actor, EventBody, MessagePart, ThreadId, ThreadState, UserId, UserMessageData};
 use orch_ports::memory::{
@@ -700,4 +700,143 @@ async fn without_a_file_storage_rule_nothing_is_counted() {
     app.store_person_file(&alice, t.id, None, Some("image/png"), PNG)
         .await
         .unwrap();
+}
+
+/// The hash of some bytes, as a call names it.
+fn hash(bytes: &[u8]) -> String {
+    FileId::new(device_thread(), sha(bytes)).sha256_hex()
+}
+
+/// Asks for the file `whole` made of `parts`, as a PNG with a name.
+async fn join(
+    app: &App<Ports>,
+    who: &Principal,
+    thread: ThreadId,
+    parts: &[&[u8]],
+    whole: &[u8],
+) -> Result<JoinedFile, AppError> {
+    let parts: Vec<String> = parts.iter().map(|part| hash(part)).collect();
+    let file = PartsOfFile {
+        parts: &parts,
+        sha256: &hash(whole),
+        filename: Some("shot.png"),
+        media_type: Some("image/png"),
+    };
+    app.join_person_file(who, thread, file).await
+}
+
+async fn send_part(app: &App<Ports>, who: &Principal, thread: ThreadId, part: &[u8]) {
+    app.store_person_file(who, thread, Some(PART_NAME), None, part)
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_file_sent_in_parts_becomes_one_file_and_a_broken_upload_goes_on() {
+    let w = World::new();
+    let files = MemoryPersonFiles::new();
+    let app = app_over(&w, files.clone());
+    let alice = person("alice@example.com");
+    let t = app.create_thread(&alice, new_thread()).await.unwrap().id;
+    let (a, b) = PNG.split_at(10);
+
+    // The network broke after the first part: the answer names the one to send, and nothing is kept.
+    send_part(&app, &alice, t, a).await;
+    assert_eq!(
+        join(&app, &alice, t, &[a, b], PNG).await.unwrap(),
+        JoinedFile::Missing(vec![hash(b)])
+    );
+    assert_eq!(files.len(), 1);
+
+    send_part(&app, &alice, t, b).await;
+    let first = join(&app, &alice, t, &[a, b], PNG).await.unwrap();
+    let JoinedFile::Kept(kept) = &first else {
+        panic!("{first:?}");
+    };
+    // It is what one upload would have made: the type is read from the whole.
+    assert_eq!(kept.media_type, "image/png");
+    assert_eq!(kept.filename.as_deref(), Some("shot.png"));
+    assert_eq!(kept.sha256, hash(PNG));
+    let (_, bytes) = app.read_person_file(&alice, t, &hash(PNG)).await.unwrap();
+    assert_eq!(&bytes[..], PNG);
+    assert_eq!(files.len(), 1, "the parts are gone");
+
+    // The answer was lost: asked again, it is the same file.
+    assert_eq!(join(&app, &alice, t, &[a, b], PNG).await.unwrap(), first);
+}
+
+#[tokio::test]
+async fn parts_that_are_not_the_file_are_refused_and_a_file_of_the_person_is_never_taken_as_a_part()
+{
+    let w = World::new();
+    let files = MemoryPersonFiles::new();
+    let app = app_over(&w, files.clone());
+    let alice = person("alice@example.com");
+    let t = app.create_thread(&alice, new_thread()).await.unwrap().id;
+    let (a, b) = PNG.split_at(10);
+    // The first part is also a file the person attached.
+    app.store_person_file(&alice, t, Some("mine.bin"), None, a)
+        .await
+        .unwrap();
+    send_part(&app, &alice, t, b).await;
+
+    // In another order they are another file.
+    assert!(matches!(
+        join(&app, &alice, t, &[b, a], PNG).await,
+        Err(AppError::Invalid(_))
+    ));
+    assert_eq!(files.len(), 2);
+
+    let joined = join(&app, &alice, t, &[a, b], PNG).await.unwrap();
+    assert!(matches!(joined, JoinedFile::Kept(_)));
+    assert!(app.read_person_file(&alice, t, &hash(a)).await.is_ok());
+    assert!(app.read_person_file(&alice, t, &hash(b)).await.is_err());
+
+    // One part, or too many, is no file in parts.
+    let many = vec![a; MAX_PARTS + 1];
+    for parts in [&[a][..], &many] {
+        assert!(matches!(
+            join(&app, &alice, t, parts, PNG).await,
+            Err(AppError::Invalid(_))
+        ));
+    }
+}
+
+#[tokio::test]
+async fn a_joined_file_keeps_to_the_ceiling_and_to_its_owner() {
+    let w = World::new();
+    let files = MemoryPersonFiles::new();
+    let cfg = AppConfig {
+        files: FileLimits {
+            max_file_bytes: 12,
+            ..FileLimits::default()
+        },
+        ..AppConfig::default()
+    };
+    let app = app_with(&w, files.clone(), cfg);
+    let (alice, bob) = (person("alice@example.com"), person("bob@example.com"));
+    let t = app.create_thread(&alice, new_thread()).await.unwrap().id;
+    let (a, b) = (&b"0123456789"[..], &b"abcdefghij"[..]);
+    send_part(&app, &alice, t, a).await;
+    send_part(&app, &alice, t, b).await;
+
+    assert!(matches!(
+        join(&app, &alice, t, &[a, b], b"0123456789abcdefghij").await,
+        Err(AppError::Attachment(AttachmentRefusal::TooLarge {
+            max: 12
+        }))
+    ));
+    // Alice's thread is not there for Bob, and in a thread of a device Alice's parts are not either.
+    assert!(matches!(
+        join(&app, &bob, t, &[a, b], PNG).await,
+        Err(AppError::NotFound)
+    ));
+    let JoinedFile::Missing(missing) = join(&app, &bob, device_thread(), &[a, b], PNG)
+        .await
+        .unwrap()
+    else {
+        panic!("Bob has no parts");
+    };
+    assert_eq!(missing.len(), 2);
+    assert_eq!(files.len(), 2);
 }

@@ -73,8 +73,8 @@ pub use app::{
     TeamRosterView,
 };
 pub use app::{
-    AttachmentRefusal, LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView, MyLinks,
-    PersonFile, StoredAttachment,
+    AttachmentRefusal, JoinedFile, LeaseCall, LeaseRefusal, LinkFlows, LinkSettings, LinkView,
+    MAX_PARTS, MyLinks, PART_NAME, PartsOfFile, PersonFile, StoredAttachment,
 };
 pub use app::{
     BlockRefusal, BlockStore, KillSwitchSettings, LimitsRefusal, LimitsSettings, ProfileStore,
