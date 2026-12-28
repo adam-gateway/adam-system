@@ -20,8 +20,9 @@ use futures::StreamExt;
 use orch_agent_a2a::{A2aAgentClient, A2aConfig};
 use orch_cell::Cell;
 use orch_core::{
-    AgentTaskState, AgentUpdate, IDENTITY_EXTENSION, IdentityGrant, MEMORY_EXTENSION, ProjectClaim,
-    ProjectId, ProjectMemory, ProjectRole, QUESTIONS_EXTENSION, ThreadId, UserId,
+    AgentTaskState, AgentUpdate, Classify as _, ErrorClass, IDENTITY_EXTENSION, IdentityGrant,
+    MEMORY_EXTENSION, ProjectClaim, ProjectId, ProjectMemory, ProjectRole, QUESTIONS_EXTENSION,
+    ThreadId, UserId,
 };
 use orch_identity::{IdentityIssuer, IdentityKeys, SigningKey, SubjectKey};
 use orch_leaf::testkit::installed_signing;
@@ -57,7 +58,12 @@ struct Agent {
     key: Key,
     seen: Cell<Vec<Seen>>,
     base: Cell<String>,
+    /// The error (`code`, `message`) every stream answers in its place, the way a `@stream` procedure refuses.
+    refusal: Cell<Option<(String, String)>>,
 }
+
+/// CrateStack's in-band stream error: the whole answer of a refused `@stream` procedure is HTTP 200 with this one item.
+const STREAM_ERROR_TAG: u64 = 48900;
 
 fn verified(agent: &Agent, headers: &HeaderMap, procedure: &str, body: &[u8]) -> Option<Seen> {
     let path = format!("/rpc/procedure.{procedure}");
@@ -132,6 +138,12 @@ async fn procedure(
         Kind::Bytes
     };
     let mut answer = encode_answer_head(&AnswerConfig::named(kind));
+    if let Some((code, message)) = agent.refusal.get() {
+        let body = ciborium::Value::serialized(&json!({"code": code, "message": message})).unwrap();
+        let error = ciborium::Value::Tag(STREAM_ERROR_TAG, Box::new(body));
+        ciborium::into_writer(&error, &mut answer).unwrap();
+        return ([(header::CONTENT_TYPE, MEDIA)], answer).into_response();
+    }
     match procedure.as_str() {
         "sendStreamingMessage" => {
             answer.extend(item(&json!({"task": {
@@ -187,6 +199,7 @@ async fn serve_card(
         key,
         seen: Cell::new(Vec::new()),
         base: Cell::new(String::new()),
+        refusal: Cell::new(None),
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let base = format!("http://{}", listener.local_addr().unwrap());
@@ -471,6 +484,66 @@ async fn a_call_for_nobody_or_with_no_leaf_is_not_sent() {
         .expect("refused");
     assert!(matches!(err, AgentError::NotSent { .. }), "{err:?}");
     assert!(agent.seen.get().is_empty(), "nothing reached the agent");
+}
+
+/// The error of a message sent to an agent that refuses its stream with `code` and `message`.
+async fn refused_with(code: &str, message: &str) -> AgentError {
+    let (signing, key) = installed_signing();
+    let (agent, ep) = serve(key).await;
+    agent
+        .refusal
+        .with(|refusal| *refusal = Some((code.to_owned(), message.to_owned())));
+    match client(Some(signing))
+        .send_stream(request(&ep, Some(person())))
+        .await
+    {
+        Err(e) => e,
+        Ok(mut stream) => stream
+            .next()
+            .await
+            .expect("an answer")
+            .expect_err("the refusal"),
+    }
+}
+
+#[tokio::test]
+async fn a_refused_stream_says_why_and_is_not_sent_again() {
+    // A sealed sub-agent refuses a person's message this way. Read as a broken answer, it was sent five times.
+    let why = "session 7 is sealed: only the agent that started it writes to it";
+    let err = refused_with("conflict", why).await;
+    assert!(
+        matches!(&err, AgentError::Unsupported(m) if m == why),
+        "{err:?}"
+    );
+    assert!(!err.is_retryable());
+
+    let err = refused_with("not_found", "no such task").await;
+    assert!(
+        matches!(&err, AgentError::TaskNotFound(m) if m == "no such task"),
+        "{err:?}"
+    );
+    let err = refused_with("invalid_argument", "an empty message").await;
+    assert!(
+        matches!(&err, AgentError::Rejected(m) if m == "an empty message"),
+        "{err:?}"
+    );
+    assert!(!err.is_retryable());
+}
+
+#[tokio::test]
+async fn a_stream_that_failed_for_now_is_still_tried_again() {
+    for (code, class) in [
+        ("unavailable", ErrorClass::Transient),
+        ("internal", ErrorClass::Transient),
+        ("aborted", ErrorClass::Transient),
+        ("a_code_of_tomorrow", ErrorClass::Transient),
+        ("resource_exhausted", ErrorClass::RateLimited),
+        ("unauthenticated", ErrorClass::Unauthenticated),
+        ("permission_denied", ErrorClass::Unauthenticated),
+    ] {
+        let err = refused_with(code, "the agent's own words").await;
+        assert_eq!(err.class(), class, "{code}: {err:?}");
+    }
 }
 
 #[tokio::test]

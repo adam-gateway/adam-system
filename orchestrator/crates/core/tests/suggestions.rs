@@ -217,6 +217,7 @@ fn a_child_threads_round_asks_no_suggestions() {
                 session: "s1".to_owned(),
                 agent: "planner".to_owned(),
                 keep_open: false,
+                agent_only: false,
                 state: SessionState::Working,
                 closing: false,
                 followed: 1,

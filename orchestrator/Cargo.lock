@@ -4535,6 +4535,7 @@ dependencies = [
  "cratestack-client 0.25.0",
  "futures",
  "jiff 0.2.37",
+ "minicbor-serde",
  "orch-a2a-mapping",
  "orch-cell",
  "orch-core",

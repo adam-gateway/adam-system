@@ -590,6 +590,7 @@ async fn a_helper_the_agent_starts_keeps_its_parents_caps() {
         parent_context_id: None,
         keep_open: false,
         by: Some(SessionBy::Agent),
+        agent_only: None,
         state: SessionState::Working,
         closing: false,
         round: Some(RoundReport {

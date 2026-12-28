@@ -687,6 +687,7 @@ async fn helper_of(
             parent_context_id: None,
             keep_open: false,
             by: None,
+            agent_only: None,
             state: SessionState::Working,
             closing: false,
             round: Some(RoundReport {

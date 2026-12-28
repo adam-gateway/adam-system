@@ -82,12 +82,15 @@ type ThreadShare {
   url String?
 }
 
+/// `agentOnly` is present only when true: only the agent that started the session writes to it, and a person's message
+/// is refused (`session_agent_only`) unless the session waits for their answer.
 type ChildOf {
   threadId Uuid
   session String
   agent String?
   state ChildSessionState?
   keepOpen Boolean?
+  agentOnly Boolean?
   closing Boolean?
   closeAsked Boolean?
 }
