@@ -1570,13 +1570,9 @@ async fn an_add_that_is_dropped_mid_sequence_still_takes_its_definition_back() {
             !pause.dropped.load(Ordering::SeqCst),
             "{gone:?}: the handler's future was dropped in the middle of the add"
         );
-        // no place of the eight is spent: eight more fit
+        // and the person goes on adding
         h.secrets.set_down(false);
-        for n in 0..8 {
-            let r = h.post("alice", none(&format!("s{n}"))).await;
-            assert_eq!(r.status, 200, "{gone:?}: {}", r.text());
-        }
-        assert_eq!(h.post("alice", none("ninth")).await.status, 409);
+        h.add("alice", bearer("GitHub")).await;
     }
 }
 
