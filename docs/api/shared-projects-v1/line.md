@@ -2,11 +2,11 @@
 
 Part of [Shared projects (v1)](../shared-projects-v1.md).
 
-`openProjectLine` answers the caller's own line: a thread that only they read, made by the first call. Its agent finds the chat a message belongs in and suggests it. The person's device sends.
+`openProjectLine` answers the caller's own line: a thread that only they read, made by the first call. Its agent knows the project's chats, finds the one a message belongs in and suggests it. The person's device sends: with or without asking them first is the client's choice.
 
 ## The two tools
 
-The agent of a line gets two [thread tools](../thread-tools-v1/the-tools-team.md). No other thread lists them, and a call by name there is an unknown tool. They disappear when the person leaves the project.
+The agent of a line gets two [thread tools](../thread-tools-v1/the-tools-team.md). Their `_meta` says `loading: eager`, so an agent that loads tools on demand has both in its first request. A line gets no `bash`: the files are in the chats. No other thread lists the two, and a call by name there is an unknown tool. They disappear when the person leaves the project.
 
 | Tool | Arguments | Answer |
 |---|---|---|
@@ -15,7 +15,7 @@ The agent of a line gets two [thread tools](../thread-tools-v1/the-tools-team.md
 
 `project_chats` puts first the chats whose title or description shares words with the query. The newest others fill what is left. It compares the 1,000 newest chats the person can read. A chat whose agent left the project is not listed.
 
-`next` tells the agent to call `project_propose` now. A small model that has the list tends to describe a place in words, and then the person has no card to tap.
+`next` tells the agent to call `project_propose` now, when the person needs something done, and to answer from the list when they only asked what is there. A small model that has the list tends to describe a place in words, and then the person has no card to tap.
 
 ## What a trick in a title cannot do
 
@@ -33,8 +33,8 @@ The line's stream carries each suggestion as a [`vymalo.project-proposal`](../ag
 
 `listProjectProposals` answers the caller's 20 newest. `closeProjectProposal` says what the person did. With `sentTo` the state is `sent`, and without it `closed`. `sentTo` must be a chat the person can read, or the answer is 404 `project_not_found`. A second decision gets 409 `proposal_closed`.
 
-The app shows the words before they are sent, and the person can change them. The device signs the final words for the one chat.
+The device signs the final words for the one chat. A client that asks first shows the words, and the person can change them.
 
 ## Which agent
 
-[`projects.lineAgent`](../config/people/projects.md) names the agent of every line. No role has to name that agent, so it is not offered for another chat. Without it a line gets the agent the person's chats start with. A deployment that names another agent later gives each person a new line.
+[`projects.lineAgent`](../config/people/projects.md) names the agent of every line. No role has to name that agent, so it is not offered for another chat. Every signed-in person can read its card (`getAgentCapabilities`), because their line's page needs it. Without it a line gets the agent the person's chats start with. A deployment that names another agent later gives each person a new line.

@@ -492,6 +492,9 @@ impl<P: Ports> App<P> {
     /// card cannot be read in time (fail closed, ADR 0008).
     /// [`AppError::RegistryUnavailable`] when the registry cannot say, and [`AppError::Forbidden`]
     /// for an agent the roles of `who` do not let them read (`agent.read`, ADR 0033).
+    ///
+    /// The agent the deployment chose for every project line is read by every signed-in person, not by an API key: no role
+    /// names it, and the line's own page asks for its card.
     pub async fn describe_agent(
         &self,
         who: &impl Requester,
@@ -499,13 +502,16 @@ impl<P: Ports> App<P> {
     ) -> Result<Option<AgentDescription>, AppError> {
         let id = &self.agents.canonical(id);
         let access = self.access(who);
-        access
-            .check_scope(Permission::AgentRead, id)
-            .map_err(|denied| denied_agent(denied, id))?;
-        let Some(entry) = self
-            .visible_agent(&access, Permission::AgentRead, id)
-            .await?
-        else {
+        let entry = if self.answers_every_line(id) && !access.is_api_key() {
+            self.resolve_agent(id).await?
+        } else {
+            access
+                .check_scope(Permission::AgentRead, id)
+                .map_err(|denied| denied_agent(denied, id))?;
+            self.visible_agent(&access, Permission::AgentRead, id)
+                .await?
+        };
+        let Some(entry) = entry else {
             return Ok(None);
         };
         Ok(Some(AgentDescription {

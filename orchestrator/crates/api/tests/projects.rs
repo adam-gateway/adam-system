@@ -1026,6 +1026,9 @@ async fn the_deployment_may_choose_the_agent_of_every_line() {
             roles: [Role::new("user")].into_iter().collect(),
             ..Principal::of(UserId::new("ana-sub"))
         };
+        // her page of the line asks what its agent can do
+        let described = api.app.describe_agent(&ana, &AgentId::new("finder")).await;
+        assert_eq!(matches!(described, Ok(Some(_))), chosen.is_some());
         let words = "Which day do we go?".to_owned();
         api.app.post_message(&ana, line, words, None).await.unwrap();
     }

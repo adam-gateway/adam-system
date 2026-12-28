@@ -7,7 +7,10 @@
 
 mod support;
 
+use std::sync::Arc;
+
 use orch_app::{AppConfig, Projects};
+use orch_commands::testkit::FakeRunner;
 use orch_core::{
     AgentId, AgentTarget, CheckpointRules, DEFAULT_MAX_HANDOFFS, DEFAULT_PUSH_TOKENS, Event,
     EventKind, HandoffApproval, KeptPledge, MemberHistory, NewProject, Project, ProjectAgentKind,
@@ -16,7 +19,8 @@ use orch_core::{
 };
 use orch_ports::memory::MemoryProjectStore;
 use orch_ports::{IdGen, Ports, Principal, ProjectChange, ProjectStore, Role, ThreadStore};
-use orch_surface_thread_tools::LineTools;
+use orch_surface_thread_tools::{BashTools, LineTools};
+use orch_thread_token::Claims;
 use serde_json::{Value, json};
 use support::*;
 
@@ -36,7 +40,9 @@ async fn start() -> Garden {
         ..AppConfig::default()
     };
     let h = Harness::start_full(keys(), cfg, |app, config| {
-        config.with_provider(LineTools::new(app.clone()))
+        config
+            .with_provider(LineTools::new(app.clone()))
+            .with_provider(BashTools::new(app.clone(), Arc::new(FakeRunner::new())))
     })
     .await;
     Garden { h, projects }
@@ -115,12 +121,16 @@ async fn at_work(h: &Harness, thread: ThreadId, user: &str) -> Client {
         .post_message(&user, thread, "slow work".to_owned(), None)
         .await
         .unwrap();
-    orch_testsupport::eventually("the agent is working", || async {
+    let job = orch_testsupport::eventually("the agent is working", || async {
         let thread = h.app.get_thread(&user, thread).await.unwrap();
-        (thread.state == ThreadState::Working).then_some(())
+        (thread.state == ThreadState::Working).then_some(thread.job.number)
     })
     .await;
-    connect(&h.url(thread), &grant_token(thread, "plain")).await
+    let claims = Claims {
+        job,
+        ..claims(thread, "plain")
+    };
+    connect(&h.url(thread), &token(&keys(), &claims)).await
 }
 
 /// The line of `user`, with its agent at work, and a client that is this agent.
@@ -207,6 +217,39 @@ async fn the_line_finds_a_chat_and_suggests_it_and_sends_nothing() {
             .count();
         assert_eq!(sent, 0);
     }
+}
+
+/// An agent that starts lean keeps an attached tool behind a loader unless the listing says that it is in every request. A small
+/// model never looked behind it: asked for the chats of the project, it ran `ls`.
+#[tokio::test]
+async fn the_agent_of_a_line_has_both_tools_in_its_first_request() {
+    let garden = start().await;
+    let (id, _) = garden.project(&[ALICE]).await;
+    let (_, client) = line(&garden.h, id, ALICE).await;
+    let tools = client.list_all_tools().await.unwrap();
+    for name in ["project_chats", "project_propose"] {
+        let tool = tools.iter().find(|tool| tool.name == name).unwrap();
+        let shown = serde_json::to_value(tool).unwrap();
+        assert_eq!(
+            shown["_meta"]["thread-tools/v1"]["loading"], "eager",
+            "{name}"
+        );
+    }
+}
+
+/// Its agent looks for a chat, not for files: the shell is there in a chat of the project and not on the line.
+#[tokio::test]
+async fn the_agent_of_a_line_has_no_shell() {
+    let garden = start().await;
+    let (id, _) = garden.project(&[ALICE]).await;
+    let (_, client) = line(&garden.h, id, ALICE).await;
+    assert!(!tool_names(&client).await.contains(&"bash".to_owned()));
+    let called = try_call(&client, "bash", json!({"command": "ls"})).await;
+    assert!(called.is_err(), "an unknown tool");
+
+    let trip = chat(&garden.h, id, ALICE, ProjectReaders::Everyone, "Trip").await;
+    let client = at_work(&garden.h, trip, ALICE).await;
+    assert!(tool_names(&client).await.contains(&"bash".to_owned()));
 }
 
 /// A team of `user`, whose id `project_propose` takes as `teamId`.
