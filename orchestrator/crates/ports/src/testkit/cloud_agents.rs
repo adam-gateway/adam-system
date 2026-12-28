@@ -38,6 +38,8 @@ pub fn form(title: &str) -> CloudAgentForm {
         role: None,
         tool_bindings: None,
         github: None,
+        one_chat: None,
+        keep_files_days: None,
         removed_github_call: orch_core::IgnoredKey,
     }
 }

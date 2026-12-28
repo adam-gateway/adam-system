@@ -1576,6 +1576,14 @@ pub trait ThreadStore:
         agent: &AgentId,
     ) -> impl Future<Output = Result<Option<ThreadRecord>, StoreError>> + Send;
 
+    /// The owner's newest chat with `agent` (ties by id), whatever made it and archived or not: every thread of
+    /// theirs with it but a GitHub run ([`ThreadRecord::hook`]) and a helper session ([`ThreadRecord::child_of`]).
+    fn newest_chat_with(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> impl Future<Output = Result<Option<ThreadId>, StoreError>> + Send;
+
     /// The children of `parent`, the owner's, oldest first by creation time (ties by id: ids are the
     /// caller's, so they do not order), at most 1000: every thread
     /// whose [`ThreadRecord::child_of`] names it. A parent that is not the owner's, or does not

@@ -73,7 +73,7 @@ fn get_text_opt(row: &Row<'_>, at: usize) -> Result<Option<String>, StoreError> 
     row.get::<_, Option<String>>(at).map_err(store_err)
 }
 
-fn get_id(row: &Row<'_>, at: usize) -> Result<uuid::Uuid, StoreError> {
+pub(crate) fn get_id(row: &Row<'_>, at: usize) -> Result<uuid::Uuid, StoreError> {
     let text = get_text(row, at)?;
     uuid::Uuid::parse_str(&text)
         .map_err(|e| StoreError::corrupt_with("a stored id is not a uuid", e))

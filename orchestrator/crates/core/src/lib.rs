@@ -114,12 +114,12 @@ pub use child_sessions::{
     start_child_for,
 };
 pub use cloud_agent::{
-    BadCloudAgentId, BadTier, CloudAgentErrorCode, CloudAgentForm, CloudAgentGithub, CloudAgentId,
-    CloudAgentKind, CloudAgentOffer, CloudAgentRole, CloudAgentSkill, CloudAgentState,
-    DEFAULT_MAX_SKILL_BYTES, DEFAULT_MAX_SKILLS_TOTAL_BYTES, FormIssue, FormRule, ID_OWNER_CHARS,
-    ID_SUFFIX_CHARS, IgnoredKey, MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES,
-    MAX_SKILL_NAME_CHARS, MAX_SKILLS, SkillLimits, SkillSummary, Tier, TierLimits, ZeroLimit,
-    check_form, check_skill,
+    BadCloudAgentId, BadTier, CloudAgentErrorCode, CloudAgentFiles, CloudAgentForm,
+    CloudAgentGithub, CloudAgentId, CloudAgentKind, CloudAgentOffer, CloudAgentRole,
+    CloudAgentSkill, CloudAgentState, DEFAULT_MAX_SKILL_BYTES, DEFAULT_MAX_SKILLS_TOTAL_BYTES,
+    FormIssue, FormRule, ID_OWNER_CHARS, ID_SUFFIX_CHARS, IgnoredKey, MAX_KEEP_FILES_DAYS,
+    MAX_SKILL_DESCRIPTION_CHARS, MAX_SKILL_FILES, MAX_SKILL_NAME_CHARS, MAX_SKILLS, SkillLimits,
+    SkillSummary, Tier, TierLimits, ZeroLimit, check_form, check_skill,
 };
 pub use commands::{COMMANDS_EXTENSION, CommandSpec, CommandsListing, CommandsOffer};
 pub use comment::{

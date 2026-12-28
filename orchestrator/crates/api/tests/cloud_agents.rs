@@ -71,10 +71,11 @@ impl Drop for Api {
 
 fn offer() -> CloudAgentOffer {
     CloudAgentOffer {
-        kinds: BTreeSet::from([CloudAgentKind::Folder]),
+        kinds: BTreeSet::from([CloudAgentKind::Folder, CloudAgentKind::Coder]),
         models: BTreeSet::from(["m1".to_owned()]),
         tool_servers: BTreeSet::from(["websearch".to_owned(), "documents".to_owned()]),
         github: BTreeMap::from([(CloudAgentKind::Folder, CloudAgentGithub::Write)]),
+        files: BTreeMap::from([(CloudAgentKind::Coder, 30)]),
         per_agent_tool_servers: BTreeSet::from(["documents".to_owned()]),
         skills: orch_core::SkillLimits::default(),
     }
@@ -407,7 +408,7 @@ async fn the_offer_is_a_read_of_the_configuration() {
         .await;
     assert_eq!(resp.status, 200, "{:?}", resp.body);
     assert!(resp.no_store());
-    assert_eq!(resp.body["kinds"], json!(["folder"]));
+    assert_eq!(resp.body["kinds"], json!(["folder", "coder"]));
     assert_eq!(
         resp.body["models"],
         json!([{"id": "m1", "label": "Model one"}])
@@ -422,6 +423,10 @@ async fn the_offer_is_a_read_of_the_configuration() {
     assert_eq!(
         resp.body["github"],
         json!({"folder": {"levels": ["off", "read", "ask", "write"], "initial": "write"}})
+    );
+    assert_eq!(
+        resp.body["files"],
+        json!({"coder": {"initialDays": 30, "maxDays": 365}})
     );
     // the limits of a form's skills
     assert_eq!(
@@ -767,4 +772,47 @@ async fn a_person_says_what_their_agent_may_do_on_github_and_an_edit_without_it_
     let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
     assert_eq!(list.body[0]["title"], "Two");
     assert_eq!(list.body[0]["github"], "read");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_lets_their_coder_work_in_one_chat_or_says_how_long_files_stay() {
+    let api = start(true, false).await;
+    let coder = |settings: Value| {
+        let mut f = form("One");
+        f["kind"] = json!("coder");
+        f.as_object_mut()
+            .unwrap()
+            .extend(settings.as_object().unwrap().clone());
+        f
+    };
+    let made = api.create("ana", coder(json!({}))).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    let shown = |body: &Value| (body["oneChat"].clone(), body["keepFilesDays"].clone());
+    assert_eq!(shown(&made.body), (json!(false), json!(30)));
+    let path = format!("/api/cloud-agents/{}", made.body["id"].as_str().unwrap());
+    for (sent, applies) in [
+        (json!({"keepFilesDays": 7}), (json!(false), json!(7))),
+        (json!({"oneChat": true}), (json!(true), json!(7))),
+        // an app that predates both
+        (json!({}), (json!(true), json!(7))),
+        (json!({"oneChat": false}), (json!(false), json!(7))),
+    ] {
+        let edited = api.call("ana", "PUT", &path, Some(coder(sent))).await;
+        assert_eq!(shown(&edited.body), applies, "{:?}", edited.body);
+        let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+        assert_eq!(shown(&list.body[0]), applies);
+    }
+    let bad = api
+        .create("ana", coder(json!({"keepFilesDays": 366})))
+        .await;
+    assert_eq!(bad.status, 422);
+    assert_eq!(bad.body["field"], "keepFilesDays");
+    // a kind that keeps no files says nothing of them
+    let folder = api.create("ana", form("Two")).await;
+    assert!(folder.body.get("oneChat").is_none(), "{:?}", folder.body);
+    let mut refused = form("Three");
+    refused["oneChat"] = json!(true);
+    let refused = api.create("ana", refused).await;
+    assert_eq!(refused.status, 422);
+    assert_eq!(refused.body["field"], "oneChat");
 }

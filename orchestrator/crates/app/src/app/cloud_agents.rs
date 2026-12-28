@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use orch_core::{CloudAgentForm, CloudAgentSkill, report};
-use orch_ports::{Clock, IdGen, LinkProvider, Ports, Principal};
+use orch_ports::{Clock, IdGen, LinkProvider, Ports, Principal, ThreadStore};
 use orch_user_tools::is_own_server_id;
 
 use super::App;
@@ -223,6 +223,53 @@ impl<P: Ports> App<P> {
             }
         }
         Ok(servers)
+    }
+
+    /// Whether `agent` works in one chat only. It is then nobody's second voice either: no other chat mentions
+    /// it, and no team has it.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub(crate) async fn works_in_one_chat(
+        &self,
+        agent: &orch_core::AgentId,
+    ) -> Result<bool, AppError> {
+        match &self.cfg.cloud_agents {
+            Some(service) => service.works_in_one_chat(agent.as_str()).await,
+            None => Ok(false),
+        }
+    }
+
+    /// The chat `owner` has with `agent`, when `agent` works in one chat only and has it already. An agent
+    /// that had several chats when the switch was turned on keeps them: the newest is named.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub(crate) async fn only_chat_of(
+        &self,
+        owner: &orch_core::UserId,
+        agent: &orch_core::AgentId,
+    ) -> Result<Option<orch_core::ThreadId>, AppError> {
+        if !self.works_in_one_chat(agent).await? {
+            return Ok(None);
+        }
+        Ok(self.ports().store().newest_chat_with(owner, agent).await?)
+    }
+
+    /// Refuses a new chat of `owner` with an agent that works in one chat only and has it. Two that start at the
+    /// same moment may both pass.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::OneChat`], and the store's failures.
+    pub(super) async fn check_one_chat(
+        &self,
+        owner: &orch_core::UserId,
+        agent: &orch_core::AgentId,
+    ) -> Result<(), AppError> {
+        match self.only_chat_of(owner, agent).await? {
+            Some(chat) => Err(CloudAgentRefusal::OneChat { chat: Some(chat) }.into()),
+            None => Ok(()),
+        }
     }
 
     /// Whether `id` is one of a person's own servers and not one the deployment lists.

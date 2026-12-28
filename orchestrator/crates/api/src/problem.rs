@@ -81,6 +81,9 @@ pub struct ProblemExt {
     /// `ahead`) is in the orchestrator's log and never in the response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// `cloud_agent_one_chat`: the one chat of the agent, when it has one.
+    #[serde(rename = "threadId", skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
 }
 
 /// What `limit` of a problem says: the name of a limit of a role, or the number of a limit of cloud
@@ -172,6 +175,18 @@ impl Problem {
             in_use: Some(u64::from(in_use)),
             ..ProblemExt::default()
         }));
+        self
+    }
+
+    /// The same problem naming the chat to go on in (`cloud_agent_one_chat`), when there is one.
+    #[must_use]
+    pub fn with_thread(mut self, thread: Option<String>) -> Self {
+        if thread.is_some() {
+            self.ext = Some(Box::new(ProblemExt {
+                thread_id: thread,
+                ..ProblemExt::default()
+            }));
+        }
         self
     }
 
@@ -308,6 +323,10 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
         }
         R::Limit { limit, in_use } => (
             coded(StatusCode::CONFLICT).with_cloud_agent_limit(*limit, *in_use),
+            None,
+        ),
+        R::OneChat { chat } => (
+            coded(StatusCode::CONFLICT).with_thread(chat.map(|c| c.0.to_string())),
             None,
         ),
         R::Busy | R::InvitationLimit | R::NotShareable => (coded(StatusCode::CONFLICT), None),

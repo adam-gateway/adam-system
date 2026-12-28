@@ -181,6 +181,7 @@ fn app(
         models: BTreeSet::from(["m1".to_owned()]),
         tool_servers: BTreeSet::new(),
         github: Default::default(),
+        files: Default::default(),
         per_agent_tool_servers: Default::default(),
         skills: SkillLimits::default(),
     };
@@ -261,6 +262,8 @@ async fn agent(rig: &Rig, owner: &str, title: &str) {
         role: None,
         tool_bindings: None,
         github: None,
+        one_chat: None,
+        keep_files_days: None,
         removed_github_call: orch_core::IgnoredKey,
     };
     rig.app
