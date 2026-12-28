@@ -258,8 +258,9 @@ type ThreadSearchPage {
 /// earliest change first; `removed` holds the ids of erased threads, and may name one the client never held. A change may
 /// come twice, and none is missed. `cursor` is what to ask with next: opaque text, kept and sent back as it is. `more`
 /// says there is more to read now. `aged` holds those of `removed` that went because they were quiet for too long: a client
-/// that keeps copies keeps those, and drops the others, which a person deleted (ADR 0146). `reset` says the cursor given could not be continued: nothing is told, and the client
-/// reads its list again, after this answer, and goes on from `cursor`.
+/// that keeps copies keeps those, and drops the others, which a person deleted (ADR 0146). `reset` says the cursor given
+/// could not be continued: nothing is told, and the client reads its list again, after this answer, and goes on from
+/// `cursor`.
 type ThreadChanges {
   changed Thread[]
   removed Uuid[]

@@ -767,7 +767,8 @@ async fn ids_of(
 async fn an_app_that_knows_ids_as_text_is_sent_text_and_a_current_one_16_bytes() {
     let current = cratestack_core::op_contract_digests(&read_schema(&schema_dir(), "chat"));
     for (procedure, hex) in TEXT_IDS {
-        // `aged` came after the apps that know ids as text: they are not sent it.
+        // `aged` came after the apps that know ids as text. Numbered members leave it out for them. Named members carry it
+        // as 16 bytes, and such an app passes over a name that it does not know.
         let (known, ids) = if procedure == "listThreadChanges" {
             (3, 4)
         } else {
@@ -780,7 +781,7 @@ async fn an_app_that_knows_ids_as_text_is_sent_text_and_a_current_one_16_bytes()
             let old = ids_of(procedure, Some(&digest(hex)), compact, THREAD.into()).await;
             assert_eq!(
                 old,
-                (0, known),
+                (usize::from(ids == 4 && !compact), known),
                 "{procedure}, compact {compact}: (bytes, text)"
             );
             let id = ciborium::Value::Bytes(id.as_bytes().to_vec());
