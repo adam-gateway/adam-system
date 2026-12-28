@@ -47,6 +47,10 @@ async fn handle(
     }
     let expect = Expect {
         media_type: headers["content-type"].to_str().unwrap(),
+        // Signed by the short form only, which nothing here sends.
+        audience: "",
+        query: None,
+        contract: None,
         method: "PUT",
         path: uri.path(),
         now: jiff::Timestamp::now().as_second(),

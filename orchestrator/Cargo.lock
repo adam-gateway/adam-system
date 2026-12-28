@@ -89,8 +89,8 @@ dependencies = [
 
 [[package]]
 name = "adam-a2a"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "a2a-client-lf",
  "a2a-lf",
@@ -128,8 +128,8 @@ dependencies = [
 
 [[package]]
 name = "adam-a2a-runtime"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "a2a-lf",
  "adam-a2a",
@@ -158,8 +158,8 @@ dependencies = [
 
 [[package]]
 name = "adam-agent-fs"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-budget",
  "adam-error",
@@ -174,8 +174,8 @@ dependencies = [
 
 [[package]]
 name = "adam-assembly"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-a2a",
  "adam-a2a-runtime",
@@ -201,8 +201,8 @@ dependencies = [
 
 [[package]]
 name = "adam-beneath-root"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "thiserror",
  "windows-sys 0.61.2",
@@ -210,8 +210,8 @@ dependencies = [
 
 [[package]]
 name = "adam-budget"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-device-state",
@@ -223,16 +223,16 @@ dependencies = [
 
 [[package]]
 name = "adam-cell"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "tokio",
 ]
 
 [[package]]
 name = "adam-code-tools"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-budget",
  "adam-cell",
@@ -255,8 +255,8 @@ dependencies = [
 
 [[package]]
 name = "adam-core"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-error",
@@ -277,26 +277,26 @@ dependencies = [
 
 [[package]]
 name = "adam-cose-stream"
-version = "2.0.0"
-source = "git+https://github.com/vaam-apps/adam-stream?rev=f16ee7301601b5587bf019b3f5e2d0fd150b7d6b#f16ee7301601b5587bf019b3f5e2d0fd150b7d6b"
+version = "3.0.0"
+source = "git+https://github.com/vaam-apps/adam-stream?rev=2968d1b719abdcb1cb13eab09cb298908564626a#2968d1b719abdcb1cb13eab09cb298908564626a"
 dependencies = [
+ "aws-lc-rs",
  "ciborium",
- "ring",
  "thiserror",
 ]
 
 [[package]]
 name = "adam-device-state"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
 ]
 
 [[package]]
 name = "adam-engine"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "a2a-lf",
  "adam-a2a",
@@ -328,13 +328,13 @@ dependencies = [
 
 [[package]]
 name = "adam-error"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 
 [[package]]
 name = "adam-git-sandbox"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-beneath-root",
  "adam-error",
@@ -354,8 +354,8 @@ dependencies = [
 
 [[package]]
 name = "adam-host"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-error",
@@ -367,16 +367,16 @@ dependencies = [
 
 [[package]]
 name = "adam-leaf"
-version = "0.1.0"
-source = "git+https://github.com/vaam-apps/adam-stream?rev=f16ee7301601b5587bf019b3f5e2d0fd150b7d6b#f16ee7301601b5587bf019b3f5e2d0fd150b7d6b"
+version = "1.0.0"
+source = "git+https://github.com/vaam-apps/adam-stream?rev=2968d1b719abdcb1cb13eab09cb298908564626a#2968d1b719abdcb1cb13eab09cb298908564626a"
 dependencies = [
  "adam-cose-stream",
+ "aws-lc-rs",
  "base64 0.23.1",
  "ciborium",
  "hex",
- "jiff 0.2.37",
+ "jiff 1.1.0",
  "reqwest",
- "ring",
  "rustix",
  "thiserror",
  "tokio",
@@ -386,8 +386,8 @@ dependencies = [
 
 [[package]]
 name = "adam-llm-agent"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-budget",
  "adam-cell",
@@ -417,8 +417,8 @@ dependencies = [
 
 [[package]]
 name = "adam-macros"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -427,8 +427,8 @@ dependencies = [
 
 [[package]]
 name = "adam-mcp"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-agent-fs",
  "adam-core",
@@ -453,8 +453,8 @@ dependencies = [
 
 [[package]]
 name = "adam-memory"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -469,8 +469,8 @@ dependencies = [
 
 [[package]]
 name = "adam-model"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -487,8 +487,8 @@ dependencies = [
 
 [[package]]
 name = "adam-notify-postgres"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -509,8 +509,8 @@ dependencies = [
 
 [[package]]
 name = "adam-otel"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-error",
  "thiserror",
@@ -518,8 +518,8 @@ dependencies = [
 
 [[package]]
 name = "adam-owner-pipe"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "thiserror",
  "tokio",
@@ -528,8 +528,8 @@ dependencies = [
 
 [[package]]
 name = "adam-person"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -548,8 +548,8 @@ dependencies = [
 
 [[package]]
 name = "adam-plugin"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-error",
@@ -561,8 +561,8 @@ dependencies = [
 
 [[package]]
 name = "adam-postgres"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-core",
  "adam-error",
@@ -580,8 +580,8 @@ dependencies = [
 
 [[package]]
 name = "adam-process-job"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "tokio",
  "windows-sys 0.61.2",
@@ -589,8 +589,8 @@ dependencies = [
 
 [[package]]
 name = "adam-questions"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-error",
  "serde",
@@ -599,17 +599,17 @@ dependencies = [
 
 [[package]]
 name = "adam-request-verify"
-version = "0.1.0"
-source = "git+https://github.com/vaam-apps/adam-stream?rev=f16ee7301601b5587bf019b3f5e2d0fd150b7d6b#f16ee7301601b5587bf019b3f5e2d0fd150b7d6b"
+version = "1.0.1"
+source = "git+https://github.com/vaam-apps/adam-stream?rev=2968d1b719abdcb1cb13eab09cb298908564626a#2968d1b719abdcb1cb13eab09cb298908564626a"
 dependencies = [
  "adam-cose-stream",
  "async-trait",
+ "aws-lc-rs",
  "base64 0.23.1",
  "ciborium",
  "futures-util",
  "hex",
  "redis",
- "ring",
  "schemars",
  "serde",
  "thiserror",
@@ -618,8 +618,8 @@ dependencies = [
 
 [[package]]
 name = "adam-runtime"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -645,8 +645,8 @@ dependencies = [
 
 [[package]]
 name = "adam-schedule"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-agent-fs",
  "adam-core",
@@ -668,8 +668,8 @@ dependencies = [
 
 [[package]]
 name = "adam-session-link"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -686,8 +686,8 @@ dependencies = [
 
 [[package]]
 name = "adam-store-postgres"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -704,8 +704,8 @@ dependencies = [
 
 [[package]]
 name = "adam-store-sqlite"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-cell",
  "adam-core",
@@ -720,8 +720,8 @@ dependencies = [
 
 [[package]]
 name = "adam-ui"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "a2a-lf",
  "adam-a2a",
@@ -745,8 +745,8 @@ dependencies = [
 
 [[package]]
 name = "adam-workspace"
-version = "0.47.0"
-source = "git+https://github.com/vymalo/another-adam-rs?rev=d25022982dd276e413c0857f572544b49568703f#d25022982dd276e413c0857f572544b49568703f"
+version = "0.54.0"
+source = "git+https://github.com/vymalo/another-adam-rs?rev=ec7f7422b715db453e1b10cb49668c8fa9d7644d#ec7f7422b715db453e1b10cb49668c8fa9d7644d"
 dependencies = [
  "adam-beneath-root",
  "adam-budget",
@@ -4603,8 +4603,8 @@ name = "orch-agent-verify"
 version = "0.1.0"
 dependencies = [
  "adam-request-verify",
+ "aws-lc-rs",
  "axum",
- "ring",
  "tokio",
  "tower",
  "tracing",
