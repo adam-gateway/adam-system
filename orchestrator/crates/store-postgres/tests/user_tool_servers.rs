@@ -9,7 +9,7 @@
 mod support;
 use orch_cell::Cell;
 use orch_store_postgres::PgPool;
-use orch_store_postgres::sql::{SqlError, Tx};
+use orch_store_postgres::sql::SqlError;
 use orch_store_postgres::sql::{query, query_as, query_scalar};
 
 use std::sync::Arc;
