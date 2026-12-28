@@ -105,6 +105,9 @@ impl std::fmt::Debug for Checked<'_> {
 /// within the window around `now` (whole seconds since the Unix epoch), and that its `p` is the
 /// hash of `received`, the request it came with.
 ///
+/// In a chat of an account of several members the person chooses who pays: signed with the account, the account does; signed
+/// without it, they do (ADR 0147). Both are their own statement, and the binding that is forwarded says which one it is.
+///
 /// # Errors
 /// [`PresenceError`], in the order of its variants: `Missing` for `None` or an empty string,
 /// `Malformed` for a value over [`MAX_ENVELOPE_LEN`] or not of the profile (a compact JWS is one),
@@ -122,10 +125,15 @@ pub fn check_presence<'a>(
         return Err(PresenceError::Malformed);
     }
     let parsed = parse(envelope).ok_or(PresenceError::Malformed)?;
-    let binding = Binding::of(received);
-    if binding.p() != parsed.p {
-        return Err(PresenceError::Mismatch);
-    }
+    let own = Received {
+        account: None,
+        ..*received
+    };
+    let binding = [received, &own]
+        .into_iter()
+        .map(Binding::of)
+        .find(|binding| binding.p() == parsed.p)
+        .ok_or(PresenceError::Mismatch)?;
     if parsed.iat.saturating_add(MAX_AGE_SECS) < now {
         return Err(PresenceError::Expired);
     }

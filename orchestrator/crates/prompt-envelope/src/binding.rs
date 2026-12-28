@@ -28,8 +28,8 @@ pub struct Received<'a> {
     pub content: &'a Value,
     /// The run's `forwardedProps`; `None` or JSON `null` when it has none.
     pub forwarded_props: Option<&'a Value>,
-    /// The account of several members that pays (ADR 0147): who the request came for, as the edge checked it, and never what
-    /// the request says. `None` for a person's own.
+    /// The account of several members that the request came for (ADR 0147), as the edge checked it, and never what the request
+    /// says. It pays, unless the person signed without it (`check_presence`). `None` for a person's own.
     pub account: Option<&'a str>,
 }
 
