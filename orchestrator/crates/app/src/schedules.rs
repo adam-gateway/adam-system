@@ -221,6 +221,15 @@ fn refusal_of(error: &AppError) -> Refused {
     }
 }
 
+/// What a pass read of the owners of schedules, so that it asks once for each.
+#[derive(Default)]
+struct SeenOwners {
+    /// Whether the kill switch stops a person with these roles.
+    stopped: HashMap<(UserId, Vec<String>), bool>,
+    /// The blocks of a person.
+    history: HashMap<UserId, Vec<Block>>,
+}
+
 impl<P: Ports> ScheduleHost for App<P> {
     type Store = P::Store;
     type Agents = P::Agents;
@@ -417,129 +426,153 @@ impl<P: Ports> App<P> {
     ///    (`permission_lost`). A refusal of **the moment** (the allowance is spent, the agent is down, a store) leaves
     ///    it `active` with `lastRefusal` set; the claim has moved it on and the next time is armed (at most once).
     pub async fn fire_due_schedules(&self, now: Timestamp, limit: u32) -> usize {
-        let due_now = match self.ports().store().due_schedules(now, limit).await {
-            Ok(rows) => rows,
-            Err(ScheduleStoreError::Unsupported) => return 0,
-            Err(e) => {
-                tracing::warn!(error = %report(&e), "reading the due schedules failed");
-                return 0;
-            }
-        };
         let mut fired = 0;
-        let mut stopped: HashMap<(UserId, Vec<String>), bool> = HashMap::new();
-        let mut history: HashMap<UserId, Vec<Block>> = HashMap::new();
-        for schedule in due_now {
-            // the agent owns the clock of its own schedules: their firings come back as tasks
-            match schedule.source {
-                ScheduleSource::Orchestrator => {}
-                ScheduleSource::Agent => continue,
-            }
-            let Some(armed) = schedule.next_due else {
-                continue;
-            };
-            let next = match due(&schedule.spec.timetable, armed, now) {
-                Due::Waiting { .. } => continue,
-                Due::Fire { next } => next,
-            };
-            // The credential and the kill switch, read before the claim: a schedule that is held keeps its armed
-            // time, so it fires once after the hold lifts. A store that cannot answer skips it.
-            let who = match self.firing_standing(&schedule, now, &mut stopped).await {
-                Gate::Go(who) => who,
-                Gate::Stop(reason) => {
-                    self.stop_schedule_for(&schedule, reason, now).await;
-                    continue;
-                }
-                Gate::Hold(reason) => {
-                    self.hold_firing(&schedule, armed, reason, now).await;
-                    // a held `at` schedule fires late, but not more than a day: after that it is spent with no firing
-                    // (`lastRefusal` keeps the reason it was held)
-                    if too_late_to_fire(&schedule.spec.timetable, armed, now) {
-                        self.spend_late(&schedule, armed, now).await;
-                    }
-                    continue;
-                }
-                Gate::Skip => continue,
-            };
-            // A slot that came due while the owner was blocked does not fire late after the lift: the
-            // schedule moves on to the slot after now (owner decision of 2026-12-15). Nothing is sent
-            // and `last_fired` stays. The hold above covers a block that stands now; this covers one that
-            // ended. A store that cannot answer leaves it armed for the next pass.
-            match self.slot_was_blocked(&who, armed, &mut history).await {
-                Ok(false) => {}
-                Ok(true) => {
-                    match self
-                        .ports()
-                        .store()
-                        .skip_schedule(&schedule.id, armed, next, now)
-                        .await
-                    {
-                        // a one-time schedule has no slot left: it is stopped as missed
-                        Ok(Some(skipped)) if !skipped.state.is_active() => {
-                            self.note_missed(&skipped, "its time fell inside a block");
-                        }
-                        Ok(_) => {}
-                        Err(e) => {
-                            tracing::warn!(error = %report(&e), "skipping a slot of a lifted block failed");
-                        }
-                    }
-                    continue;
-                }
+        let mut seen = SeenOwners::default();
+        let mut after = None;
+        // A held schedule stays armed, so it is due again on every pass: the pass goes on behind it, or those that are
+        // held would keep everybody else's from firing.
+        loop {
+            let store = self.ports().store();
+            let page = match store.due_schedules(now, after.as_ref(), limit).await {
+                Ok(page) => page,
+                Err(ScheduleStoreError::Unsupported) => return fired,
                 Err(e) => {
-                    tracing::warn!(error = %report(&e), "the blocks of a schedule's owner could not be read");
-                    continue;
-                }
-            }
-            let (claimed, firing_id) = match self
-                .ports()
-                .store()
-                .claim_schedule(&schedule.id, armed, next, now)
-                .await
-            {
-                Ok(Some(claim)) => claim,
-                // another worker fired it, the person deleted it, or it was stopped meanwhile
-                Ok(None) => continue,
-                Err(e) => {
-                    tracing::warn!(error = %report(&e), "claiming a schedule failed");
-                    continue;
+                    tracing::warn!(error = %report(&e), "reading the due schedules failed");
+                    return fired;
                 }
             };
-            let key = format!("schedule:{}:{}", claimed.id, armed.as_second());
-            let run = Run::at_its_time(&claimed);
-            let outcome = self.fire_as(&who, &claimed, &key, run).await;
-            // The claim marked the firing in flight: it ends here, whatever the outcome. A firing that succeeded clears
-            // `lastRefusal`. A store that fails leaves the mark to run out (the lease).
-            if let Err(e) = self
-                .ports()
-                .store()
-                .end_firing(&claimed.id, &firing_id, outcome.is_ok())
-                .await
-            {
-                tracing::warn!(schedule = %claimed.id, error = %report(&e), "the end of a firing could not be noted");
-            }
-            match outcome {
-                Ok(_) => {
+            for schedule in &page.rows {
+                if self.fire_if_due(schedule, now, &mut seen).await {
                     fired += 1;
-                    self.schedule_counters.fired.fetch_add(1, Ordering::Relaxed);
                 }
-                // at most once: the claim has moved the schedule on, and the next time is armed
-                Err(e) => {
-                    tracing::warn!(
-                        schedule = %claimed.id,
-                        error = %report(&e),
-                        "a schedule fired and its message was refused"
-                    );
-                    match refusal_of(&e) {
-                        Refused::Stop(reason) => {
-                            self.stop_schedule_for(&claimed, reason, now).await;
-                        }
-                        Refused::Moment(reason) => {
-                            self.record_firing_refusal(&claimed, reason, now).await;
-                        }
-                    }
+                if fired >= limit as usize {
+                    return fired;
                 }
+            }
+            after = page.next;
+            if after.is_none() {
+                return fired;
             }
         }
-        fired
+    }
+
+    /// One schedule of a pass of [`fire_due_schedules`](Self::fire_due_schedules). Whether it fired.
+    async fn fire_if_due(
+        &self,
+        schedule: &Schedule,
+        now: Timestamp,
+        seen: &mut SeenOwners,
+    ) -> bool {
+        // the agent owns the clock of its own schedules: their firings come back as tasks
+        match schedule.source {
+            ScheduleSource::Orchestrator => {}
+            ScheduleSource::Agent => return false,
+        }
+        let Some(armed) = schedule.next_due else {
+            return false;
+        };
+        let next = match due(&schedule.spec.timetable, armed, now) {
+            Due::Waiting { .. } => return false,
+            Due::Fire { next } => next,
+        };
+        // The credential and the kill switch, read before the claim: a schedule that is held keeps its armed
+        // time, so it fires once after the hold lifts. A store that cannot answer skips it.
+        let who = match self.firing_standing(schedule, now, &mut seen.stopped).await {
+            Gate::Go(who) => who,
+            Gate::Stop(reason) => {
+                self.stop_schedule_for(schedule, reason, now).await;
+                return false;
+            }
+            Gate::Hold(reason) => {
+                self.hold_firing(schedule, armed, reason, now).await;
+                // a held `at` schedule fires late, but not more than a day: after that it is spent with no firing
+                // (`lastRefusal` keeps the reason it was held)
+                if too_late_to_fire(&schedule.spec.timetable, armed, now) {
+                    self.spend_late(schedule, armed, now).await;
+                }
+                return false;
+            }
+            Gate::Skip => return false,
+        };
+        // A slot that came due while the owner was blocked does not fire late after the lift: the
+        // schedule moves on to the slot after now (owner decision of 2026-12-15). Nothing is sent
+        // and `last_fired` stays. The hold above covers a block that stands now; this covers one that
+        // ended. A store that cannot answer leaves it armed for the next pass.
+        match self.slot_was_blocked(&who, armed, &mut seen.history).await {
+            Ok(false) => {}
+            Ok(true) => {
+                match self
+                    .ports()
+                    .store()
+                    .skip_schedule(&schedule.id, armed, next, now)
+                    .await
+                {
+                    // a one-time schedule has no slot left: it is stopped as missed
+                    Ok(Some(skipped)) if !skipped.state.is_active() => {
+                        self.note_missed(&skipped, "its time fell inside a block");
+                    }
+                    Ok(_) => {}
+                    Err(e) => {
+                        tracing::warn!(error = %report(&e), "skipping a slot of a lifted block failed");
+                    }
+                }
+                return false;
+            }
+            Err(e) => {
+                tracing::warn!(error = %report(&e), "the blocks of a schedule's owner could not be read");
+                return false;
+            }
+        }
+        let (claimed, firing_id) = match self
+            .ports()
+            .store()
+            .claim_schedule(&schedule.id, armed, next, now)
+            .await
+        {
+            Ok(Some(claim)) => claim,
+            // another worker fired it, the person deleted it, or it was stopped meanwhile
+            Ok(None) => return false,
+            Err(e) => {
+                tracing::warn!(error = %report(&e), "claiming a schedule failed");
+                return false;
+            }
+        };
+        let key = format!("schedule:{}:{}", claimed.id, armed.as_second());
+        let run = Run::at_its_time(&claimed);
+        let outcome = self.fire_as(&who, &claimed, &key, run).await;
+        // The claim marked the firing in flight: it ends here, whatever the outcome. A firing that succeeded clears
+        // `lastRefusal`. A store that fails leaves the mark to run out (the lease).
+        if let Err(e) = self
+            .ports()
+            .store()
+            .end_firing(&claimed.id, &firing_id, outcome.is_ok())
+            .await
+        {
+            tracing::warn!(schedule = %claimed.id, error = %report(&e), "the end of a firing could not be noted");
+        }
+        match outcome {
+            Ok(_) => {
+                self.schedule_counters.fired.fetch_add(1, Ordering::Relaxed);
+                true
+            }
+            // at most once: the claim has moved the schedule on, and the next time is armed
+            Err(e) => {
+                tracing::warn!(
+                    schedule = %claimed.id,
+                    error = %report(&e),
+                    "a schedule fired and its message was refused"
+                );
+                match refusal_of(&e) {
+                    Refused::Stop(reason) => {
+                        self.stop_schedule_for(&claimed, reason, now).await;
+                    }
+                    Refused::Moment(reason) => {
+                        self.record_firing_refusal(&claimed, reason, now).await;
+                    }
+                }
+                false
+            }
+        }
     }
 
     /// Whether `who` was blocked at `at`, as the blocks of the store say. An `admin` is never blocked; a

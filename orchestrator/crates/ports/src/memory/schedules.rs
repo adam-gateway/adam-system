@@ -9,8 +9,8 @@ use orch_core::{
 
 use super::MemoryStore;
 use crate::{
-    CALL_WINDOW, CallNoted, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS, ScheduleStore,
-    ScheduleStoreError,
+    CALL_WINDOW, CallNoted, DueSchedules, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS,
+    ScheduleStore, ScheduleStoreError,
 };
 
 /// Every person's schedules, ordered by id.
@@ -100,8 +100,9 @@ impl ScheduleStore for MemoryStore {
     async fn due_schedules(
         &self,
         now: Timestamp,
+        after: Option<&(Timestamp, ScheduleId)>,
         limit: u32,
-    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
+    ) -> Result<DueSchedules, ScheduleStoreError> {
         Ok(self.schedules.with(|shelf| {
             let mut due: Vec<Schedule> = shelf
                 .rows
@@ -109,9 +110,14 @@ impl ScheduleStore for MemoryStore {
                 .filter(|s| s.state.is_active() && s.next_due.is_some_and(|at| at <= now))
                 .cloned()
                 .collect();
-            due.sort_by(|a, b| a.next_due.cmp(&b.next_due).then_with(|| a.id.cmp(&b.id)));
-            due.truncate(usize::try_from(limit).unwrap_or(usize::MAX));
-            due
+            let place = |s: &Schedule| s.next_due.map(|at| (at, s.id.clone()));
+            due.sort_by_key(place);
+            due.retain(|s| after.is_none_or(|after| place(s).as_ref() > Some(after)));
+            let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+            let full = due.len() >= limit;
+            due.truncate(limit);
+            let next = due.last().filter(|_| full).and_then(place);
+            DueSchedules { rows: due, next }
         }))
     }
 
