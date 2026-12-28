@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.71.0](https://github.com/vymalo/another-agentic-system/compare/v0.70.0...v0.71.0) (2026-12-28)
+
+
+### Features
+
+* **orchestrator:** agents erase their copy of a deleted thread, off by default ([#1437](https://github.com/vymalo/another-agentic-system/issues/1437)) ([1975cfb](https://github.com/vymalo/another-agentic-system/commit/1975cfb2150fa57de691b8efcc8b0a173a5a66ed))
+* **orchestrator:** small tool servers of a person are in every request ([#1441](https://github.com/vymalo/another-agentic-system/issues/1441)) ([97bca65](https://github.com/vymalo/another-agentic-system/commit/97bca65cc747d989e2b1f193701a3ba6a1e7bc75))
+* **orchestrator:** the server says whether a thread was erased by age or deleted ([#1440](https://github.com/vymalo/another-agentic-system/issues/1440)) ([13d3e2e](https://github.com/vymalo/another-agentic-system/commit/13d3e2ed97a84b76d8825e29157f2ff8ebbe641d))
+
+
+### Tests
+
+* **chart:** the tool servers of people are held by the chart's checks ([#1438](https://github.com/vymalo/another-agentic-system/issues/1438)) ([0cf515f](https://github.com/vymalo/another-agentic-system/commit/0cf515ff7109d0859f9d092f5fd009b591e10dc6))
+
+
+### Chores
+
+* **deploy:** bump web to sha-1660446 ([0b4871d](https://github.com/vymalo/another-agentic-system/commit/0b4871da35fd2f8d38e80d1ebad0d8292bd70f31))
+
 ## [0.70.0](https://github.com/vymalo/another-agentic-system/compare/v0.69.0...v0.70.0) (2026-12-28)
 
 
