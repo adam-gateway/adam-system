@@ -24,7 +24,7 @@ use orch_commands::{
     CommandRunner, Done, Job, LeftOutWhy, MAX_COMMAND_BYTES, MAX_INPUT_BYTES, MAX_INPUT_FILES,
     RunError, Stopped, WorkFile, is_file_name,
 };
-use orch_core::{StepOutput, StepState, ThreadRecord, UserId, report};
+use orch_core::{ProjectThreads, StepOutput, StepState, ThreadRecord, UserId, report};
 use orch_ports::Ports;
 use rmcp::ErrorData;
 use rmcp::model::{CallToolResult, ContentBlock, JsonObject, MetaObject, Tool, ToolAnnotations};
@@ -431,9 +431,18 @@ impl<P: Ports> Shared<P> {
     }
 }
 
+/// Whether the thread is a person's line in a shared project. Its agent finds the chat that has the files, so it gets no shell: a
+/// small model that had one looked for the project's chats with `ls`.
+fn is_line(ctx: &ToolCtx) -> bool {
+    matches!(
+        ProjectThreads::parse(&ctx.owner),
+        Some(ProjectThreads::Line(..))
+    )
+}
+
 impl<P: Ports> ThreadToolProvider for BashTools<P> {
     async fn list(&self, ctx: &ToolCtx) -> Vec<Tool> {
-        if !ctx.claims.caller.is_main() || ctx.team_member_only {
+        if is_line(ctx) || !ctx.claims.caller.is_main() || ctx.team_member_only {
             return Vec::new();
         }
         match self.shared.live(ctx).await {
@@ -454,7 +463,7 @@ impl<P: Ports> ThreadToolProvider for BashTools<P> {
         name: &str,
         args: JsonObject,
     ) -> Option<Result<CallToolResult, ErrorData>> {
-        if name != TOOL_NAME {
+        if name != TOOL_NAME || is_line(ctx) {
             return None;
         }
         if !ctx.claims.caller.is_main() || ctx.team_member_only {
