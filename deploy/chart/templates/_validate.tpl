@@ -1528,6 +1528,24 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail (printf "orchestrator.push.webPush.subject must be a mailto: or https: URI of at most 256 characters, got %v" $pu.webPush.subject) -}}
 {{- end -}}
 {{- end -}}
+{{- /* `userToolServers` (docs/api/config/tools/user-tool-servers.md): the rules of the orchestrator's own check that the values alone can break. */ -}}
+{{- $ut := .Values.orchestrator.userToolServers -}}
+{{- if not (kindIs "bool" $ut.enabled) -}}
+{{- fail (printf "orchestrator.userToolServers.enabled must be true or false, got %v" $ut.enabled) -}}
+{{- end -}}
+{{- if $ut.enabled -}}
+{{- if and $ut.oauth.callbackUrl (not (regexMatch "^https://[^/?#@[:space:]\"]+/api/user-tool-servers/oauth/callback$" (toString $ut.oauth.callbackUrl))) -}}
+{{- fail (printf "orchestrator.userToolServers.oauth.callbackUrl must be an https:// origin and the path /api/user-tool-servers/oauth/callback, the only one the orchestrator serves, got %v" $ut.oauth.callbackUrl) -}}
+{{- end -}}
+{{- if and $ut.oauth.clientMetadataUrl (not (regexMatch "^https://[^/?#@[:space:]\"]+/[^#[:space:]\"]+$" (toString $ut.oauth.clientMetadataUrl))) -}}
+{{- fail (printf "orchestrator.userToolServers.oauth.clientMetadataUrl must be an https:// URL with a path, got %v" $ut.oauth.clientMetadataUrl) -}}
+{{- end -}}
+{{- range $list := list "allow" "deny" -}}
+{{- if not (kindIs "slice" (index $ut.egress $list)) -}}
+{{- fail (printf "orchestrator.userToolServers.egress.%s must be a list of host patterns" $list) -}}
+{{- end -}}
+{{- end -}}
+{{- end -}}
 {{- /* `person` (ADR 0064): the rules of the orchestrator's own check. Every key is a property of the AWS secret, never a value. */ -}}
 {{- $pe := .Values.orchestrator.person -}}
 {{- if not (kindIs "bool" $pe.enabled) -}}

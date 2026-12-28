@@ -23,5 +23,5 @@ First install on your own cluster: [Deploy to Kubernetes](../../docs/guides/depl
 - [The service account](leaf.md) and [leaf](leaf-token.md); [a person's own coder on dac-plane](dac-plane.md); [the GitHub link](links-github.md) and [the person section](person.md); [the sharing rate limit](sharing-rate-limit.md); [releases](releases.md).
 - [GitHub's events](github-webhooks.md).
 - [Erasing an account](account-erase.md); [blocking a person](kill-switch.md); [reading the answer reports](answer-reports.md); [shared projects](projects.md); [API keys for chats](key-pledges.md).
-- [Memory](memory.md); [quick commands](commands.md); [the sign-up gate](signup.md); [notifications](push.md); [a model address per chat](model-relay.md).
+- [Memory](memory.md); [quick commands](commands.md); [the sign-up gate](signup.md); [notifications](push.md); [tool servers of people](tool-servers-of-people.md); [a model address per chat](model-relay.md).
 - [Sections not on these pages](readme/not-here.md).
