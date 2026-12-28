@@ -48,7 +48,7 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{AccountId, ForkKind, ThreadId, ThreadRecord, UserId, deletable};
 use orch_ports::{
     Clock, KeyPledges, LinkProvider, MemoryNoteStore, ModelKeyStore, NotificationStore,
-    PersonRoles, Ports, Principal, ProfileAssignments, ScheduleStore, ScheduleStoreError,
+    PersonRoles, Ports, Principal, ProfileAssignments, Removal, ScheduleStore, ScheduleStoreError,
     SignupInvites, SignupProofs, SkillLibrary, StoreError, ThreadListing, ThreadStore, Topic,
     UsageLedger,
 };
@@ -735,7 +735,10 @@ impl<P: Ports> App<P> {
             let mut lost = false;
             for versions in erase_batches(&nodes, ERASE_BATCH) {
                 let now = self.ports.clock().now();
-                match store.delete_threads(owner, &versions, now).await {
+                match store
+                    .delete_threads(owner, &versions, Removal::Deleted, now)
+                    .await
+                {
                     Ok(()) => {}
                     // changed since it was read, or one went meanwhile: read again and decide again
                     Err(StoreError::VersionConflict | StoreError::NotFound) => {

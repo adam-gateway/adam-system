@@ -180,3 +180,23 @@ async fn a_deployment_can_change_the_retention() {
     assert!(!exists(&store, gone).await);
     assert!(exists(&store, kept).await);
 }
+
+/// What the sweep erased is told as gone by age (ADR 0146), so a device keeps its copy. The person's own delete of that
+/// copy later is a delete for all their devices, and nobody else can make it.
+#[tokio::test]
+async fn an_erased_thread_is_marked_as_gone_by_age_until_its_owner_deletes_it() {
+    use orch_ports::Removal::{Aged, Deleted};
+    let store = MemoryStore::new();
+    let id = thread(&store, &alice(), ThreadState::Done, 91).await;
+    let app = app(&store, AppConfig::default());
+    assert_eq!(worker(&app).sweep().await, 1);
+    let why =
+        |store: MemoryStore| async move { store.removed_threads(&alice(), &[id]).await.unwrap() };
+    assert_eq!(why(store.clone()).await, [(id, Aged)]);
+
+    assert!(app.delete_thread(&bob(), id).await.is_err());
+    assert_eq!(why(store.clone()).await, [(id, Aged)]);
+    app.delete_thread(&alice(), id).await.unwrap();
+    assert_eq!(why(store.clone()).await, [(id, Deleted)]);
+    assert!(app.delete_thread(&alice(), id).await.is_err());
+}

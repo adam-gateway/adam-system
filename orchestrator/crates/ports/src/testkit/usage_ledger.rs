@@ -722,7 +722,12 @@ async fn breakdown_fixture<S: LogAndLedger>(store: &S) {
     )
     .await;
     store
-        .delete_threads(&alice(), &[(thread_id(3), v3)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(3), v3)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     let vb = open(store, &bob(), 4).await;
@@ -1050,7 +1055,12 @@ pub async fn erasing_a_thread_keeps_its_usage_and_forgets_the_thread<S: LogAndLe
     );
 
     store
-        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v1)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
 
@@ -1096,7 +1106,12 @@ pub async fn usage_after_an_erase_is_counted_on_top_of_what_was_kept<S: LogAndLe
     )
     .await;
     store
-        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v1)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     let v2 = open(&store, &alice(), 2).await;
@@ -1153,7 +1168,12 @@ pub async fn a_fork_does_not_count_the_events_it_copied<S: LogAndLedger>(store: 
 
     // the parent goes: its usage and the fork's stay
     store
-        .delete_threads(&alice(), &[(thread_id(1), v)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     assert_eq!(month_of(&store, &alice(), jan()).await, both);
@@ -1768,7 +1788,12 @@ pub async fn a_sweep_removes_the_old_rows_of_erased_threads_too<S: LogAndLedger>
     )
     .await;
     store
-        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v1)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -1826,7 +1851,12 @@ pub async fn pseudonymising_moves_the_rows_of_erased_threads_and_only_those<S: L
     let v3 = open(&store, &bob(), 3).await;
     append(&store, 3, v3, vec![call_in(jan(), "t3", 30)]).await;
     store
-        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v1)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     let bobs = month_of(&store, &bob(), jan()).await;
@@ -1869,7 +1899,12 @@ pub async fn the_keep_sweep_removes_only_what_is_due<S: LogAndLedger>(store: S) 
     let v3 = open(&store, &bob(), 3).await;
     append(&store, 3, v3, vec![call_in(jan(), "t3", 30)]).await;
     store
-        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v1)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     store
@@ -1877,7 +1912,12 @@ pub async fn the_keep_sweep_removes_only_what_is_due<S: LogAndLedger>(store: S) 
         .await
         .unwrap();
     store
-        .delete_threads(&alice(), &[(thread_id(2), v2)], at(61))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(2), v2)],
+            crate::Removal::Deleted,
+            at(61),
+        )
         .await
         .unwrap();
     store
@@ -1911,7 +1951,12 @@ pub async fn the_month_sweep_removes_old_kept_rows_too<S: LogAndLedger>(store: S
     let v1 = open(&store, &alice(), 1).await;
     let v1 = append(&store, 1, v1, vec![call_in(old, "t1", 10)]).await;
     store
-        .delete_threads(&alice(), &[(thread_id(1), v1)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v1)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     store

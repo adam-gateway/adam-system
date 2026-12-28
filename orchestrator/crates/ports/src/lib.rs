@@ -328,7 +328,8 @@ pub use teams::{
     TeamPresetStore, TeamPresetStoreError, TeamPresetSummary,
 };
 pub use thread_changes::{
-    THREAD_CHANGES_KEPT_DAYS, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges,
+    Removal, THREAD_CHANGES_KEPT_DAYS, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage,
+    ThreadChanges,
 };
 pub use tier::{StampTier, TierError, TierQuery, TierSource};
 pub use tools::{

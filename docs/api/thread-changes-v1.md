@@ -47,6 +47,7 @@ stateDiagram-v2
 |---|---|
 | `changed` | Each thread as `listThreads` gives it, as it is now, the earliest change first. Archived threads are here too, with `archived`. |
 | `removed` | Ids of erased threads. It may name one the client never held: ignore it. |
+| `aged` | Those of `removed` that went because nobody wrote in them for the retention time. The others were deleted by a person. |
 | `cursor` | What to ask with next. Keep the text and send it back as it is. |
 | `more` | There is more to read now. |
 | `reset` | The cursor could not be continued. Nothing is told. |
@@ -59,6 +60,14 @@ stateDiagram-v2
 - **Apply a page before you keep its cursor.** The same cursor gives the same changes again, so a lost answer costs nothing.
 - **A change can come twice.** Replace the thread you hold. No change is missed.
 
+## A client that keeps copies
+
+A client may keep its copy of a thread that is in `aged`. It drops the copy of any other thread in `removed`.
+
+A `reset` tells no removal. The client then asks about the copies it holds that the list no longer names: `POST /api/thread-changes/removed`, procedure `checkRemovedThreads`, with 1 to 100 `threadIds`. The answer has two lists, `deleted` and `aged`. An id in neither is a thread that is still there, or one the caller never had.
+
+`deleteThread` also works on a thread that is in `aged`. It is then told as removed again, without `aged`, so that every client drops its copy.
+
 ## What is a change
 
 | Told | Not told |
@@ -70,4 +79,4 @@ stateDiagram-v2
 
 ## When a cursor ends
 
-A cursor is good for 90 days. The answer is also `reset` when the text is not a cursor. So it is after somebody restores or replaces the server's database, or a standby takes over. After an account is erased, its removed threads are not told.
+A cursor is good for 90 days. The answer is also `reset` when the text is not a cursor. So it is after somebody restores or replaces the server's database, or a standby takes over. The server keeps the marks of removed threads for as long as the account exists. After an account is erased, its removed threads are not told.

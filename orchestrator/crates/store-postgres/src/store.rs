@@ -15,9 +15,8 @@ use orch_ports::{
     Commit, CommitOutcome, ContextThread, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem,
     InboxLease, Lease, ListOrder, MainThread, NewEvent, NewInbox, NewOutbox, NewThreadRecord,
     NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload, OutboxStats, Parking, Place,
-    PurgeClaim, Received, SharingChange, StoreError, THREAD_CHANGES_KEPT_DAYS, TIMER_SOURCE,
-    ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges, ThreadListing,
-    ThreadStore,
+    PurgeClaim, Received, Removal, SharingChange, StoreError, TIMER_SOURCE, ThreadChangeCursor,
+    ThreadChangeMark, ThreadChangePage, ThreadChanges, ThreadListing, ThreadStore,
 };
 use tokio_postgres::Row as PgRow;
 
@@ -147,6 +146,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0104_person_skills.sql",
         "0105_key_pledges.sql",
         "0106_cloud_agent_written.sql",
+        "0108_thread_removals_aged.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -1201,6 +1201,7 @@ async fn delete(
     tx: &mut Tx,
     owner: &UserId,
     threads: &[(ThreadId, i64)],
+    why: Removal,
     now: Timestamp,
 ) -> Result<(), StoreError> {
     let mut ids: Vec<uuid::Uuid> = threads.iter().map(|(id, _)| id.0).collect();
@@ -1297,17 +1298,15 @@ async fn delete(
         .execute(&mut **tx)
         .await
         .map_err(store_err)?;
-    // The marks the trigger `orch_thread_removed` left that no cursor can ask for any more, a bounded number
-    // of them, and none that another delete is removing.
-    query(
-        "DELETE FROM thread_removals WHERE thread_id IN ( \
-           SELECT thread_id FROM thread_removals WHERE removed_at < now() - make_interval(days => $1) \
-           ORDER BY removed_at LIMIT 1000 FOR UPDATE SKIP LOCKED)",
-    )
-    .bind(i32::try_from(THREAD_CHANGES_KEPT_DAYS + 1).unwrap_or(i32::MAX))
-    .execute(&mut **tx)
-    .await
-    .map_err(store_err)?;
+    // Why they went, on the marks the trigger `orch_thread_removed` just left (ADR 0146). Here and not in a
+    // later statement of the caller: a client that read the mark in between would drop the only copy.
+    if why == Removal::Aged {
+        query("UPDATE thread_removals SET aged = true WHERE thread_id = ANY($1)")
+            .bind(&ids)
+            .execute(&mut **tx)
+            .await
+            .map_err(store_err)?;
+    }
     Ok(())
 }
 
@@ -1323,16 +1322,25 @@ const CHANGE_FLOOR: &str = "\
 /// What follows the position `($2, $3)` among the changes of the owner `$1`. A mark that is not below the
 /// snapshot's end was copied from another cluster by a dump: no transaction of this one made it.
 const CHANGE_MARKS: &str = "\
-    SELECT changed_in AS mark, id AS thread, false AS removed FROM threads \
+    SELECT changed_in AS mark, id AS thread, false AS removed, false AS aged FROM threads \
     WHERE owner = $1 AND (changed_in, id) > ($2, $3) \
       AND changed_in < pg_snapshot_xmax(pg_current_snapshot())::text::bigint \
       AND ($4 OR fork_kind IS DISTINCT FROM 'edit') AND NOT temporary AND hook_origin IS NULL \
     UNION ALL \
-    SELECT r.removed_in, r.thread_id, true FROM thread_removals r \
+    SELECT r.removed_in, r.thread_id, true, r.aged FROM thread_removals r \
     WHERE r.owner = $1 AND (r.removed_in, r.thread_id) > ($2, $3) \
       AND r.removed_in < pg_snapshot_xmax(pg_current_snapshot())::text::bigint \
       AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = r.thread_id) \
     ORDER BY mark, thread LIMIT $5";
+
+/// Why a row of [`CHANGE_MARKS`] is gone; `None` for a thread that is there.
+fn removal(removed: bool, aged: bool) -> Option<Removal> {
+    removed.then_some(if aged {
+        Removal::Aged
+    } else {
+        Removal::Deleted
+    })
+}
 
 /// The family of edits of `$1` (a thread), the owner's `$2`: up the edit links to the thread the
 /// family started from, then down them. `message` is the first message of a person after the
@@ -2351,6 +2359,7 @@ impl ThreadStore for PgStore {
             return Ok(ThreadChanges {
                 changed: Vec::new(),
                 removed: Vec::new(),
+                aged: Vec::new(),
                 cursor: ThreadChangeCursor {
                     log,
                     floor,
@@ -2376,7 +2385,10 @@ impl ThreadStore for PgStore {
                 Ok(ThreadChangeMark {
                     mark: row.try_get("mark").map_err(store_err)?,
                     thread: ThreadId(row.try_get("thread").map_err(store_err)?),
-                    removed: row.try_get("removed").map_err(store_err)?,
+                    removed: removal(
+                        row.try_get("removed").map_err(store_err)?,
+                        row.try_get("aged").map_err(store_err)?,
+                    ),
                 })
             })
             .collect::<Result<Vec<_>, StoreError>>()?;
@@ -2403,6 +2415,7 @@ impl ThreadStore for PgStore {
         Ok(ThreadChanges {
             changed,
             removed: page.removed,
+            aged: page.aged,
             cursor: page.cursor,
             more: page.more,
             reset: false,
@@ -2430,14 +2443,56 @@ impl ThreadStore for PgStore {
         }
     }
 
+    async fn removed_threads(
+        &self,
+        owner: &UserId,
+        threads: &[ThreadId],
+    ) -> Result<Vec<(ThreadId, Removal)>, StoreError> {
+        let ids: Vec<uuid::Uuid> = threads.iter().map(|id| id.0).collect();
+        let found: Vec<(uuid::Uuid, bool)> = query_as(
+            "SELECT thread_id, aged FROM thread_removals r \
+             WHERE thread_id = ANY($1) AND owner = $2 \
+               AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = r.thread_id)",
+        )
+        .bind(&ids)
+        .bind(owner.as_str())
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        Ok(found
+            .into_iter()
+            .filter_map(|(id, aged)| Some((ThreadId(id), removal(true, aged)?)))
+            .collect())
+    }
+
+    async fn delete_aged_thread(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+    ) -> Result<bool, StoreError> {
+        let done = query(
+            "UPDATE thread_removals r SET aged = false, removed_at = now(), \
+               removed_in = pg_current_xact_id()::text::bigint \
+             WHERE thread_id = $1 AND owner = $2 AND aged \
+               AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = r.thread_id)",
+        )
+        .bind(thread.0)
+        .bind(owner.as_str())
+        .execute(&self.pool)
+        .await
+        .map_err(store_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
     async fn delete_threads(
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         let mut tx = self.pool.begin().await.map_err(store_err)?;
-        match delete(&mut tx, owner, threads, now).await {
+        match delete(&mut tx, owner, threads, why, now).await {
             Ok(()) => tx.commit().await.map_err(store_err),
             Err(e) => {
                 rollback(tx).await;

@@ -1063,7 +1063,10 @@ impl ThreadStore for RacyStore {
             include_edits: bool, now: Timestamp) -> Result<orch_ports::ThreadChanges, StoreError>;
         arrange_thread(owner: &orch_core::UserId, id: ThreadId, change: orch_ports::Arrangement, now: Timestamp)
             -> Result<ThreadRecord, StoreError>;
-        delete_threads(owner: &orch_core::UserId, threads: &[(ThreadId, i64)], now: Timestamp)
+        removed_threads(owner: &orch_core::UserId, threads: &[ThreadId])
+            -> Result<Vec<(ThreadId, orch_ports::Removal)>, StoreError>;
+        delete_aged_thread(owner: &orch_core::UserId, thread: ThreadId) -> Result<bool, StoreError>;
+        delete_threads(owner: &orch_core::UserId, threads: &[(ThreadId, i64)], why: orch_ports::Removal, now: Timestamp)
             -> Result<(), StoreError>;
         claim_purges(owner: &str, limit: u32, lease: Duration, now: Timestamp)
             -> Result<Vec<orch_ports::PurgeClaim>, StoreError>;

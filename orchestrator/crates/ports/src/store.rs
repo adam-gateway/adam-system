@@ -1307,6 +1307,23 @@ pub trait ThreadStore:
         now: Timestamp,
     ) -> impl Future<Output = Result<crate::ThreadChanges, StoreError>> + Send;
 
+    /// Which of `threads` are gone, and why: those of the owner that were listed once and were erased. A thread that is
+    /// there, one of somebody else and one nobody ever had are left out alike. In no order.
+    fn removed_threads(
+        &self,
+        owner: &UserId,
+        threads: &[ThreadId],
+    ) -> impl Future<Output = Result<Vec<(ThreadId, crate::Removal)>, StoreError>> + Send;
+
+    /// The owner deletes a thread that already went by age ([`Removal::Aged`](crate::Removal::Aged)): its mark becomes a
+    /// delete made now, so that [`thread_changes`](Self::thread_changes) tells the person's other clients to drop their
+    /// copies. `false`, and nothing written, when no thread of the owner went by age under this id.
+    fn delete_aged_thread(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+    ) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
     /// Changes how the owner's list shows `id` (ADR 0042): one row update, in no event, with no
     /// change of `version` or `updated_at` (the conversation did not change). Returns the thread
     /// as it is after; a change that asks for the state the row has writes nothing.
@@ -1339,7 +1356,8 @@ pub trait ThreadStore:
     /// and a thread nested under one of them takes its place in the owner's list
     /// ([`ThreadRecord::rail_parent`]): top-level, with the rank, the pin and the archive of the
     /// thread it was nested under, so that the children keep their order (newest first) where
-    /// their parent was. Nothing is written when anything fails.
+    /// their parent was. Nothing is written when anything fails. The mark that
+    /// [`thread_changes`](Self::thread_changes) tells of each says `why`, in the same transaction.
     ///
     /// # Errors
     /// [`StoreError::NotFound`] when any of them is not the owner's or does not exist (a foreign
@@ -1358,6 +1376,7 @@ pub trait ThreadStore:
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: crate::Removal,
         now: Timestamp,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 

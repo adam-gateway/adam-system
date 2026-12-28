@@ -17,7 +17,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 
 use orch_core::{Classify, ThreadId, ThreadRecord, UserId, deletable, report};
 use orch_ports::{
-    ArtifactError, ArtifactStore, Clock, NotificationStore, Ports, StoreError, ThreadStore, Topic,
+    ArtifactError, ArtifactStore, Clock, NotificationStore, Ports, Removal, StoreError,
+    ThreadStore, Topic,
 };
 
 use super::App;
@@ -108,6 +109,9 @@ impl<P: Ports> App<P> {
     /// the module documentation). Open streams of the thread end ([`Topic::Thread`] is notified)
     /// and a link to it is a 404 from the commit on, because the nonce went with the row.
     ///
+    /// A thread of theirs that the retention sweep already erased is deleted too: nothing is left here, and the
+    /// person's other devices are told to drop their copies.
+    ///
     /// Needs `thread.delete`, **not** `thread.write`: a person who may only read may still erase
     /// their own data.
     ///
@@ -125,12 +129,15 @@ impl<P: Ports> App<P> {
             return Err(AppError::missing_permission(Permission::ThreadDelete));
         }
         let user = who.user();
-        let root = self
-            .ports
-            .store()
-            .get_thread(None, id)
-            .await?
-            .ok_or(AppError::NotFound)?;
+        let Some(root) = self.ports.store().get_thread(None, id).await? else {
+            // It may have gone by age, and the person deletes the copy a device kept (ADR 0146): their other
+            // devices are told. Asked with the person as the owner, so another's thread stays not found.
+            return if self.ports.store().delete_aged_thread(user, id).await? {
+                Ok(())
+            } else {
+                Err(AppError::NotFound)
+            };
+        };
         if super::access::hidden_from_key(&access, &root) {
             return Err(AppError::NotFound);
         }
@@ -142,7 +149,9 @@ impl<P: Ports> App<P> {
             Err(Denied::Permission(p)) => return Err(AppError::missing_permission(p)),
             Err(Denied::OutOfScope(_) | Denied::Audience(_)) => return Err(AppError::NotFound),
         }
-        self.erase_and_purge(user, id).await.map(|_| ())
+        self.erase_and_purge(user, id, Removal::Deleted)
+            .await
+            .map(|_| ())
     }
 
     /// Erases `id` of `owner` and its edits and children, then their files, for the retention
@@ -152,11 +161,16 @@ impl<P: Ports> App<P> {
     /// # Errors
     /// As [`delete_thread`](Self::delete_thread), minus the permission.
     pub(crate) async fn erase_idle(&self, owner: &UserId, id: ThreadId) -> Result<usize, AppError> {
-        self.erase_and_purge(owner, id).await
+        self.erase_and_purge(owner, id, Removal::Aged).await
     }
 
-    async fn erase_and_purge(&self, user: &UserId, id: ThreadId) -> Result<usize, AppError> {
-        let deleted = self.erase(user, id).await?;
+    async fn erase_and_purge(
+        &self,
+        user: &UserId,
+        id: ThreadId,
+        why: Removal,
+    ) -> Result<usize, AppError> {
+        let deleted = self.erase(user, id, why).await?;
         // The files, now that nothing can reference them. A failure is the sweep's, never the
         // person's: the thread is gone, and the answer says so.
         for thread in &deleted {
@@ -191,7 +205,12 @@ impl<P: Ports> App<P> {
     /// 0072; a child that works refuses the delete like any thread that works), each at the version
     /// it was read at.
     /// Returns the threads that were deleted.
-    async fn erase(&self, user: &UserId, id: ThreadId) -> Result<Vec<ThreadId>, AppError> {
+    async fn erase(
+        &self,
+        user: &UserId,
+        id: ThreadId,
+        why: Removal,
+    ) -> Result<Vec<ThreadId>, AppError> {
         let store = self.ports.store();
         for _ in 0..self.cfg.max_commit_attempts {
             let mut threads: Vec<ThreadRecord> = Vec::new();
@@ -220,7 +239,7 @@ impl<P: Ports> App<P> {
             let versions: Vec<(ThreadId, i64)> =
                 threads.iter().map(|t| (t.id, t.version)).collect();
             let now = self.ports.clock().now();
-            match store.delete_threads(user, &versions, now).await {
+            match store.delete_threads(user, &versions, why, now).await {
                 Ok(()) => return Ok(versions.into_iter().map(|(t, _)| t).collect()),
                 Err(StoreError::NotFound) => return Err(AppError::NotFound),
                 // changed since it was read, or an edit was made since the family was: read again
