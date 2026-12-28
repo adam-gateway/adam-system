@@ -131,7 +131,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 19] = [
+const CASES: [Case; 20] = [
     Case {
         name: "default",
         values: &[],
@@ -236,6 +236,11 @@ const CASES: [Case; 19] = [
         name: "push on",
         values: &["user-secrets.values.yaml", "push.values.yaml"],
         sets: &[],
+    },
+    Case {
+        name: "people add tool servers of their own",
+        values: &["user-secrets.values.yaml", "user-tool-servers.values.yaml"],
+        sets: &["orchestrator.userToolServers.egress.deny={bad.example.org}"],
     },
     Case {
         name: "signup on, mode verify with its hook",

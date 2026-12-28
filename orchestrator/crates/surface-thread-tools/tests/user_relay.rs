@@ -947,13 +947,81 @@ async fn a_persons_tools_are_named_id_double_underscore_tool_with_no_annotations
     assert!(search.icons.is_none(), "a person supplies no icon");
     assert_eq!(
         serde_json::to_value(search.meta.as_ref().unwrap()).unwrap(),
-        json!({"thread-tools/v1": {"reportsStep": true, "timeoutSecs": USER_SERVER_TIMEOUT.as_secs() + 5}}),
+        json!({"thread-tools/v1": {"reportsStep": true, "timeoutSecs": USER_SERVER_TIMEOUT.as_secs() + 5, "loading": "eager"}}),
     );
     let brief = tools
         .iter()
         .find(|t| t.name == format!("{id}__brief"))
         .unwrap();
     assert_eq!(brief.description.as_deref(), Some("short"));
+}
+
+/// How many of the tools of `id` say `loading: "eager"`, and how many there are.
+fn eager_of(tools: &[rmcp::model::Tool], id: &UserToolServerId) -> (usize, usize) {
+    let ours: Vec<_> = tools
+        .iter()
+        .filter(|t| t.name.starts_with(&format!("{id}__")))
+        .collect();
+    let eager = ours
+        .iter()
+        .filter(|t| {
+            let meta = serde_json::to_value(t.meta.as_ref().unwrap()).unwrap();
+            meta["thread-tools/v1"]["loading"] == json!("eager")
+        })
+        .count();
+    (eager, ours.len())
+}
+
+#[tokio::test]
+async fn small_servers_of_a_person_are_in_every_request_and_a_big_one_waits_with_all_its_tools() {
+    let r = Rig::start().await;
+    let tracker = r.bearer("Tracker", TRACKER).await;
+    let notes = r.bearer("Notes", NOTES).await;
+    // Twenty tools of 2 KiB are over the budget. Two short ones are not.
+    let mut big = MemoryToolServer::new();
+    for n in 0..20 {
+        big = big.with_tool(
+            def(&format!("t{n}"), Some("x".repeat(2000)), None),
+            ToolScript::Echo,
+        );
+    }
+    r.memory.add(TRACKER, big);
+    r.memory.add(
+        NOTES,
+        MemoryToolServer::new()
+            .with_tool(def("read", None, None), ToolScript::Echo)
+            .with_tool(def("write", None, None), ToolScript::Echo),
+    );
+    // The big one does not use up what the small one needs, whichever comes first.
+    for order in [[&tracker, &notes], [&notes, &tracker]] {
+        let thread = r.working_thread(&order).await;
+        let tools = r.client(thread).await.list_all_tools().await.unwrap();
+        assert_eq!(eager_of(&tools, &tracker), (0, 20));
+        assert_eq!(eager_of(&tools, &notes), (2, 2));
+    }
+}
+
+#[tokio::test]
+async fn the_servers_of_a_person_share_one_budget() {
+    let r = Rig::start().await;
+    let tracker = r.bearer("Tracker", TRACKER).await;
+    let notes = r.bearer("Notes", NOTES).await;
+    // Each fits alone (five tools of 2 KiB), and both together do not.
+    for url in [TRACKER, NOTES] {
+        let mut server = MemoryToolServer::new();
+        for n in 0..5 {
+            server = server.with_tool(
+                def(&format!("t{n}"), Some("x".repeat(2000)), None),
+                ToolScript::Echo,
+            );
+        }
+        r.memory.add(url, server);
+    }
+    let thread = r.working_thread(&[&tracker, &notes]).await;
+    let tools = r.client(thread).await.list_all_tools().await.unwrap();
+    let mut said = [eager_of(&tools, &tracker), eager_of(&tools, &notes)];
+    said.sort_unstable();
+    assert_eq!(said, [(0, 5), (5, 5)]);
 }
 
 #[tokio::test]
