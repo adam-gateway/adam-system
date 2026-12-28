@@ -22,3 +22,11 @@ The code in this repository and the chart in `deploy/`. For a weakness in a thir
 Report these as an ordinary issue or pull request if you have a fix: the coder's [known limits](https://github.com/vymalo/another-adam-rs/blob/1b32453f42d2c7533e081e600c58c1461055b2d3/docs/decisions/0041-a-run-pod-sees-only-its-own-run.md#known-limits-not-built). The owner's open questions (private); the `security` tickets of the [roadmap](ROADMAP.md). The MVP is proven on mocks only and unaudited.
 
 Fixes land on `main`; no older branch is maintained.
+
+## How we check this repository
+
+GitHub CodeQL and OpenSSF Scorecard run once a week ([`security.yml`](.github/workflows/security.yml)). The "Security scan" badge
+says that the last scan finished. It does not say that the scan found nothing.
+
+We are preparing for ISO/IEC 27001 and have no certificate. That standard certifies how a company manages information
+security, never a repository or a product.
