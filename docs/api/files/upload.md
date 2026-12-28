@@ -9,7 +9,7 @@ POST /rpc/procedure.uploadFile        Content-Type: application/cbor
 
 | Part | Rule |
 |---|---|
-| `threadId` | A thread of the caller's, or one this orchestrator does not hold (a device keeps its own threads). Another person's thread is `404`. |
+| `threadId` | A thread of the caller's, or one this orchestrator does not hold (a device keeps its own threads: its files go after [`retention.orphanFilesDays`](../config/data/retention-files.md), counted from the last upload). Another person's thread is `404`. |
 | `data` | `Bytes`, at most 10 MiB, a hard ceiling; `artifacts.maxFileBytes` may lower it, never raise it. Checked before anything is put. |
 | `mediaType` | Optional, one `type/subtype` else `400 bad_media_type`. A hint only. |
 | `filename` | Optional, cleaned to one plain name; one that cleans to nothing is `400 bad_filename`. |

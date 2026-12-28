@@ -477,6 +477,74 @@ pub async fn account_bytes_sums_the_accounts_files_and_no_others<S: PersonFiles>
     .await;
 }
 
+/// Every file of `accounts` the store lists as kept before `before`, read in pages of `page`.
+async fn listed<S: PersonFiles>(
+    store: &S,
+    before: jiff::Timestamp,
+    accounts: &[&AccountSegment],
+    page: u32,
+) -> Vec<PersonFileKey> {
+    let mut all = Vec::new();
+    let mut after = None;
+    loop {
+        let got = store
+            .list_older(before, after.as_ref(), page)
+            .await
+            .expect("a listing");
+        assert!(got.len() <= page as usize, "a page is at most the limit");
+        let Some(last) = got.last() else { break };
+        after = Some(last.clone());
+        all.extend(
+            got.into_iter()
+                .filter(|key| accounts.contains(&key.account())),
+        );
+    }
+    all
+}
+
+/// A listing by age names the files of every account kept before a time, once each and in key order, whatever the page.
+pub async fn a_listing_by_age_names_the_old_files_of_every_account<S: PersonFiles>(store: S) {
+    within(async {
+        let (alice, bob) = (account(), account());
+        let mut keys = Vec::new();
+        for (owner, seed) in [(&alice, 101), (&alice, 102), (&bob, 103)] {
+            let (key, meta, bytes) = file(owner, thread(), noise(90, seed), "text/plain", None);
+            store.put(&key, bytes, &meta).await.expect("put");
+            keys.push(key);
+        }
+        keys.sort();
+        let now = jiff::Timestamp::now();
+        let hour = jiff::SignedDuration::from_hours(1);
+        for page in [2, 100] {
+            let found = listed(&store, now + hour, &[&alice, &bob], page).await;
+            assert_eq!(found, keys);
+        }
+        let young = listed(&store, now - hour, &[&alice, &bob], 100).await;
+        assert!(young.is_empty(), "none was kept an hour ago");
+    })
+    .await;
+}
+
+/// A put of a file that is there starts its age again.
+pub async fn a_put_again_starts_the_age_again<S: PersonFiles>(store: S) {
+    within(async {
+        let alice = account();
+        let (key, meta, bytes) = file(&alice, thread(), noise(90, 111), "text/plain", None);
+        store.put(&key, bytes.clone(), &meta).await.expect("put");
+        // A bucket tells its times in whole seconds.
+        tokio::time::sleep(Duration::from_millis(2_100)).await;
+        let between = jiff::Timestamp::now();
+        assert_eq!(
+            listed(&store, between, &[&alice], 100).await,
+            std::slice::from_ref(&key)
+        );
+        tokio::time::sleep(Duration::from_millis(1_100)).await;
+        store.put(&key, bytes, &meta).await.expect("again");
+        assert!(listed(&store, between, &[&alice], 100).await.is_empty());
+    })
+    .await;
+}
+
 /// Generates one `#[tokio::test]` per `PersonFiles` conformance case. `$make` is an
 /// `async fn() -> Option<S>` returning a fresh, isolated store (`None` skips the suite). Each case
 /// gives up after 60 s. The calling crate needs `tokio` (with `macros` and `rt-multi-thread`) as a
@@ -495,6 +563,7 @@ macro_rules! person_files_conformance {
             copying_a_missing_file_is_not_found
             concurrent_puts_of_one_key_leave_one_whole_file
             account_bytes_sums_the_accounts_files_and_no_others
+            a_listing_by_age_names_the_old_files_of_every_account a_put_again_starts_the_age_again
         );
     };
     (@cases $make:path; $($case:ident)*) => {
