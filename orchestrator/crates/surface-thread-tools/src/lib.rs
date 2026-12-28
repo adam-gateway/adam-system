@@ -141,7 +141,6 @@ pub struct ThreadToolsConfig {
     allowed_hosts: Vec<String>,
     tool_timeout: Duration,
     providers: Vec<Arc<dyn DynProvider>>,
-    people: Router,
     identity_jwks: Option<Arc<str>>,
     github_lease: Option<GithubLease>,
 }
@@ -186,7 +185,6 @@ impl ThreadToolsConfig {
             allowed_hosts,
             tool_timeout: DEFAULT_TOOL_TIMEOUT,
             providers: Vec::new(),
-            people: Router::new(),
             identity_jwks: None,
             github_lease: None,
         })
@@ -224,13 +222,6 @@ impl ThreadToolsConfig {
         self
     }
 
-    /// Adds routes for people, behind the identity layer and with the request timeout.
-    #[must_use]
-    pub fn with_people_routes(mut self, routes: Router) -> Self {
-        self.people = self.people.merge(routes);
-        self
-    }
-
     /// Adds a provider of tools. Its tools come after the built-in ones and after those of the
     /// providers added before it.
     #[must_use]
@@ -254,7 +245,6 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: ThreadToolsConfig) -> SurfaceR
         allowed_hosts,
         tool_timeout,
         providers,
-        people,
         identity_jwks,
         github_lease,
     } = config;
@@ -289,7 +279,7 @@ pub fn routes<P: Ports>(app: Arc<App<P>>, config: ThreadToolsConfig) -> SurfaceR
     // The service ignores the path it is called at; the guard reads the thread from it.
     let router = Router::new().route_service(ROUTE, service);
     let guard = from_fn_with_state(GuardState { app, keys }, guard::require_grant::<P>);
-    let routes = SurfaceRoutes::new().plain(people).machine(router, guard);
+    let routes = SurfaceRoutes::new().machine(router, guard);
     let routes = match (identity_jwks, jwks_hosts) {
         (Some(jwks), Some(hosts)) => jwks::mount(routes, jwks, hosts),
         _ => routes,
