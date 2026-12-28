@@ -12,6 +12,7 @@ mod keycloak_import;
 mod release_source;
 mod scan_image;
 mod screens;
+mod test_parts;
 pub mod upload_e2e;
 mod wait_for_image;
 mod web_image_smoke;
@@ -29,6 +30,11 @@ pub enum Cmd {
     EmbedTargets {
         /// The Rust target triple, for example aarch64-linux-android
         target: String,
+    },
+    /// One part of the orchestrator workspace's tests, or all of them in turn (needs cargo-nextest)
+    TestPart {
+        /// app, surfaces, stores, rest or features
+        part: Option<String>,
     },
     /// Drops the runner image's Microsoft apt source before any apt-get (needs sudo unless root)
     AptSources,
@@ -92,6 +98,7 @@ pub fn run(cmd: Cmd) -> Result<()> {
     match cmd {
         Cmd::Changes => changes::run(),
         Cmd::EmbedTargets { target } => embed_targets::run(&target),
+        Cmd::TestPart { part } => test_parts::run(part.as_deref()),
         Cmd::AptSources => apt_sources::run(),
         Cmd::ComposeDiag { args } => compose_diag::run(&args),
         Cmd::ScanImage { target } => scan_image::run(&target),

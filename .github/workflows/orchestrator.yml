@@ -246,8 +246,15 @@ jobs:
       # that drops it (and so refuses a `push` section) with the sealed store its tests need.
       - run: cargo clippy -p orchestrator --no-default-features --features auth-header,secrets-pg --bins --locked -- -D warnings
 
+  # Five parallel parts, each with its own services (tools/xtask/src/ci/test_parts.rs says what is in which): in one job, building
+  # and linking the workspace's 780 test programs took 63 of 80 minutes, and a release waits for it (2026-12-28).
   test:
+    name: test (${{ matrix.part }})
     if: github.event.action != 'closed'
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [app, surfaces, stores, rest, features]
     runs-on: ubuntu-latest
     services:
       # The newest server (ADR 0107, owner's decision 5: the store suites run on 18.7, the floor, in `store-floor`, and on 19.0
@@ -350,25 +357,18 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: "orchestrator -> target"
+          key: ${{ matrix.part }}
       - name: Install cargo-nextest
         uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
         with:
           tool: nextest
-      - run: cargo test -p orchestrator --no-default-features --features auth-header --bins --locked
-      # the build without `push-webpush` refuses a `push` section (`a_build_without_the_feature_refuses_the_section`)
-      - run: cargo test -p orchestrator --no-default-features --features auth-header,secrets-pg --bins --locked
-      # The other combinations of the authenticators must build: only tokens, and none (a worker).
-      # nextest runs every test of the workspace in parallel, one process per test (the profile is orchestrator/.config/nextest.toml);
-      # it does not run doctests, so those have their own step. Together they run what `cargo test --workspace` ran.
-      - run: cargo nextest run --workspace --locked --profile ci
-      - run: cargo test --doc --workspace --locked
-      - run: cargo test -p orchestrator --features provisioner-dac-plane --locked
-      # The configuration the deployments write is one the binary accepts (ANR-959): the dev stack's
-      # file, and the chart's rendered one, through the binary's own `--check` (load, resolve the
-      # references, print every error, open no connection). `cargo xtask chart config-check` exits 77 without helm.
-      - run: cargo test -p orchestrator --features agent-local --locked
-      # The window tools on the fake adapter (ADR 0092, slice 3) are a Cargo feature of the binary too, off by default and
-      # not in the image that ships: lint it, so that it cannot rot until cargo xtask dev e2e windows builds it.
+      - uses: ./.github/actions/xtask
+      # nextest runs a part's tests in parallel, one process per test (the profile is orchestrator/.config/nextest.toml). It does not
+      # run doctests: `rest` has them, for every package. Together the parts run what `cargo test --workspace` ran, and `features` the
+      # binary's builds that the workspace run cannot cover.
+      - name: The tests of this part
+        working-directory: .
+        run: cargo xtask ci test-part ${{ matrix.part }}
       - name: The disk the test build left
         # Printed even when a step failed: the number that says whether the budget holds.
         if: always()

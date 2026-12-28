@@ -98,12 +98,12 @@ cargo xtask dev load                      # (needs node 22 and the dev stack) th
 cargo xtask dev system-orch               # (also in CI, system.yml, started by Playwright) becomes $ORCH_BIN, pid and log under web/e2e-system/.run
 cargo xtask desktop homebrew-smoke        # (also in CI, homebrew-smoke.yml; needs brew and node; installs the app) reads VERSION and the four *_SHA
 cargo xtask ci apt-sources                # drops the runner image's packages.microsoft.com apt source (needs sudo); CI calls it before every apt-get and `playwright install --with-deps`
-(cd orchestrator && cargo nextest run --workspace --locked --profile ci)   # what the `test` job of orchestrator.yml runs (cargo install cargo-nextest --locked); needs the services of that job for the database, S3 and OpenBao cases
+cargo xtask ci test-part [PART]            # the `test (PART)` jobs of orchestrator.yml (app, surfaces, stores, rest, features); without PART, all of them. Needs cargo-nextest (cargo install cargo-nextest --locked), and the services of that job for the database, S3 and OpenBao cases
 (cd orchestrator && cargo test --doc --workspace --locked)                 # doctests: nextest does not run them, so CI has a step for them
 git config core.hooksPath .githooks       # once per clone: local Conventional Commits hook
 ```
 
-`orchestrator.yml` runs the workspace tests with cargo-nextest (profile `ci` in `orchestrator/.config/nextest.toml`: no retries, every failure reported). nextest starts one process per test. A test that must not run beside another goes in a nextest test group of one thread, in that file. Today that is the `the_sessions_mock_*` cases of `orch-e2e`. The `pooler` job runs as five legs in parallel. Four each run a quarter of `orch-e2e` (`--partition count:N/4`). The fifth, `rest`, runs the other pooler suites with `cargo test`. Each leg starts its own Postgres and PgBouncer.
+`orchestrator.yml` runs the workspace tests in five parallel jobs, one per part of `cargo xtask ci test-part`. `rest` is the workspace minus the packages the other parts name, so a new crate is always tested. They run with cargo-nextest (profile `ci` in `orchestrator/.config/nextest.toml`: no retries, every failure reported). nextest starts one process per test. A test that must not run beside another goes in a nextest test group of one thread, in that file. Today that is the `the_sessions_mock_*` cases of `orch-e2e`. The `pooler` job runs as five legs in parallel. Four each run a quarter of `orch-e2e` (`--partition count:N/4`). The fifth, `rest`, runs the other pooler suites with `cargo test`. Each leg starts its own Postgres and PgBouncer.
 
 ## Commits
 
