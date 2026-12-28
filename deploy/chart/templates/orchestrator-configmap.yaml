@@ -351,6 +351,36 @@ data:
         {{- end }}
     {{- end }}
     {{- end }}
+    {{- /* Only when on (ADR 0046): the default render has no `userToolServers` key. Each optional key is written only when set. */}}
+    {{- with .Values.orchestrator.userToolServers }}
+    {{- if .enabled }}
+    userToolServers:
+      enabled: true
+      {{- if or .oauth.clientName .oauth.callbackUrl .oauth.clientMetadataUrl }}
+      oauth:
+        {{- with .oauth.clientName }}
+        clientName: {{ . | quote }}
+        {{- end }}
+        {{- with .oauth.callbackUrl }}
+        callbackUrl: {{ . | quote }}
+        {{- end }}
+        {{- with .oauth.clientMetadataUrl }}
+        clientMetadataUrl: {{ . | quote }}
+        {{- end }}
+      {{- end }}
+      {{- if or .egress.allow .egress.deny }}
+      egress:
+        {{- with .egress.allow }}
+        allow:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+        {{- with .egress.deny }}
+        deny:
+          {{- toYaml . | nindent 10 }}
+        {{- end }}
+      {{- end }}
+    {{- end }}
+    {{- end }}
     {{- /* Only when on (ADR 0098): the default render has no `account` key. The orchestrator takes the key by the name of a variable, set in the Deployment. */}}
     {{- if include "agentic.accountErase" . }}
     {{- with .Values.orchestrator.account.erase }}

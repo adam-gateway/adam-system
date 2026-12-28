@@ -1,0 +1,8 @@
+# Layered over examples/netcup.values.yaml and tests/user-secrets.values.yaml: people add MCP servers of their own (ADR 0046).
+# Placeholders only.
+orchestrator:
+  userToolServers:
+    enabled: true
+    oauth:
+      clientName: Example Chat
+      callbackUrl: https://api.example.org/api/user-tool-servers/oauth/callback

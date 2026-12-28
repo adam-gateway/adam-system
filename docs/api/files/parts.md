@@ -21,6 +21,7 @@ The answer holds `file`, the same object an upload answers, or `missing`, the ha
 
 ```mermaid
 sequenceDiagram
+    accTitle: A cut upload goes on with the missing part
     participant C as Client
     participant O as Orchestrator (App::join_person_file)
     C->>O: uploadFile, part 1
@@ -36,6 +37,7 @@ sequenceDiagram
 
 ```mermaid
 stateDiagram-v2
+    accTitle: From parts to one file
     [*] --> Parts: uploadFile, once or more
     Parts --> Parts: joinFile names what is missing
     Parts --> Refused: over the ceiling, or not the file with this hash
