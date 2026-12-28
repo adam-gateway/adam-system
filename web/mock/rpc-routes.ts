@@ -688,6 +688,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "joinFile",
+    stream: false,
+    verb: "POST",
+    path: "/api/files/{threadId}/join",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
     name: "readFile",
     stream: false,
     verb: "GET",
