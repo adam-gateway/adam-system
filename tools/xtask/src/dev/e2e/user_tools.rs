@@ -26,7 +26,7 @@
 //! * the guard: a host the allow list does not name, a URL with user information and one with a query
 //!   are 400 `url_refused` with the guard's words, never the precise rule;
 //! * another person lists none of these, and an id of the first is to them one that never existed;
-//! * a person adds eight and the ninth is 409 `too_many_servers`;
+//! * a person adds more than eight, the limit there once was;
 //! * AT REST: `user_secrets` holds a sealed row for each credential and neither it nor
 //!   `user_tool_servers` contains a secret, and the orchestrator's log contains none and no URL path
 //!   (both need docker compose, else they are reported as skipped). The log is what the stack logs by
@@ -161,7 +161,7 @@ fn body(env: &Env, sheet: &mut Sheet, docker: Docker) -> Result<()> {
     scene.the_guard()?;
     scene.another_person(&ids)?;
     scene.at_rest()?;
-    scene.the_limit()?;
+    scene.more_than_eight()?;
     scene.deleting_them(&ids)?;
     let found = scene.secrets.found(&scene.said.seen);
     scene.same("no response of this script held a secret", found, "0");
@@ -779,28 +779,14 @@ impl Scene<'_> {
         Ok(())
     }
 
-    fn the_limit(&mut self) -> Result<()> {
+    fn more_than_eight(&mut self) -> Result<()> {
         let list = self.asked(maker, "listUserToolServers", &[])?.body;
         let url = self.url();
-        // A list that cannot be read is filled from nothing: the ninth is then refused all the same.
         let held: u64 = field(&list, ".servers | length")?.parse().unwrap_or(0);
-        for n in held..8 {
+        for n in held..9 {
             let server = tool_server(&format!("filler {n}"), &url, NONE, None)?;
-            let args = [Arg::Json("body", &server)];
-            let status = self.asked(maker, "createUserToolServer", &args)?.status;
-            if status != "200" {
-                self.sheet
-                    .bad(&format!("adding a server up to the limit: got {status}"));
-                break;
-            }
+            self.create("adding a server up to nine", maker, &server, "200")?;
         }
-        let ninth = tool_server("ninth", &url, NONE, None)?;
-        let refusal = self.create("the ninth server", maker, &ninth, "409")?;
-        self.same(
-            "  is too_many_servers",
-            &error_code(&refusal)?,
-            "too_many_servers",
-        );
         let twos = tool_server("two's", &url, NONE, None)?;
         self.create("tool-maker-2 has places of their own", maker2, &twos, "200")?;
         Ok(())
@@ -877,7 +863,7 @@ mod tests {
         let mut sheet = Sheet::new();
         assert_eq!(scenario(&base, &base, &mut sheet)?, 1);
         let said = |line: &str| sheet.lines.iter().any(|l| l.contains(line));
-        assert!(said("FAIL the ninth server: got '200', want '409'"));
+        assert!(said("got '200', want '400'"));
         assert!(said("skip AT REST and the log"));
         assert!(said("user tools e2e FAILED"));
         Ok(())

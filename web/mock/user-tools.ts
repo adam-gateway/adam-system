@@ -7,7 +7,7 @@
  * It is a function of its state and the request, with no I/O of its own (`server.ts` reads the body and writes the
  * answer): a person is one session of the mock, as for every other route, so another session's servers are a 404.
  * What it checks is what the orchestrator checks, in the same order (`orchestrator/crates/api/src/user_tools.rs`,
- * `orchestrator/crates/app/src/user_tools.rs`): the permission, then the values, then the server, then the limit.
+ * `orchestrator/crates/app/src/user_tools.rs`): the permission, then the values, then the server.
  * A secret is read to be checked and **never kept**: only whether one is (`hasCredential`) is, as no answer ever
  * holds one. The consent page is a stand-in for the authorization server: `GET /__mock/oauth/approve?state=` is
  * what the person's browser is sent to, and it sends the browser on to the callback as the real one would.
@@ -21,8 +21,8 @@ type Kind = "none" | "bearer" | "api_key" | "oauth2";
 type State = UserToolServer["state"];
 type Reason = NonNullable<UserToolServer["reason"]>;
 
-/** The most servers one person holds (`UserToolServers.limit`). */
-export const USER_TOOL_LIMIT = 8;
+/** `UserToolServers.limit`: nothing holds a person to it; it stays for older clients. */
+const NO_LIMIT = 1000;
 
 /** Where the browser comes back to (`finishUserToolAuthorization`). */
 export const CALLBACK_PATH = "/api/user-tool-servers/oauth/callback";
@@ -366,7 +366,7 @@ export function listUserToolServers(tools: UserTools, can: boolean): Reply {
     status: 200,
     body: {
       servers: ownServers(tools, can),
-      limit: USER_TOOL_LIMIT,
+      limit: NO_LIMIT,
       kinds: kindsOf(tools.config),
     },
   };
@@ -404,14 +404,6 @@ export function createUserToolServer(tools: UserTools, can: boolean, body: unkno
       "Unprocessable",
       "this deployment keeps no credentials: only a server that wants no authentication can be added or changed to",
       "credentials_not_kept",
-    );
-  }
-  if (tools.servers.length >= USER_TOOL_LIMIT) {
-    return problem(
-      409,
-      "Conflict",
-      `a person holds at most ${USER_TOOL_LIMIT} servers of their own; delete one first`,
-      "too_many_servers",
     );
   }
   const connected = auth.kind === "none" || takesSecret(auth.kind);
@@ -556,6 +548,31 @@ export function deleteUserToolServer(tools: UserTools, id: string, revision?: st
   tools.servers.splice(at, 1);
   for (const [s, flow] of tools.flows) if (flow.id === id) tools.flows.delete(s);
   return { status: 204 };
+}
+
+/** What the mock's servers offer: the same two tools each. */
+export function listUserToolServerTools(tools: UserTools, can: boolean, id: string): Reply {
+  if (!tools.config.enabled) return OFF;
+  const server = ownServers(tools, can).find((s) => s.id === id);
+  if (!server) return NOT_FOUND;
+  if (server.status !== "ready") {
+    return problem(
+      422,
+      "Unprocessable",
+      `the tool server ${id} is not ready`,
+      server.state === "connected" ? "tool_server_unavailable" : "tool_server_needs_auth",
+    );
+  }
+  return {
+    status: 200,
+    body: {
+      tools: [
+        { name: "search", title: "Search", description: "Finds what the words name." },
+        { name: "read" },
+      ],
+      leftOut: 0,
+    },
+  };
 }
 
 /** `now` and `origin` are the caller's: the mock's own address is where the consent page is. */

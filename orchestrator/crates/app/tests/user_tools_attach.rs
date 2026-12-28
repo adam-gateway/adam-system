@@ -166,7 +166,7 @@ fn directory() -> AgentDirectory {
 }
 
 /// The deployment's servers: nine, `docs-1` to `docs-9`, so that a thread can reach its limit of 16
-/// with the eight a person may hold.
+/// with a few of a person's own.
 fn deployment() -> Vec<ToolServerInfo> {
     (1..=9)
         .map(|n| ToolServerInfo::new(format!("docs-{n}"), format!("Docs {n}")))

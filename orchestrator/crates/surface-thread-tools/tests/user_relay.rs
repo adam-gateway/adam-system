@@ -680,9 +680,11 @@ impl Rig {
         if let Some((global, per_owner, wait)) = tuning.limits {
             relay = relay.with_user_server_limits(global, per_owner, wait);
         }
+        let relay = Arc::new(relay);
         let config = ThreadToolsConfig::new(keys(), ["127.0.0.1", "localhost"])
             .unwrap()
-            .with_provider(relay);
+            .with_provider(Arc::clone(&relay))
+            .with_people_routes(orch_surface_thread_tools::own_server_tools(relay));
         let stop = CancellationToken::new();
         tokio::spawn(
             // an owner of its own: two rigs over one store (`start_with`) are two processes, and a dispatcher
@@ -2342,4 +2344,103 @@ async fn once_the_owner_loses_the_permission_the_next_message_detaches_the_serve
     );
     assert_eq!(r.steps(thread).await.len(), steps, "no step either");
     assert_eq!(tool_names(&client).await, ["get_ui_catalog", "turn_output"]);
+}
+
+// ---- the person reads the tools ---------------------------------------------------------------
+
+/// `GET /api/user-tool-servers/{id}/tools` as Alice.
+async fn shown(r: &Rig, id: &str) -> (u16, Value) {
+    r.http_json(
+        reqwest::Method::GET,
+        &format!("/api/user-tool-servers/{id}/tools"),
+        None,
+    )
+    .await
+}
+
+#[tokio::test]
+async fn a_person_reads_the_tools_an_agent_is_offered_and_never_the_credential() {
+    let r = Rig::start().await;
+    let id = r.bearer("Tracker", TRACKER).await;
+    let titled = ToolDef {
+        title: Some("Find an issue".to_owned()),
+        ..def("find", Some("Uses lent-token-1 to look.".to_owned()), None)
+    };
+    r.memory.add(
+        TRACKER,
+        MemoryToolServer::new()
+            .with_tool(titled, ToolScript::Echo)
+            .with_tool(def("plain", None, None), ToolScript::Echo)
+            .with_tool(def("lent-token-1", None, None), ToolScript::Echo),
+    );
+
+    let (status, body) = shown(&r, id.as_str()).await;
+
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["leftOut"], 1, "{body}");
+    let tools = body["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 2, "{body}");
+    assert_eq!(tools[0]["name"], "find");
+    assert_eq!(tools[0]["title"], "Find an issue");
+    assert_eq!(tools[1]["name"], "plain");
+    assert!(tools[1].get("title").is_none_or(Value::is_null), "{body}");
+    assert!(!body.to_string().contains("lent-token-1"), "{body}");
+    assert_eq!(r.broker.lent_to(), [(Rig::alice(), id)]);
+}
+
+#[tokio::test]
+async fn the_tools_of_a_server_that_is_not_ones_own_or_not_ready_are_refused_and_nobody_is_asked() {
+    let r = Rig::start().await;
+    let bobs = r
+        .server_for(
+            &UserId::new("bob@example.com"),
+            "Bob's",
+            NOTES,
+            UserAuth::Bearer,
+            UserToolServerState::Connected,
+        )
+        .await;
+    let unsigned = r
+        .server(
+            "Tracker",
+            TRACKER,
+            UserAuth::Bearer,
+            UserToolServerState::NeedsReauth,
+        )
+        .await;
+
+    assert_eq!(shown(&r, bobs.as_str()).await.0, 404);
+    assert_eq!(shown(&r, "u-0000000000").await.0, 404);
+    assert_eq!(shown(&r, "websearch").await.0, 404);
+    let (status, body) = shown(&r, unsigned.as_str()).await;
+    assert_eq!(status, 422, "{body}");
+    assert!(
+        body.to_string().contains("tool_server_needs_auth"),
+        "{body}"
+    );
+
+    assert_eq!(r.broker.leases(), 0);
+    assert!(r.seen(NOTES).is_empty() && r.seen(TRACKER).is_empty());
+}
+
+#[tokio::test]
+async fn why_a_server_gave_no_tools_is_told_by_its_code() {
+    let r = Rig::start().await;
+    let id = r.bearer("Tracker", TRACKER).await;
+    for (behaviour, status, code) in [
+        (Behaviour::NeedsReauth, 422, "tool_server_needs_auth"),
+        (Behaviour::Egress, 422, "tool_server_unavailable"),
+        (Behaviour::Unavailable, 503, "broker_down"),
+    ] {
+        let id = r.bearer("Other", NOTES).await;
+        r.broker.behave(&id, behaviour);
+        let (got, body) = shown(&r, id.as_str()).await;
+        assert_eq!(got, status, "{body}");
+        assert!(body.to_string().contains(code), "{code}: {body}");
+    }
+
+    r.upstream.forbid(true);
+    let (status, body) = shown(&r, id.as_str()).await;
+    assert_eq!(status, 422, "{body}");
+    assert!(body.to_string().contains("tool_server_refused"), "{body}");
 }

@@ -9,6 +9,7 @@
 //! providers in that order; the first that owns the name answers.
 
 use std::future::Future;
+use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use orch_core::UserId;
@@ -98,6 +99,22 @@ pub trait ThreadToolProvider: Send + Sync + 'static {
         name: &str,
         args: JsonObject,
     ) -> impl Future<Output = Option<Result<CallToolResult, ErrorData>>> + Send;
+}
+
+/// A provider that something else reads too.
+impl<T: ThreadToolProvider> ThreadToolProvider for Arc<T> {
+    async fn list(&self, ctx: &ToolCtx) -> Vec<Tool> {
+        T::list(self, ctx).await
+    }
+
+    async fn call(
+        &self,
+        ctx: &ToolCtx,
+        name: &str,
+        args: JsonObject,
+    ) -> Option<Result<CallToolResult, ErrorData>> {
+        T::call(self, ctx, name, args).await
+    }
 }
 
 /// [`ThreadToolProvider`] with its futures boxed, so that providers of different types are one

@@ -1,7 +1,7 @@
 //! People's own MCP servers over real HTTP (ADR 0046, slice 4b): the four routes and the listing
 //! `GET /api/tool-servers`, for the owner, for another person (a 404 that is the same as for a server
 //! that never existed), for a role without `tools.user.add` (a 403 for changes; reading and deleting
-//! still work), with the feature off, in a deployment that keeps no credentials, at the limit, with a
+//! still work), with the feature off, in a deployment that keeps no credentials, with a
 //! stale revision, with a broker that is down and with a definition that does not read back.
 //!
 //! Every response is validated against the schema `orchestrator/schema/chat.cstack` documents for that
@@ -634,7 +634,8 @@ async fn a_none_server_goes_through_its_whole_life() {
     assert_eq!(r.status, 200, "{}", r.text());
     assert_eq!(r.header("cache-control"), Some("private, no-store"));
     let list = r.json();
-    assert_eq!(list["limit"], 8);
+    // there is none: a client made when there was one goes on adding
+    assert_eq!(list["limit"], 1000);
     assert_eq!(
         list["kinds"],
         json!(["none", "bearer", "api_key", "oauth2"])
@@ -1028,23 +1029,13 @@ async fn a_url_the_guard_refuses_is_shown_the_public_reason_and_never_the_rule()
 }
 
 #[tokio::test]
-async fn the_ninth_server_is_a_409_and_a_deleted_one_gives_its_place_back() {
+async fn a_ninth_server_is_added_like_the_first() {
     let h = Harness::full().await;
-    let mut ids = Vec::new();
-    for n in 0..8 {
-        ids.push(id_of(&h.add("alice", none(&format!("s{n}"))).await));
+    for n in 0..9 {
+        h.add("alice", none(&format!("s{n}"))).await;
     }
-    let r = h.post("alice", none("ninth")).await;
-    assert_eq!(r.status, 409, "{}", r.text());
-    assert_eq!(r.code().as_deref(), Some("too_many_servers"));
-    assert!(r.json()["detail"].as_str().unwrap().contains('8'));
-    // Bob has his own eight
-    h.add("bob", none("bob's")).await;
-    assert_eq!(h.delete("alice", &ids[0]).await.status, 200);
-    h.add("alice", none("ninth")).await;
-    // an edit at the limit is not a ninth
-    let r = h.patch("alice", &ids[1], json!({"name": "renamed"})).await;
-    assert_eq!(r.status, 200);
+    let list = h.list("alice").await.json();
+    assert_eq!(list["servers"].as_array().unwrap().len(), 9);
 }
 
 #[tokio::test]
@@ -1579,13 +1570,9 @@ async fn an_add_that_is_dropped_mid_sequence_still_takes_its_definition_back() {
             !pause.dropped.load(Ordering::SeqCst),
             "{gone:?}: the handler's future was dropped in the middle of the add"
         );
-        // no place of the eight is spent: eight more fit
+        // and the person goes on adding
         h.secrets.set_down(false);
-        for n in 0..8 {
-            let r = h.post("alice", none(&format!("s{n}"))).await;
-            assert_eq!(r.status, 200, "{gone:?}: {}", r.text());
-        }
-        assert_eq!(h.post("alice", none("ninth")).await.status, 409);
+        h.add("alice", bearer("GitHub")).await;
     }
 }
 

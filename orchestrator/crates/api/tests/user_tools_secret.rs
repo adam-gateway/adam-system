@@ -357,28 +357,6 @@ async fn a_secret_typed_for_a_server_is_in_no_response_no_log_no_event_and_no_de
     assert_eq!(status, 503);
     secrets.set_down(false);
 
-    // the limit, with a secret in the body
-    for n in 0..8 {
-        let (status, _) = t
-            .json(
-                reqwest::Method::POST,
-                api,
-                "alice",
-                json!({"name": format!("filler{n}"), "url": "https://mcp.example.com/", "auth": {"kind": "none"}}),
-            )
-            .await;
-        assert!(status == 200 || status == 409, "{status}");
-    }
-    let (status, _) = t
-        .json(
-            reqwest::Method::POST,
-            api,
-            "alice",
-            json!({"name": "ninth", "url": "https://mcp.example.com/", "auth": {"kind": "bearer"}, "secret": BEARER}),
-        )
-        .await;
-    assert_eq!(status, 409);
-
     // and the delete of both
     for id in [&bearer_id, &key_id] {
         let (status, _) = t

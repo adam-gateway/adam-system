@@ -418,7 +418,7 @@ fn model_key_problem(refusal: &orch_app::ModelKeyRefusal) -> (Problem, Option<u6
 /// | a share above the cap (`AppError::OverCap`), a new link for a thread that is not shared (`AppError::NotShared`) | 409 with `code: over_cap`, `code: not_shared` |
 /// | a delete of a thread that works (`AppError::ThreadActive`) | 409 with `code: thread_active` |
 /// | a file the retention sweep erased for age (`AppError::FileErased`, ADR 0094) | 410 with `code: file_erased` |
-/// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `too_many_servers` or `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
+/// | a refusal about people's own MCP servers (`AppError::UserTool`, ADR 0046) | 404 off or no such server, 409 `stale_revision`, 422 `credentials_not_kept`, `oauth_not_configured`, `egress_refused`, `tool_server_needs_auth` or `tool_server_unavailable` (an attach of a server of the person's own that is not ready), 400 `url_refused`, 503 `broker_down` or `authorization_unavailable` + `Retry-After: 5`, 503 + `Retry-After: 1` and no code when other requests kept changing the server (`Busy`) |
 /// | a refusal about a person's own links to external accounts (`AppError::Link`, ADR 0064) | 404 when linking is not configured, and 404 `unknown_flow` for a state that is unknown, used, ended or another person's, 409 `account_taken`, 422 `redirect_not_listed`, `no_refresh_token` or `authorization_refused`, 503 `provider_unavailable` or `links_unavailable` + `Retry-After: 5` |
 /// | a refusal about a person's own push devices (`AppError::Device`, ADR 0077) | 404 `notifications_disabled`, 409 `too_many_devices`, 422 `invalid_endpoint` or `channel_unavailable`, 503 `notifications_unavailable` + `Retry-After: 5` |
 /// | a refusal of the sign-up gate (`AppError::Signup`, issue #295) | 403 `signup_closed` (a person who was not admitted starts a thread or sends a message), 403 `invitation_invalid` (every way a redemption fails), 403 `signup_denied` (the operator's hook said no), 403 `verification_required` (with `signup.mode: verify`, the hook did not allow the person's first run on an agent that needs a proof), 404 `signup_disabled`, 409 `too_many_invitations`, 503 `signup_unavailable` or `signup_hook_unavailable` + `Retry-After: 5` |
@@ -863,9 +863,7 @@ fn team_preset_problem(refusal: &TeamPresetRefusal) -> Problem {
 fn user_tool_problem(refusal: &UserToolRefusal) -> (Problem, Option<u64>) {
     let (status, retry) = match refusal {
         UserToolRefusal::Off | UserToolRefusal::NotFound => (StatusCode::NOT_FOUND, None),
-        UserToolRefusal::TooMany { .. } | UserToolRefusal::StaleRevision => {
-            (StatusCode::CONFLICT, None)
-        }
+        UserToolRefusal::StaleRevision => (StatusCode::CONFLICT, None),
         // well formed, and what it names cannot be done here: the deployment keeps no credentials,
         // has no address for the callback, or a URL the authorization needs is refused by the guard
         UserToolRefusal::NoCredentials

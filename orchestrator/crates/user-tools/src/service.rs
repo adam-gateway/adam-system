@@ -41,7 +41,7 @@ impl<H: UserToolHost> UserToolService<'_, H> {
     ///
     /// The status is computed from the definition and the deployment and **asks nobody**: no lease
     /// (a lease refreshes a token and would put a network call to an authorization server in every
-    /// listing, for up to eight servers). The broker marks `needs_reauth` itself when it learns a
+    /// listing, for every server). The broker marks `needs_reauth` itself when it learns a
     /// grant ended, and the relay does when the broker says a credential ended or the server answers 401 or
     /// 403 (slice 5a); this is the state it reads.
     ///
@@ -178,7 +178,7 @@ impl<H: UserToolHost> UserToolService<'_, H> {
     /// [`UserToolError::Invalid`] for a name, header, scope, client id or secret that cannot be used, a
     /// secret missing for a `bearer` or `api_key` server or given for another kind;
     /// [`UserToolRefusal::UrlRefused`]; [`UserToolRefusal::NoCredentials`];
-    /// [`UserToolRefusal::TooMany`]; [`UserToolRefusal::CredentialsUnavailable`];
+    /// [`UserToolRefusal::CredentialsUnavailable`];
     /// [`UserToolRefusal::Busy`]; [`UserToolError::Store`].
     pub async fn add_user_tool_server(
         &self,
@@ -840,7 +840,6 @@ pub(crate) fn parse_id(text: &str) -> Result<UserToolServerId, UserToolError> {
 /// thread store, so the API answers them as it answers those.
 pub(crate) fn store_error(error: UserToolServerStoreError) -> UserToolError {
     match error {
-        UserToolServerStoreError::TooMany { limit } => UserToolRefusal::TooMany { limit }.into(),
         UserToolServerStoreError::NotFound => UserToolRefusal::NotFound.into(),
         UserToolServerStoreError::Conflict => UserToolRefusal::StaleRevision.into(),
         UserToolServerStoreError::Unavailable { .. } => {

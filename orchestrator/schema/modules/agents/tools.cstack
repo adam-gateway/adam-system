@@ -80,11 +80,26 @@ type UserToolServersError {
   detail String
 }
 
+/// `limit` is 1000 and nothing holds a person to it: it stays for clients made when there was a limit of 8.
 type UserToolServers {
   servers UserToolServer[]
   limit Int
   kinds ToolAuthKind[]
   error UserToolServersError?
+}
+
+/// A tool of one of the person's own servers. The words are the server's.
+type UserToolServerTool {
+  name String
+  title String?
+  description String?
+}
+
+/// What a server offers an agent now, asked of the server for this answer. `leftOut` is how many more it listed
+/// that no agent is offered (a name or a schema that does not fit, or more than 200).
+type UserToolServerTools {
+  tools UserToolServerTool[]
+  leftOut Int
 }
 
 type UserToolAuthorization {
@@ -130,6 +145,12 @@ mutation procedure updateUserToolServer(serverId: String, body: UpdateUserToolSe
 // DELETE /api/user-tool-servers/{serverId}?revision= (204); a revision the server is no longer at is a 409 `stale_revision`
 mutation procedure deleteUserToolServer(serverId: String, revision: String?): NoContent
   @allow(auth() != null)
+
+// GET /api/user-tool-servers/{serverId}/tools: 422 `tool_server_needs_auth`, `tool_server_unavailable` or `tool_server_refused`,
+// 503 `tool_server_unreachable`
+procedure listUserToolServerTools(serverId: String): UserToolServerTools
+  @allow(auth() != null)
+  @no_share
 
 // POST /api/user-tool-servers/{serverId}/authorize (no body)
 mutation procedure authorizeUserToolServer(serverId: String): UserToolAuthorization

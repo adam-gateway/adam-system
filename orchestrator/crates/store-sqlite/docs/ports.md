@@ -9,7 +9,7 @@ All green on their suites, none skipped. Each store mirrors its Postgres twin in
 | `ThreadSearch` (ADR 0068) | `thread_search_conformance!` with `forget` and `age` hooks |
 | `PromptStore` (ADR 0070) | one transaction per write; one revision counter; audience matched with `json_each` |
 | `TeamPresetStore` (ADR 0074) | owner predicate on every statement; limit of fifty |
-| `UserToolServerStore` (ADR 0046) | the limit of eight and a revision's compare and swap are each one transaction |
+| `UserToolServerStore` (ADR 0046) | a revision's compare and swap is one transaction |
 | `Wakeup` | `SqliteWakeup`: in-process broadcast channels (no `LISTEN`/`NOTIFY`) |
 | `AccountLinks` (ADR 0064) | no token; refuses an empty owner, unknown provider or state, a bad login (empty, over 100 characters, control character); `UNIQUE (provider, external_id)` |
 | `PendingAuthorizations` (ADR 0046) | `take` is one `DELETE … RETURNING`; `put` replaces the target's row; the state is stored as its SHA-256 |

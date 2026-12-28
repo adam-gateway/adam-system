@@ -2,7 +2,7 @@
 //!
 //! A person's server is a stranger's, and every `tools/list` and `tools/call` to it holds a
 //! connection, up to 4 MiB of buffered answer, and a task, for as long as the stranger takes. Left
-//! unbounded, one person with eight servers and a patient agent could hold as many requests as the
+//! unbounded, one person with many servers and a patient agent could hold as many requests as the
 //! agents can make; a lookup that never answers pins a blocking-pool thread (`getaddrinfo` cannot be
 //! cancelled, only abandoned). Two semaphores bound it:
 //!

@@ -9,7 +9,7 @@
 mod support;
 use orch_cell::Cell;
 use orch_store_postgres::PgPool;
-use orch_store_postgres::sql::{SqlError, Tx};
+use orch_store_postgres::sql::SqlError;
 use orch_store_postgres::sql::{query, query_as, query_scalar};
 
 use std::sync::Arc;
@@ -17,10 +17,10 @@ use std::time::Duration;
 
 use orch_core::{Classify, ErrorClass, UserId};
 use orch_ports::{
-    CredentialRef, EgressPolicy, MAX_USER_TOOL_SERVERS, ServerRevision, UserAuth, UserToolServer,
-    UserToolServerId, UserToolServerState, UserToolServerStore, UserToolServerStoreError,
+    CredentialRef, EgressPolicy, ServerRevision, UserAuth, UserToolServer, UserToolServerId,
+    UserToolServerState, UserToolServerStore, UserToolServerStoreError,
 };
-use orch_store_postgres::{LOCK_TIMEOUT, OWNER_LOCK_CLASS, PgStore, PgUserToolServers};
+use orch_store_postgres::{LOCK_TIMEOUT, PgStore, PgUserToolServers};
 use support::TestDb;
 use uuid::Uuid;
 
@@ -79,251 +79,7 @@ async fn store(db: &TestDb) -> PgUserToolServers {
     store_with(db, 8, &[]).await
 }
 
-/// A transaction that holds the lock of `owner`: what an insert in the middle of its work has.
-async fn hold_owner_lock(pool: &PgPool, owner: &UserId) -> Tx {
-    let mut tx = pool.begin().await.expect("begin");
-    query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
-        .bind(OWNER_LOCK_CLASS)
-        .bind(owner.as_str())
-        .execute(&mut *tx)
-        .await
-        .expect("take the owner's lock");
-    tx
-}
-
-/// How many backends wait for the advisory lock of `owner`, as a two-`int4` lock (`objsubid` 2) of
-/// the class of this store.
-async fn waiting_for(pool: &PgPool, owner: &UserId) -> i64 {
-    query_scalar(
-        "SELECT count(*) FROM pg_locks WHERE locktype = 'advisory' AND NOT granted \
-         AND classid::bigint = $1 AND objsubid = 2 \
-         AND objid::bigint = (hashtext($2)::bigint & 4294967295)",
-    )
-    .bind(i64::from(OWNER_LOCK_CLASS))
-    .bind(owner.as_str())
-    .fetch_one(pool)
-    .await
-    .expect("read pg_locks")
-}
-
-async fn wait_until_someone_waits_for(pool: &PgPool, owner: &UserId) {
-    tokio::time::timeout(Duration::from_secs(10), async {
-        while waiting_for(pool, owner).await == 0 {
-            tokio::time::sleep(Duration::from_millis(10)).await;
-        }
-    })
-    .await
-    .expect("a writer waits for the lock of the owner");
-}
-
-/// The insert takes the owner's lock **before** it counts. A transaction holds the lock and, inside
-/// it, writes the eighth definition; an insert that arrives waits; when the holder commits, the
-/// insert counts eight and is refused. A count taken before the lock would read seven, and the
-/// ninth would be added.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_insert_waits_for_the_lock_of_its_owner_and_counts_after_it() {
-    let Some(db) = TestDb::new().await else {
-        return;
-    };
-    let store = store(&db).await;
-    let holder = db.pool("holder", 2).await;
-    let owner = owner("alice");
-    for n in 0..MAX_USER_TOOL_SERVERS - 1 {
-        store
-            .insert(&owner, &definition(&id_of(n)))
-            .await
-            .expect("insert");
-    }
-
-    let mut tx = hold_owner_lock(&holder, &owner).await;
-    let eighth = definition(&id_of(MAX_USER_TOOL_SERVERS - 1));
-    query(
-        "INSERT INTO user_tool_servers (owner, id, name, url, auth, state, revision) \
-         VALUES ($1, $2, 'by hand', $3, '{\"kind\":\"none\"}', 'added', nextval('user_tool_server_revisions'))",
-    )
-    .bind(owner.as_str())
-    .bind(eighth.id().as_str())
-    .bind(eighth.url())
-    .execute(&mut *tx)
-    .await
-    .expect("the holder's own insert");
-
-    let ninth = definition(&id_of(MAX_USER_TOOL_SERVERS));
-    let waiting = {
-        let (store, owner, ninth) = (store.clone(), owner.clone(), ninth.clone());
-        tokio::spawn(async move { store.insert(&owner, &ninth).await })
-    };
-    wait_until_someone_waits_for(&holder, &owner).await;
-    tokio::time::sleep(Duration::from_millis(300)).await;
-    assert!(
-        !waiting.is_finished(),
-        "the insert did not wait for the owner's lock"
-    );
-
-    // the lock is the owner's: another person's insert, and every read, go through
-    let other = self::owner("bob");
-    store
-        .insert(&other, &definition(&id_of(0)))
-        .await
-        .expect("another owner is not blocked");
-    assert_eq!(
-        store
-            .list(&owner)
-            .await
-            .expect("a read is not blocked")
-            .len(),
-        7
-    );
-    assert!(!waiting.is_finished());
-
-    tx.commit().await.expect("the holder commits");
-    let outcome = waiting.await.expect("the task ran");
-    assert!(
-        matches!(outcome, Err(UserToolServerStoreError::TooMany { limit: 8 })),
-        "the insert counted before it had the lock: {outcome:?}"
-    );
-    assert_eq!(store.list(&owner).await.expect("list").len(), 8);
-    assert!(store.get(&owner, ninth.id()).await.expect("get").is_none());
-}
-
-/// The same lock, released by a rollback: the waiting insert goes ahead and finds seven.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn an_insert_goes_ahead_when_the_holder_of_the_lock_rolls_back() {
-    let Some(db) = TestDb::new().await else {
-        return;
-    };
-    let store = store(&db).await;
-    let holder = db.pool("holder", 2).await;
-    let owner = owner("alice");
-
-    let tx = hold_owner_lock(&holder, &owner).await;
-    let waiting = {
-        let (store, owner) = (store.clone(), owner.clone());
-        tokio::spawn(async move { store.insert(&owner, &definition("0000000001")).await })
-    };
-    wait_until_someone_waits_for(&holder, &owner).await;
-    tx.rollback().await.expect("rollback");
-    waiting
-        .await
-        .expect("the task ran")
-        .expect("the insert went ahead");
-    assert_eq!(store.list(&owner).await.expect("list").len(), 1);
-}
-
-/// The lock is a **two-`int4`** advisory lock of a class of its own, so it can never be the lock of
-/// a `bigint` key: the watch keys of the thread store, the secret store's, the migrators'. The proof:
-/// a transaction holds a single-`bigint` lock whose 64 bits are this lock's two numbers side by side,
-/// and an insert for that owner is not delayed by it; while the lock proper does delay it (the other
-/// tests), and `pg_locks` says `objsubid` 2.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_lock_of_an_owner_collides_with_no_lock_of_a_bigint_key() {
-    let Some(db) = TestDb::new().await else {
-        return;
-    };
-    let store = store(&db).await;
-    let holder = db.pool("holder", 3).await;
-    let owner = owner("alice");
-
-    // class in the high 32 bits, the owner's hash in the low 32: the bigint that `classid` and
-    // `objid` would show for the lock of the owner, were it a one-key lock
-    let same_bits: i64 =
-        query_scalar("SELECT ($1::bigint << 32) | (hashtext($2)::bigint & 4294967295)")
-            .bind(i64::from(OWNER_LOCK_CLASS))
-            .bind(owner.as_str())
-            .fetch_one(&holder)
-            .await
-            .expect("the bits");
-    let mut bigint = holder.begin().await.expect("begin");
-    query("SELECT pg_advisory_xact_lock($1)")
-        .bind(same_bits)
-        .execute(&mut *bigint)
-        .await
-        .expect("a one-key lock");
-
-    // no timeout of the test's own: a lock that delayed the insert would hold it for `LOCK_TIMEOUT`
-    // and end it as `Unavailable`, which fails the `expect` just the same, and a slow runner cannot
-    store
-        .insert(&owner, &definition("0000000001"))
-        .await
-        .expect("a one-key lock with the same bits delayed the insert");
-
-    // and the lock proper is what the insert waits for, and it is a two-key lock
-    let tx = hold_owner_lock(&holder, &owner).await;
-    let waiting = {
-        let (store, owner) = (store.clone(), owner.clone());
-        tokio::spawn(async move { store.insert(&owner, &definition("0000000002")).await })
-    };
-    wait_until_someone_waits_for(&holder, &owner).await;
-    // both are granted at once, with the same class and object numbers: one is the test's one-key
-    // lock (`objsubid` 1) and the other the owner's, which is a two-key lock (`objsubid` 2)
-    let mut granted: Vec<i16> = query_scalar(
-        "SELECT objsubid FROM pg_locks WHERE locktype = 'advisory' AND granted \
-         AND classid::bigint = $1 AND objid::bigint = (hashtext($2)::bigint & 4294967295)",
-    )
-    .bind(i64::from(OWNER_LOCK_CLASS))
-    .bind(owner.as_str())
-    .fetch_all(&holder)
-    .await
-    .expect("pg_locks");
-    granted.sort_unstable();
-    assert_eq!(granted, [1, 2], "the owner's lock is a two-int4 lock");
-    tx.rollback().await.expect("rollback");
-    waiting.await.expect("the task ran").expect("insert");
-    bigint.rollback().await.expect("rollback");
-}
-
-/// A wait for the owner's lock is bounded: after `LOCK_TIMEOUT` the insert is `Unavailable` (class
-/// `Transient`), says it was locked, names nobody, and the connection is back in the pool (a pool of
-/// one serves a read straight after).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn a_wait_for_the_lock_of_the_owner_ends_as_unavailable_and_gives_the_connection_back() {
-    let Some(db) = TestDb::new().await else {
-        return;
-    };
-    let store = store_with(&db, 1, &[]).await;
-    let holder = db.pool("holder", 2).await;
-    let owner = owner("alice");
-    let tx = hold_owner_lock(&holder, &owner).await;
-
-    let started = std::time::Instant::now();
-    // The lock is held for as long as the test wants, so only `lock_timeout` can end the wait: the
-    // outer bound is far past it, for a runner that is slow and not for a wait that never ends.
-    let error = tokio::time::timeout(
-        LOCK_TIMEOUT * 15,
-        store.insert(&owner, &definition("0000000001")),
-    )
-    .await
-    .expect("the insert waited for the lock for longer than a write may")
-    .expect_err("the lock is held for longer than a write waits");
-    let waited = started.elapsed();
-    // the lower bound is what proves a wait (a refusal at once would be no timeout); there is no
-    // upper bound beyond the one above, because a loaded runner can make a two second wait take
-    // much longer, and the wait being bounded is what the outer timeout shows
-    assert!(
-        waited >= LOCK_TIMEOUT.saturating_sub(Duration::from_millis(200)),
-        "it waited {waited:?}, not about {LOCK_TIMEOUT:?}"
-    );
-    assert!(
-        matches!(error, UserToolServerStoreError::Unavailable { .. }),
-        "{error:?}"
-    );
-    assert_eq!(error.class(), ErrorClass::Transient);
-    assert!(error.to_string().contains("locked"), "{error}");
-    assert!(!error.to_string().contains(owner.as_str()), "{error}");
-
-    // the only connection of the pool was given back, with the transaction rolled back
-    store
-        .get(&owner, &UserToolServerId::parse("u-0000000001").unwrap())
-        .await
-        .expect("the pool serves a read after the timed out write");
-    tx.rollback().await.expect("rollback");
-    store
-        .insert(&owner, &definition("0000000001"))
-        .await
-        .expect("and a write once the lock is free");
-}
-
-/// A write waits for a row that somebody's transaction holds no longer than for an owner's lock:
+/// A write waits for a row that somebody's transaction holds no longer than `LOCK_TIMEOUT`:
 /// `replace`, `set_state` and `delete` of a locked row are `Unavailable` after `LOCK_TIMEOUT`,
 /// nothing is written, and when the lock is let go they work.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -382,7 +138,7 @@ async fn a_write_that_waits_for_a_row_gives_up_as_unavailable_and_changes_nothin
 /// (`ALTER ROLE ... SET default_transaction_isolation`), the snapshot would be taken before a wait
 /// for a lock and a writer that waited would fail with SQLSTATE `40001`, which reads as
 /// `Unavailable`. Every race of the conformance suite is run here, and every loser must be told what
-/// it lost to: `Conflict`, `Exists`, `TooMany`, `NotFound`.
+/// it lost to: `Conflict`, `Exists`, `NotFound`.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn writers_do_not_depend_on_the_isolation_the_database_defaults_to() {
     let Some(db) = TestDb::new().await else {
@@ -405,24 +161,6 @@ async fn writers_do_not_depend_on_the_isolation_the_database_defaults_to() {
 
     let store = std::sync::Arc::new(store);
     for round in 0..10 {
-        // sixteen adds for eight places
-        let limit_owner = owner("limit");
-        let tasks: Vec<_> = (0..2 * MAX_USER_TOOL_SERVERS)
-            .map(|n| {
-                let (store, owner) = (store.clone(), limit_owner.clone());
-                tokio::spawn(async move { store.insert(&owner, &definition(&id_of(n))).await })
-            })
-            .collect();
-        let (mut added, mut refused) = (0, 0);
-        for task in tasks {
-            match task.await.expect("the task ran") {
-                Ok(_) => added += 1,
-                Err(UserToolServerStoreError::TooMany { .. }) => refused += 1,
-                Err(other) => panic!("round {round}: neither added nor too many: {other:?}"),
-            }
-        }
-        assert_eq!((added, refused), (8, 8), "round {round}");
-
         // eight edits from one revision
         let edit_owner = owner("edit");
         let first = definition("0000000001");
@@ -1098,38 +836,6 @@ async fn a_revision_that_does_not_fit_the_column_is_a_conflict() {
         .expect_err("no such server");
     assert!(
         matches!(error, UserToolServerStoreError::NotFound),
-        "{error:?}"
-    );
-}
-
-/// The ninth server of a person is refused whichever way the eight came to be, and a person whose
-/// eight include one that is corrupt still gets the limit from the count (the count reads no
-/// definition).
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_limit_counts_rows_and_not_readable_definitions() {
-    let Some(db) = TestDb::new().await else {
-        return;
-    };
-    let store = store(&db).await;
-    let owner = owner("alice");
-    for n in 0..MAX_USER_TOOL_SERVERS - 1 {
-        store.insert(&owner, &definition(&id_of(n))).await.unwrap();
-    }
-    query(
-        "INSERT INTO user_tool_servers (owner, id, name, url, auth, state, revision) \
-         VALUES ($1, $2, 'Hand made', 'ftp://nowhere/', '{\"kind\":\"none\"}', 'added', nextval('user_tool_server_revisions'))",
-    )
-    .bind(owner.as_str())
-    .bind(format!("u-{}", id_of(MAX_USER_TOOL_SERVERS - 1)))
-    .execute(store.pool())
-    .await
-    .unwrap();
-    let error = store
-        .insert(&owner, &definition(&id_of(MAX_USER_TOOL_SERVERS)))
-        .await
-        .expect_err("eight rows are eight");
-    assert!(
-        matches!(error, UserToolServerStoreError::TooMany { limit: 8 }),
         "{error:?}"
     );
 }

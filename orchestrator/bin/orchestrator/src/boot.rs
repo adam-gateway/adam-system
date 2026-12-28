@@ -511,7 +511,14 @@ fn with_relay<P: orch_ports::Ports>(
         servers = %cfg.tool_servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(","),
         "the attached MCP servers are relayed on the thread-tools endpoint"
     );
-    Ok(config.with_provider(relay))
+    let relay = Arc::new(relay);
+    let config = config.with_provider(Arc::clone(&relay));
+    // what a person's own server offers, for the person to read
+    Ok(if people {
+        config.with_people_routes(orch_surface_thread_tools::own_server_tools(relay))
+    } else {
+        config
+    })
 }
 
 /// Without the feature the servers a deployment lists can be attached and no agent can use them:

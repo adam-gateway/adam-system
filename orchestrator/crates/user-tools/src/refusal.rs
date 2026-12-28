@@ -16,12 +16,6 @@ pub enum UserToolRefusal {
     /// No such server for this person: never added, deleted, or another person's (404).
     #[error("no such server")]
     NotFound,
-    /// The person holds the most they may (409, `too_many_servers`).
-    #[error("a person holds at most {limit} servers of their own; delete one first")]
-    TooMany {
-        /// The limit.
-        limit: usize,
-    },
     /// The server changed since the revision the request was based on was read (409,
     /// `stale_revision`).
     #[error("the server changed since it was read; read it again")]
@@ -89,7 +83,6 @@ impl UserToolRefusal {
     pub const fn code(&self) -> Option<&'static str> {
         match self {
             UserToolRefusal::Off | UserToolRefusal::NotFound => None,
-            UserToolRefusal::TooMany { .. } => Some("too_many_servers"),
             UserToolRefusal::StaleRevision => Some("stale_revision"),
             UserToolRefusal::NoCredentials => Some("credentials_not_kept"),
             UserToolRefusal::UrlRefused { .. } => Some("url_refused"),
@@ -111,8 +104,7 @@ impl Classify for UserToolRefusal {
         match self {
             UserToolRefusal::Off | UserToolRefusal::NotFound => ErrorClass::NotFound,
             UserToolRefusal::UrlRefused { .. } => ErrorClass::Invalid,
-            UserToolRefusal::TooMany { .. }
-            | UserToolRefusal::StaleRevision
+            UserToolRefusal::StaleRevision
             | UserToolRefusal::NoCredentials
             | UserToolRefusal::EgressRefused { .. }
             | UserToolRefusal::NotReady { .. }
@@ -168,7 +160,6 @@ mod tests {
         for (refusal, class) in [
             (UserToolRefusal::Off, ErrorClass::NotFound),
             (UserToolRefusal::NotFound, ErrorClass::NotFound),
-            (UserToolRefusal::TooMany { limit: 8 }, ErrorClass::Rejected),
             (UserToolRefusal::StaleRevision, ErrorClass::Rejected),
             (UserToolRefusal::NoCredentials, ErrorClass::Rejected),
             (

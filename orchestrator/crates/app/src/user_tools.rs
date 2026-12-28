@@ -89,6 +89,19 @@ impl<P: Ports> App<P> {
             .await?)
     }
 
+    /// Whether `who` may use their own server `id` now, as to look at its tools.
+    ///
+    /// # Errors
+    /// [`UserToolRefusal::NotFound`] for an id that is not the person's and while the feature is off;
+    /// [`UserToolRefusal::NotReady`] with the reason; [`AppError::Store`].
+    pub async fn check_own_server(&self, who: &impl Requester, id: &str) -> Result<(), AppError> {
+        let owner = who.user();
+        if !self.owns_user_tool_server(owner, id).await? {
+            return Err(UserToolRefusal::NotFound.into());
+        }
+        self.check_own_attach(who, owner, id).await
+    }
+
     /// Whether `owner` has a server of the id `id` (a fork carries the servers its new owner owns).
     ///
     /// # Errors
@@ -110,7 +123,7 @@ impl<P: Ports> App<P> {
     /// [`UserToolRefusal::Off`]; [`AppError::Forbidden`] without the permission;
     /// [`AppError::Invalid`] for a name, header, scope, client id or secret that cannot be used;
     /// [`UserToolRefusal::UrlRefused`]; [`UserToolRefusal::NoCredentials`];
-    /// [`UserToolRefusal::TooMany`]; [`UserToolRefusal::CredentialsUnavailable`];
+    /// [`UserToolRefusal::CredentialsUnavailable`];
     /// [`UserToolRefusal::Busy`]; [`AppError::Store`].
     pub async fn add_user_tool_server(
         &self,
