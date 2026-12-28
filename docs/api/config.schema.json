@@ -3073,6 +3073,10 @@
       "additionalProperties": false,
       "description": "Sharing a thread by a revocable link (ADR 0040).",
       "properties": {
+        "linkOrigin": {
+          "description": "The origin links are shown under: `<linkOrigin>/s/<token>` (default: `server.publicUrl`). For a deployment whose people read shared threads in another web app than the one at `server.publicUrl`. That app must serve `/s/<token>`. Needs a `mode` other than `disabled`.",
+          "type": "string"
+        },
         "mode": {
           "$ref": "#/$defs/SharingMode",
           "default": "disabled",

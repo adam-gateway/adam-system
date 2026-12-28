@@ -133,6 +133,9 @@ auth:
 # orchestrator image that has the `sharing` section (the pinned one has it, README.md "Sharing a thread").
 sharing:
   mode: disabled
+  # The origin links are shown under, such as https://app.example.com. Empty: `https://<host>`. For people who read shared threads in
+  # another web app than this chart's; that app serves `/s/<token>`. Only with a `mode` other than `disabled`.
+  linkOrigin: ""
   # The roles of `auth.roles` that may create links: `thread.share` is added to their permissions when `mode` is not
   # `disabled` (revoking a link needs only ownership). A role not listed here is not given it.
   roles: [user, admin]

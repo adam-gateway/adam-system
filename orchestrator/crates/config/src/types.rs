@@ -4002,6 +4002,11 @@ pub struct Sharing {
     /// A secret of at least 32 bytes, not the current one. Needs `secret`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub previous_secret: Option<SecretRef>,
+    /// The origin links are shown under: `<linkOrigin>/s/<token>` (default: `server.publicUrl`). For a
+    /// deployment whose people read shared threads in another web app than the one at
+    /// `server.publicUrl`. That app must serve `/s/<token>`. Needs a `mode` other than `disabled`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_origin: Option<String>,
     /// What a public reader may see beyond the default. Only with `mode: public`: a key that does
     /// nothing is an error.
     #[serde(default, skip_serializing_if = "Option::is_none")]

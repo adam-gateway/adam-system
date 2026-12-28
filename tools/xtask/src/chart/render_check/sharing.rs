@@ -76,6 +76,26 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             lacks(cfg, "^  public:")
         },
     );
+    plan.check(
+        "sharing internal: links are shown under the host unless sharing.linkOrigin names an origin",
+        spec(&["--set", "sharing.mode=internal"]),
+        |out| lacks(&config_of(out, "config.yaml"), "linkOrigin"),
+    );
+    plan.check(
+        "sharing internal: sharing.linkOrigin reaches the configuration",
+        spec(&[
+            "--set",
+            "sharing.mode=internal",
+            "--set",
+            "sharing.linkOrigin=https://app.example.com",
+        ]),
+        |out| {
+            has(
+                &config_of(out, "config.yaml"),
+                r#"^  linkOrigin: "https://app.example.com"$"#,
+            )
+        },
+    );
     plan.check("sharing internal: the roles of sharing.roles (user, admin) hold thread.share beside their other permissions", spec(&["--set", "sharing.mode=internal"]), |out| roles_share_both(&config_of(out, "config.yaml")));
     plan.check(
         "sharing internal: every secret key of the configuration is still a reference",
@@ -309,6 +329,19 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             "sharing.mode=internal",
             "--set",
             "externalSecrets.properties.sharingSecret=",
+        ]),
+    );
+    plan.refuses(
+        "refused: sharing.linkOrigin with sharing off",
+        spec(&["--set", "sharing.linkOrigin=https://app.example.com"]),
+    );
+    plan.refuses(
+        "refused: sharing.linkOrigin with a path",
+        spec(&[
+            "--set",
+            "sharing.mode=internal",
+            "--set",
+            "sharing.linkOrigin=https://app.example.com/chats",
         ]),
     );
     plan.refuses(

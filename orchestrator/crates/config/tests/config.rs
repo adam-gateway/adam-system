@@ -3342,6 +3342,14 @@ fn every_refusal_of_the_sharing_section_names_the_key() {
             "sharing.public: only with sharing.mode public: it would silently do nothing",
         ),
         (
+            "sharing: { linkOrigin: 'https://app.example.com' }\n",
+            "sharing.linkOrigin: only with a sharing.mode other than disabled: it would silently do nothing",
+        ),
+        (
+            "sharing: { mode: internal, secret: { env: S }, linkOrigin: 'https://app.example.com/chats' }\n",
+            "sharing.linkOrigin: must be an origin such as https://chat.example.com: http or https, a host, no credentials, path, query or fragment",
+        ),
+        (
             "sharing: { mode: internal, secret: { env: S }, rateLimit: { totalPerSecond: 5 } }\n",
             "sharing.rateLimit: only with sharing.mode public: it would silently do nothing",
         ),
