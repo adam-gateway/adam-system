@@ -1110,6 +1110,8 @@ impl ThreadStore for RacyStore {
             -> Result<orch_ports::MainThread, StoreError>;
         main_thread(owner: &orch_core::UserId, agent: &orch_core::AgentId)
             -> Result<Option<ThreadRecord>, StoreError>;
+        newest_chat_with(owner: &orch_core::UserId, agent: &orch_core::AgentId)
+            -> Result<Option<ThreadId>, StoreError>;
         child_threads(owner: &orch_core::UserId, parent: ThreadId)
             -> Result<Vec<ThreadRecord>, StoreError>;
         fork_family(owner: &orch_core::UserId, thread: ThreadId)

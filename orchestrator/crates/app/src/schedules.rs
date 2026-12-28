@@ -883,12 +883,28 @@ impl<P: Ports> App<P> {
         key: &str,
     ) -> Result<(), AppError> {
         let text = schedule.spec.prompt.clone();
-        match schedule.thread {
+        // a schedule with no thread yet of an agent that works in one chat only goes on in that chat
+        let only = match schedule.thread {
+            None => {
+                let agent = self.canonical_agent(&schedule.spec.agent);
+                self.only_chat_of(&schedule.owner, &agent).await?
+            }
+            Some(_) => None,
+        };
+        match schedule.thread.or(only) {
             Some(thread) => {
                 let signed = self
                     .sign_firing(&schedule.owner, &schedule.spec, thread)
                     .await?;
-                self.post_scheduled(who, thread, text, signed, key).await
+                self.post_scheduled(who, thread, text, signed, key).await?;
+                if only.is_some() {
+                    self.ports()
+                        .store()
+                        .bind_schedule_thread(&schedule.id, thread)
+                        .await
+                        .map_err(store_err)?;
+                }
+                Ok(())
             }
             None => {
                 let id = ThreadId(self.ports().ids().new_id());

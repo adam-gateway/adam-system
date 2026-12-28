@@ -121,6 +121,8 @@ async fn own() -> (OwnKombis<MemoryCloudAgentStore>, MemoryCloudAgentStore) {
             role: None,
             tool_bindings: None,
             github: None,
+            one_chat: None,
+            keep_files_days: None,
             removed_github_call: orch_core::IgnoredKey,
         };
         store

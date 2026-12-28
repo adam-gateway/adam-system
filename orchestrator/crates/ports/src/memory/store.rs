@@ -1609,6 +1609,27 @@ impl ThreadStore for MemoryStore {
             .with(|inner| Ok(main_of(inner, owner, agent).cloned()))
     }
 
+    async fn newest_chat_with(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> Result<Option<ThreadId>, StoreError> {
+        self.inner.with(|inner| {
+            Ok(inner
+                .threads
+                .values()
+                .map(|e| &e.record)
+                .filter(|r| {
+                    &r.owner == owner
+                        && &r.target.agent_id == agent
+                        && r.hook.is_none()
+                        && r.child_of.is_none()
+                })
+                .max_by_key(|r| (r.created_at, r.id))
+                .map(|r| r.id))
+        })
+    }
+
     async fn child_threads(
         &self,
         owner: &UserId,

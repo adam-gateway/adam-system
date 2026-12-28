@@ -185,6 +185,10 @@ impl<P: Ports> App<P> {
             r
         });
         self.validate_target(&access, &target).await?;
+        // an edit is a branch of the chat it is in; any other fork is another chat
+        if kind != ForkKind::Edit {
+            self.check_one_chat(user, &target.agent_id).await?;
+        }
         // a fork is a new thread: a person who is blocked from starting new work makes none, whether or not
         // it starts an agent (the kill switch, issue #295)
         self.check_block(&access, who).await?;

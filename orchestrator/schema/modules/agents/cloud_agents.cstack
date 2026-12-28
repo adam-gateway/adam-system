@@ -22,6 +22,8 @@ part of "../agents.cstack"
 //                                 revoked or taken, or an id that is not of the caller's agent, all one answer
 //   409 cloud_agent_invitation_limit       the agent has 50 open and accepted invitations
 //   409 cloud_agent_not_shareable          the agent is a coder, which would act with its creator's GitHub access
+//   409 cloud_agent_one_chat      the agent works in one chat only, and the call would use it in another: `threadId` is
+//                                 its chat, when it has one (answered by whatever starts a chat or mentions an agent)
 //   503                           the platform is unavailable: ask again
 
 /// What a cloud agent may do with its person's GitHub, lowest first: nothing; read repositories, issues and pull requests;
@@ -88,6 +90,11 @@ type CloudAgentSkill {
 /// for this agent. An edit that leaves it out keeps what the agent has. `github` is what the agent may do with its
 /// person's GitHub, one of the levels the offer names for the kind (422 on `github` for another). A create that leaves it out
 /// follows the deployment, and an edit keeps what the agent has. Where the offer names no GitHub it has no effect.
+/// `oneChat` lets the agent work in one chat only, whose files stay on its computer until that chat is deleted: a second
+/// chat, a mention and a team are refused with `cloud_agent_one_chat`. Chats it has already go on, and a GitHub run is no
+/// chat. `keepFilesDays` is for the others: how many quiet days the files of a chat stay, and then they go, **with work that
+/// was never pushed**. Both are for the kinds the offer names under `files` (422 `not_offered`), and an edit that leaves one
+/// out keeps what the agent has.
 type CloudAgentForm {
   kind CloudAgentKind
   title String
@@ -99,12 +106,15 @@ type CloudAgentForm {
   role CloudAgentRole?
   toolBindings Json?
   github CloudAgentGithub?
+  oneChat Boolean?
+  keepFilesDays Int?
 }
 
 /// A cloud agent as its owner's list shows it, with its instructions, its model and its skills with their text,
 /// so an edit opens from the entry. The list is the owner's alone. `id` is its name on the platform. A member of a
 /// shared Kombi reads a `SharedCloudAgent`: a skill's name and description only, never its text (ADR 0131,
 /// amendment 14). `github` is what it may do with its person's GitHub; absent where the deployment gives it none.
+/// `oneChat` and `keepFilesDays` are what applies, absent where the deployment keeps no files for its kind.
 type CloudAgent {
   id String
   kind CloudAgentKind
@@ -118,6 +128,8 @@ type CloudAgent {
   state CloudAgentState
   toolBindings Json?
   github CloudAgentGithub?
+  oneChat Boolean?
+  keepFilesDays Int?
 }
 
 type CloudAgentOfferModel {
@@ -155,6 +167,18 @@ type CloudAgentOfferGithub {
   coder CloudAgentOfferGithubKind?
 }
 
+/// How many quiet days an agent of one kind keeps the files of a chat: when its person set nothing, and at most.
+type CloudAgentOfferFilesKind {
+  initialDays Int
+  maxDays Int
+}
+
+/// The kinds that keep the files of a chat, and so may work in one chat only. A kind that is absent does neither.
+type CloudAgentOfferFiles {
+  folder CloudAgentOfferFilesKind?
+  coder CloudAgentOfferFilesKind?
+}
+
 /// What the deployment offers a form: a read of the configuration, with no call to the platform.
 type CloudAgentOffer {
   kinds CloudAgentKind[]
@@ -162,6 +186,7 @@ type CloudAgentOffer {
   toolServers CloudAgentOfferToolServer[]
   skills CloudAgentOfferSkills
   github CloudAgentOfferGithub?
+  files CloudAgentOfferFiles?
 }
 
 /// What a person is to a cloud agent they may use: they made it, or they accepted an invitation that stands.

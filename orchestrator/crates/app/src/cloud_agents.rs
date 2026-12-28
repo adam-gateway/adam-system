@@ -28,10 +28,10 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use orch_core::{
-    AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentGithub, CloudAgentId, CloudAgentKind,
-    CloudAgentOffer, CloudAgentRole, CloudAgentSkill, CloudAgentState, ErrorClass, FormIssue,
-    FormRule, ID_SUFFIX_CHARS, SkillLimits, SkillSummary, TierLimits, Timestamp, UserId,
-    check_form, is_own_model, report,
+    AccountId, CloudAgentErrorCode, CloudAgentFiles, CloudAgentForm, CloudAgentGithub,
+    CloudAgentId, CloudAgentKind, CloudAgentOffer, CloudAgentRole, CloudAgentSkill,
+    CloudAgentState, ErrorClass, FormIssue, FormRule, ID_SUFFIX_CHARS, SkillLimits, SkillSummary,
+    ThreadId, TierLimits, Timestamp, UserId, check_form, is_own_model, report,
 };
 use orch_ports::{
     AgentOwner, CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError,
@@ -104,6 +104,8 @@ pub struct CloudAgentOfferView {
     pub skills: SkillLimits,
     /// The kinds that may have their person's GitHub, with what one that says nothing may do there.
     pub github: BTreeMap<CloudAgentKind, CloudAgentGithub>,
+    /// The kinds whose agents keep the files of a chat, with the quiet days of one that says nothing.
+    pub files: BTreeMap<CloudAgentKind, u16>,
 }
 
 impl CloudAgentSettings {
@@ -158,6 +160,12 @@ pub enum CloudAgentRefusal {
     /// creator's GitHub App, whoever asks.
     #[error("a coder cannot be shared: it would act with its creator's GitHub access")]
     NotShareable,
+    /// The agent works in one chat only (`cloud_agent_one_chat`): the call would use it in another.
+    #[error("this agent works in one chat only")]
+    OneChat {
+        /// Its chat, when it has one already.
+        chat: Option<ThreadId>,
+    },
     /// The deployment has no skills catalogue (`skill_marketplace_off`).
     #[error("this deployment does not offer a skills catalogue")]
     MarketplaceOff,
@@ -190,6 +198,7 @@ impl CloudAgentRefusal {
                 Some(CloudAgentErrorCode::CloudAgentInvitationLimit)
             }
             CloudAgentRefusal::NotShareable => Some(CloudAgentErrorCode::CloudAgentNotShareable),
+            CloudAgentRefusal::OneChat { .. } => Some(CloudAgentErrorCode::CloudAgentOneChat),
             CloudAgentRefusal::MarketplaceOff => Some(CloudAgentErrorCode::SkillMarketplaceOff),
             CloudAgentRefusal::MarketplaceItemNotFound => {
                 Some(CloudAgentErrorCode::SkillMarketplaceItemNotFound)
@@ -242,6 +251,11 @@ pub struct CloudAgentView {
     /// What it may do with its person's GitHub: its own setting, else the deployment's. `None` where the deployment gives
     /// its kind no GitHub.
     pub github: Option<CloudAgentGithub>,
+    /// How long it keeps the files of a chat on its computer. `None` where the deployment keeps none for its kind.
+    pub files: Option<CloudAgentFiles>,
+    /// Its own number of quiet days, else the deployment's, whether or not it works in one chat only. `None` as for
+    /// [`files`](Self::files).
+    pub keep_files_days: Option<u16>,
     /// Where it is.
     pub state: CloudAgentState,
 }
@@ -289,6 +303,11 @@ impl CloudAgentView {
     ) -> Self {
         CloudAgentView {
             github: offer.github_of(form.kind, form.github),
+            files: offer.files_of(form),
+            keep_files_days: offer
+                .files
+                .get(&form.kind)
+                .map(|initial| form.keep_files_days.unwrap_or(*initial)),
             id,
             kind: form.kind,
             title: form.title.clone(),
@@ -369,6 +388,8 @@ trait Erased: Send + Sync {
         &'a self,
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>>;
+
+    fn works_in_one_chat<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<bool, AppError>>;
 
     fn tool_bindings<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ToolBindings, AppError>>;
 
@@ -502,6 +523,14 @@ impl CloudAgentService {
     /// The store's failures.
     pub async fn kombi_of(&self, id: &str) -> Result<Option<(UserId, String)>, AppError> {
         self.inner.kombi_of(id).await
+    }
+
+    /// Whether the Kombi `id` works in one chat only, whoever asks; `false` for an id that is no Kombi.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn works_in_one_chat(&self, id: &str) -> Result<bool, AppError> {
+        self.inner.works_in_one_chat(id).await
     }
 
     /// What the Kombi `id` reads on each tool server that has one address per agent, by the server's id,
@@ -890,6 +919,16 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .map(|(owner, form)| (owner, form.model)))
     }
 
+    async fn works_in_one_chat(&self, id: &str) -> Result<bool, AppError> {
+        let Ok(id) = CloudAgentId::parse(id) else {
+            return Ok(false);
+        };
+        let found = self.store.find(&id).await.map_err(store_error)?;
+        Ok(found.is_some_and(|(_, form)| {
+            self.settings.offer.files_of(&form) == Some(CloudAgentFiles::OneChat)
+        }))
+    }
+
     async fn tool_servers_of(&self, id: &str) -> Result<BTreeSet<String>, AppError> {
         let Ok(id) = CloudAgentId::parse(id) else {
             return Ok(BTreeSet::new());
@@ -976,6 +1015,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
                 .collect(),
             skills: settings.offer.skills,
             github: settings.offer.github.clone(),
+            files: settings.offer.files.clone(),
         }
     }
 }
@@ -1029,6 +1069,10 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         id: &'a str,
     ) -> BoxFuture<'a, Result<Option<(UserId, String)>, AppError>> {
         Box::pin(Service::kombi_of(self, id))
+    }
+
+    fn works_in_one_chat<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<bool, AppError>> {
+        Box::pin(Service::works_in_one_chat(self, id))
     }
 
     fn tool_bindings<'a>(&'a self, id: &'a str) -> BoxFuture<'a, Result<ToolBindings, AppError>> {

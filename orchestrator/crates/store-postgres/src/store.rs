@@ -2234,6 +2234,24 @@ impl ThreadStore for PgStore {
         .transpose()
     }
 
+    async fn newest_chat_with(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> Result<Option<ThreadId>, StoreError> {
+        let newest: Option<uuid::Uuid> = query_scalar(
+            "SELECT id FROM threads WHERE owner = $1 AND agent_id = $2 \
+             AND hook_origin IS NULL AND child_of IS NULL \
+             ORDER BY created_at DESC, id DESC LIMIT 1",
+        )
+        .bind(owner.as_str())
+        .bind(agent.as_str())
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(store_err)?;
+        Ok(newest.map(ThreadId))
+    }
+
     async fn child_threads(
         &self,
         owner: &UserId,

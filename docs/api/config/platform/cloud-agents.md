@@ -23,6 +23,22 @@ A person's own cloud agents ([ADR 0131](../../../architecture/09-architecture-de
 - With `updateExisting` the agents made before get it too.
 - **Before a release without the field `github`**, remove the key from the stored forms: that release can't read them.
 
+## The files of a chat
+
+**Off** while `forms.coder.agent` has no `keepFiles`. With it (`30d`, 1 to 365 days), a coder keeps the files of a chat on its computer between messages. The person has two settings for each coder:
+
+| `CloudAgentForm` | What it does |
+|---|---|
+| `keepFilesDays` | how many quiet days the files of a chat stay. Then they go, **with work that was never pushed**. Left out: the deployment's number |
+| `oneChat` | the coder works in one chat only, and the files stay until that chat is deleted |
+
+- A coder with `oneChat` starts no second chat (409 `cloud_agent_one_chat`, with the chat as `threadId`). No other chat may mention it, and no team may have it.
+- Chats it had before the switch go on. An edit of a message branches its chat, as before. A run that GitHub starts is no chat, and is not refused.
+- A schedule of such a coder goes on in its chat.
+- A chat that the retention deletes takes its files along. That needs `A2A_CONTEXT_ERASE` on the coder.
+- `keepFiles` needs a platform and an agent image that know it.
+- **Before a release without these fields**, remove both keys from the stored forms: that release can't read them.
+
 ## A coder a person makes
 
 **Off** while `forms` has no `coder`. With it, a person may pick the kind `coder` in `createCloudAgent`. The orchestrator adds the person's instructions and skills to the coder's own. It is not shared: `cloud_agent_not_shareable`.

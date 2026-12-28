@@ -202,6 +202,7 @@ macro_rules! thread_store_conformance {
             safety_stops_go_by_age_and_with_the_person
             a_main_thread_is_one_per_owner_and_agent only_open_main_thread_makes_a_main_thread
             concurrent_opens_of_a_main_thread_make_one
+            the_newest_chat_with_an_agent_is_the_owners_and_no_github_run
             forks_and_helpers_of_a_main_thread_nest_under_it_and_are_not_main
         );
     };

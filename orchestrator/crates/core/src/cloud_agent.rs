@@ -301,6 +301,15 @@ pub struct CloudAgentForm {
     /// of it. Absent on an edit: what the agent has is kept. Where the deployment offers no GitHub it has no effect.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub github: Option<CloudAgentGithub>,
+    /// Whether it works in one chat only and keeps that chat's files until the chat is deleted. For an agent whose files the
+    /// deployment keeps ([`CloudAgentOffer::files`]). Absent: no. Absent on an edit: what the agent has is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub one_chat: Option<bool>,
+    /// How many quiet days the files of a chat stay on its computer, 1 to [`MAX_KEEP_FILES_DAYS`]; then they go, with work
+    /// that was never pushed. Without effect while [`one_chat`](Self::one_chat) is on. Absent: what the deployment's form
+    /// says. Absent on an edit: what the agent has is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub keep_files_days: Option<u16>,
     /// The setting `githubCall` of release 0.52.0, removed: every call from GitHub is a GitHub run now. A form that
     /// names it is read and the word is dropped; it is never written.
     #[serde(default, rename = "githubCall", skip_serializing)]
@@ -318,6 +327,7 @@ impl CloudAgentForm {
     #[must_use]
     pub fn normalized(mut self) -> Self {
         self.role = self.role.filter(|r| *r != CloudAgentRole::default());
+        self.one_chat = self.one_chat.filter(|on| *on);
         // a server the agent does not have any more takes its binding with it
         let servers = &self.tool_servers;
         self.tool_bindings = self.tool_bindings.and_then(|mut bindings| {
@@ -334,6 +344,8 @@ impl CloudAgentForm {
         self.role = self.role.or(current.role);
         self.tool_bindings = self.tool_bindings.or_else(|| current.tool_bindings.clone());
         self.github = self.github.or(current.github);
+        self.one_chat = self.one_chat.or(current.one_chat);
+        self.keep_files_days = self.keep_files_days.or(current.keep_files_days);
         self
     }
 
@@ -495,6 +507,30 @@ impl CloudAgentOffer {
     }
 }
 
+/// The most days a form may keep the files of a quiet chat.
+pub const MAX_KEEP_FILES_DAYS: u16 = 365;
+
+/// How long an agent keeps the files of a chat on its computer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CloudAgentFiles {
+    /// It works in one chat only, and the files stay until that chat is deleted.
+    OneChat,
+    /// So many days after the last work in a chat.
+    Days(u16),
+}
+
+impl CloudAgentOffer {
+    /// How long the agent of `form` keeps a chat's files; `None` when the deployment keeps none for its kind.
+    pub fn files_of(&self, form: &CloudAgentForm) -> Option<CloudAgentFiles> {
+        let initial = *self.files.get(&form.kind)?;
+        Some(if form.one_chat == Some(true) {
+            CloudAgentFiles::OneChat
+        } else {
+            CloudAgentFiles::Days(form.keep_files_days.unwrap_or(initial))
+        })
+    }
+}
+
 /// What the deployment offers a form: the kinds it makes, its models and its tool servers, by id.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloudAgentOffer {
@@ -509,6 +545,8 @@ pub struct CloudAgentOffer {
     pub per_agent_tool_servers: BTreeSet<String>,
     /// The kinds whose deployment's form gives an agent its person's GitHub, and what one that says nothing may do there.
     pub github: BTreeMap<CloudAgentKind, CloudAgentGithub>,
+    /// The kinds whose agents keep the files of a chat, and for how many quiet days when their person set nothing.
+    pub files: BTreeMap<CloudAgentKind, u16>,
     /// The limits of a form's skills.
     pub skills: SkillLimits,
 }
@@ -646,6 +684,17 @@ pub fn check_form(form: &CloudAgentForm, offer: &CloudAgentOffer) -> Result<(), 
         .is_some_and(|level| !CloudAgentGithub::levels(form.kind).contains(&level))
     {
         issues.push(FormIssue::new("github", FormRule::NotOffered));
+    }
+    let keeps_files = offer.files.contains_key(&form.kind);
+    if form.one_chat == Some(true) && !keeps_files {
+        issues.push(FormIssue::new("oneChat", FormRule::NotOffered));
+    }
+    if let Some(days) = form.keep_files_days {
+        if !keeps_files {
+            issues.push(FormIssue::new("keepFilesDays", FormRule::NotOffered));
+        } else if !(1..=MAX_KEEP_FILES_DAYS).contains(&days) {
+            issues.push(FormIssue::new("keepFilesDays", FormRule::Format));
+        }
     }
     check_skills(&form.skills, &offer.skills, &mut issues);
     if issues.is_empty() {
@@ -857,6 +906,8 @@ pub enum CloudAgentErrorCode {
     CloudAgentInvitationLimit,
     /// The cloud agent is of a kind that takes no invitation (a coder).
     CloudAgentNotShareable,
+    /// The cloud agent works in one chat only, and the call would start another.
+    CloudAgentOneChat,
     /// The deployment has no `marketplace.skills` catalogue.
     SkillMarketplaceOff,
     /// The skills catalogue holds no skill of that id.
@@ -865,7 +916,7 @@ pub enum CloudAgentErrorCode {
 
 impl CloudAgentErrorCode {
     /// Every code.
-    pub const ALL: [CloudAgentErrorCode; 14] = [
+    pub const ALL: [CloudAgentErrorCode; 15] = [
         CloudAgentErrorCode::CloudAgentsOff,
         CloudAgentErrorCode::CloudAgentInvalid,
         CloudAgentErrorCode::CloudAgentLimit,
@@ -878,6 +929,7 @@ impl CloudAgentErrorCode {
         CloudAgentErrorCode::CloudAgentInvitationNotFound,
         CloudAgentErrorCode::CloudAgentInvitationLimit,
         CloudAgentErrorCode::CloudAgentNotShareable,
+        CloudAgentErrorCode::CloudAgentOneChat,
         CloudAgentErrorCode::SkillMarketplaceOff,
         CloudAgentErrorCode::SkillMarketplaceItemNotFound,
     ];
@@ -897,6 +949,7 @@ impl CloudAgentErrorCode {
             CloudAgentErrorCode::CloudAgentInvitationNotFound => "cloud_agent_invitation_not_found",
             CloudAgentErrorCode::CloudAgentInvitationLimit => "cloud_agent_invitation_limit",
             CloudAgentErrorCode::CloudAgentNotShareable => "cloud_agent_not_shareable",
+            CloudAgentErrorCode::CloudAgentOneChat => "cloud_agent_one_chat",
             CloudAgentErrorCode::SkillMarketplaceOff => "skill_marketplace_off",
             CloudAgentErrorCode::SkillMarketplaceItemNotFound => "skill_marketplace_item_not_found",
         }
@@ -913,7 +966,8 @@ impl CloudAgentErrorCode {
             }
             CloudAgentErrorCode::CloudAgentLimit
             | CloudAgentErrorCode::CloudAgentInvitationLimit
-            | CloudAgentErrorCode::CloudAgentNotShareable => ErrorClass::Rejected,
+            | CloudAgentErrorCode::CloudAgentNotShareable
+            | CloudAgentErrorCode::CloudAgentOneChat => ErrorClass::Rejected,
             CloudAgentErrorCode::CloudAgentBusy => ErrorClass::Conflict,
             CloudAgentErrorCode::CloudAgentNotFound
             | CloudAgentErrorCode::CloudAgentShareNotFound
@@ -1020,6 +1074,7 @@ mod tests {
             kinds: [CloudAgentKind::Folder].into(),
             models: ["m1".to_owned()].into(),
             tool_servers: ["websearch".to_owned()].into(),
+            files: Default::default(),
             per_agent_tool_servers: Default::default(),
             github: BTreeMap::from([(CloudAgentKind::Folder, CloudAgentGithub::Write)]),
             skills: SkillLimits::default(),
@@ -1038,6 +1093,8 @@ mod tests {
             role: None,
             tool_bindings: None,
             github: None,
+            one_chat: None,
+            keep_files_days: None,
             removed_github_call: IgnoredKey,
         }
     }
@@ -1611,6 +1668,70 @@ mod tests {
         let mut edit = form();
         edit.github = Some(CloudAgentGithub::Off);
         assert_eq!(edit.over(&current).github, Some(CloudAgentGithub::Off));
+    }
+
+    #[test]
+    fn a_coder_works_in_one_chat_or_keeps_files_for_days_and_a_folder_does_neither() {
+        let mut offer = offer();
+        offer.kinds.insert(CloudAgentKind::Coder);
+        offer.files.insert(CloudAgentKind::Coder, 30);
+        let with = |kind, one_chat, days| {
+            let mut f = form();
+            (f.kind, f.one_chat, f.keep_files_days) = (kind, one_chat, days);
+            f
+        };
+        let coder = CloudAgentKind::Coder;
+        for (one_chat, days, kept) in [
+            (None, None, CloudAgentFiles::Days(30)),
+            (Some(false), Some(7), CloudAgentFiles::Days(7)),
+            (Some(true), None, CloudAgentFiles::OneChat),
+            // the days wait for the day the switch is off again
+            (Some(true), Some(7), CloudAgentFiles::OneChat),
+        ] {
+            let f = with(coder, one_chat, days);
+            assert_eq!(check_form(&f, &offer), Ok(()));
+            assert_eq!(offer.files_of(&f), Some(kept));
+        }
+        for (f, field, rule) in [
+            (
+                with(coder, None, Some(0)),
+                "keepFilesDays",
+                FormRule::Format,
+            ),
+            (
+                with(coder, None, Some(366)),
+                "keepFilesDays",
+                FormRule::Format,
+            ),
+            (
+                with(CloudAgentKind::Folder, None, Some(7)),
+                "keepFilesDays",
+                FormRule::NotOffered,
+            ),
+            (
+                with(CloudAgentKind::Folder, Some(true), None),
+                "oneChat",
+                FormRule::NotOffered,
+            ),
+        ] {
+            assert_eq!(
+                check_form(&f, &offer),
+                Err(vec![FormIssue::new(field, rule)])
+            );
+        }
+        // an app that sends the switch off for every kind is not refused
+        let folder = with(CloudAgentKind::Folder, Some(false), None);
+        assert_eq!(check_form(&folder, &offer), Ok(()));
+        assert_eq!(offer.files_of(&folder), None);
+        // an edit that leaves both out keeps both, and an edit that says off is off
+        let current = with(coder, Some(true), Some(7));
+        let kept = with(coder, None, None).over(&current);
+        assert_eq!((kept.one_chat, kept.keep_files_days), (Some(true), Some(7)));
+        assert_eq!(
+            with(coder, Some(false), None).over(&current).one_chat,
+            Some(false)
+        );
+        assert!(!serde_json::to_string(&form()).unwrap().contains("oneChat"));
     }
 
     #[test]

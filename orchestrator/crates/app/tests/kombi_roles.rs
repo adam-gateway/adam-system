@@ -11,8 +11,8 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use orch_app::{
-    AgentDirectory, AgentEntry, App, AppConfig, CloudAgentDraw, CloudAgentService,
-    CloudAgentSettings, GithubRouted, Inbound, NewThread,
+    AgentDirectory, AgentEntry, App, AppConfig, AppError, CloudAgentDraw, CloudAgentRefusal,
+    CloudAgentService, CloudAgentSettings, GithubRouted, Inbound, NewThread,
 };
 use orch_core::{
     AgentId, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer, CloudAgentRole,
@@ -83,6 +83,8 @@ fn form(role: Option<CloudAgentRole>) -> CloudAgentForm {
         role,
         tool_bindings: None,
         github: None,
+        one_chat: None,
+        keep_files_days: None,
         removed_github_call: orch_core::IgnoredKey,
     }
 }
@@ -93,6 +95,7 @@ fn offer() -> CloudAgentOffer {
         models: BTreeSet::from(["m1".to_owned()]),
         tool_servers: BTreeSet::new(),
         github: Default::default(),
+        files: [(CloudAgentKind::Coder, 30)].into(),
         per_agent_tool_servers: Default::default(),
         skills: SkillLimits::default(),
     }
@@ -459,4 +462,120 @@ async fn a_thread_a_webhook_started_without_a_hook_kind_is_hidden() {
         app.list_hook_threads(&ann(), None, 50).await.unwrap().len(),
         1
     );
+}
+
+// ------------------------------------------------------------------ a Kombi that works in one chat only
+
+const ONE_CHAT: &str = AGENT_CHAT;
+
+/// ann's coder, which works in one chat only when `on`.
+async fn one_chat(rows: &MemoryCloudAgentStore, on: bool) {
+    let mut coder = form(None);
+    coder.kind = CloudAgentKind::Coder;
+    coder.one_chat = Some(on);
+    let id = CloudAgentId::parse(ONE_CHAT).unwrap();
+    assert!(rows.update(&ann(), &id, &coder).await.unwrap());
+}
+
+fn chat(agent: &str) -> NewThread {
+    NewThread {
+        title: None,
+        target: target(agent),
+        text: "hello".to_owned(),
+    }
+}
+
+/// The chat a refusal names.
+fn refused<T: std::fmt::Debug>(answer: Result<T, AppError>) -> Option<ThreadId> {
+    match answer.unwrap_err() {
+        AppError::CloudAgent(CloudAgentRefusal::OneChat { chat }) => chat,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_one_chat_kombi_starts_one_chat_and_a_deleted_chat_makes_room() {
+    let rows = seeded().await;
+    one_chat(&rows, true).await;
+    let (app, store) = app_over(&rows);
+    let first = app.create_thread(&ann(), chat(ONE_CHAT)).await.unwrap();
+    assert_eq!(
+        refused(app.create_thread(&ann(), chat(ONE_CHAT)).await),
+        Some(first.id)
+    );
+    assert_eq!(
+        refused(app.open_main_thread(&ann(), &AgentId::new(ONE_CHAT)).await),
+        Some(first.id)
+    );
+    // its chat goes on, and other agents are as before
+    app.post_message(&ann(), first.id, "more".to_owned(), None)
+        .await
+        .unwrap();
+    app.create_thread(&ann(), chat(AGENT_PLAIN)).await.unwrap();
+    app.create_thread(&ann(), chat(AGENT_PLAIN)).await.unwrap();
+    // a call from GitHub is no chat, and takes no room
+    let call = event(&ann(), ONE_CHAT, "d-1", "gh-issue:77#5");
+    assert_eq!(
+        app.route_github_event(&call).await.unwrap(),
+        GithubRouted::Started
+    );
+    let version = store
+        .get_thread(None, first.id)
+        .await
+        .unwrap()
+        .unwrap()
+        .version;
+    store
+        .delete_threads(
+            &ann(),
+            &[(first.id, version)],
+            orch_ports::Removal::Deleted,
+            at(),
+        )
+        .await
+        .unwrap();
+    app.create_thread(&ann(), chat(ONE_CHAT)).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_kombi_that_had_chats_before_the_switch_keeps_them_and_starts_no_more() {
+    let rows = seeded().await;
+    one_chat(&rows, false).await;
+    let (app, _) = app_over(&rows);
+    let a = app.create_thread(&ann(), chat(ONE_CHAT)).await.unwrap();
+    let b = app.create_thread(&ann(), chat(ONE_CHAT)).await.unwrap();
+    one_chat(&rows, true).await;
+    assert!(
+        refused(app.create_thread(&ann(), chat(ONE_CHAT)).await)
+            .is_some_and(|named| [a.id, b.id].contains(&named))
+    );
+    for id in [a.id, b.id] {
+        app.post_message(&ann(), id, "more".to_owned(), None)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn no_other_chat_mentions_a_one_chat_kombi() {
+    let rows = seeded().await;
+    let (app, _) = app_over(&rows);
+    let mention = async || {
+        let id = ThreadId(uuid::Uuid::now_v7());
+        let mut req = chat(AGENT_PLAIN);
+        req.text = "@Chatty look".to_owned();
+        let inbound = Inbound {
+            mentions: vec![
+                serde_json::from_value(serde_json::json!({
+                    "agentId": ONE_CHAT, "label": "@Chatty", "start": 0, "end": 7
+                }))
+                .unwrap(),
+            ],
+            ..Inbound::default()
+        };
+        app.create_thread_as(&ann(), id, req, inbound).await
+    };
+    mention().await.unwrap();
+    one_chat(&rows, true).await;
+    assert_eq!(refused(mention().await), None);
 }

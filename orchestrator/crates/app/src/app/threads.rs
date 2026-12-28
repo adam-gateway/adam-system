@@ -187,6 +187,11 @@ impl<P: Ports> App<P> {
             Ok(None) => {}
             Err(e) => return Err(e.into()),
         }
+        // An agent that works in one chat only starts no second one. A GitHub run is no chat, and a firing the agent
+        // ran already is told.
+        if hook.is_none() && inbound.agent_firing.is_none() {
+            self.check_one_chat(user, &req.target.agent_id).await?;
+        }
         // an agent of the person's own is not made for somebody who must prove who they are first (issue #295)
         if inbound.agent_firing.is_none() {
             self.check_own_agent_proof(&access, who, &req.target.agent_id)
@@ -410,6 +415,7 @@ impl<P: Ports> App<P> {
             release: None,
         };
         self.validate_target(&access, &target).await?;
+        self.check_one_chat(user, &agent).await?;
         self.check_block(&access, who).await?;
         self.check_signup(&access, who).await?;
         self.check_thread_limit(&access, user).await?;

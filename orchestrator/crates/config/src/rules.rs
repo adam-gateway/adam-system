@@ -580,6 +580,20 @@ struct Checker<'a> {
     resolver: &'a dyn Resolve,
 }
 
+/// The most days `agent.keepFiles` of a coder's form may name: `orch_core::MAX_KEEP_FILES_DAYS`, which this crate does not
+/// link (`bin/orchestrator` holds the two equal).
+pub const MAX_KEEP_FILES_DAYS: u16 = 365;
+
+/// The days a coder's form keeps the files of a quiet chat (`agent.keepFiles`), `None` when it says no such number.
+pub fn keep_files_days(keep: &serde_json::Value) -> Option<u16> {
+    let digits = keep.as_str()?.strip_suffix('d')?;
+    if digits.starts_with('0') || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    let days = digits.parse().ok()?;
+    (1..=MAX_KEEP_FILES_DAYS).contains(&days).then_some(days)
+}
+
 impl Checker<'_> {
     fn invalid(&mut self, path: impl Into<String>, reason: impl Into<String>) {
         self.errors.push(ConfigError::invalid(path, reason));
@@ -3582,6 +3596,12 @@ impl Checker<'_> {
             self.invalid(
                 format!("{at}.agent.runPodSizeClass"),
                 "required: a coder's commands run in pods of their own, of this size class of the platform",
+            );
+        }
+        if field("keepFiles").is_some_and(|keep| keep_files_days(keep).is_none()) {
+            self.invalid(
+                format!("{at}.agent.keepFiles"),
+                "a number of days from 1d to 365d, such as 30d: how long a coder whose person set nothing keeps a quiet chat's files (leave it out to offer no such setting)",
             );
         }
         let skills = field("files")

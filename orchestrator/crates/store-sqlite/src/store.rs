@@ -1962,6 +1962,25 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn newest_chat_with(
+        &self,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> Result<Option<ThreadId>, StoreError> {
+        let (owner, agent) = (owner.as_str().to_owned(), agent.as_str().to_owned());
+        self.call(move |conn| {
+            row_opt(
+                conn,
+                "SELECT id FROM threads WHERE owner = ?1 AND agent_id = ?2 \
+                 AND hook_origin IS NULL AND child_of IS NULL \
+                 ORDER BY created_at DESC, id DESC LIMIT 1",
+                &[&owner, &agent],
+                |row| Ok(ThreadId(crate::codec::get_id(row, 0)?)),
+            )
+        })
+        .await
+    }
+
     async fn child_threads(
         &self,
         owner: &UserId,
