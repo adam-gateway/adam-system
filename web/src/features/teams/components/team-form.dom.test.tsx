@@ -151,7 +151,8 @@ describe("TeamForm", () => {
     save();
     const second = screen.getAllByLabelText("Agent")[1] as HTMLElement;
     await waitFor(() => expect(second.getAttribute("aria-invalid")).toBe("true"));
-    expect(document.activeElement).toBe(second);
+    // the focus moves in an effect, after the refusal is drawn
+    await waitFor(() => expect(document.activeElement).toBe(second));
     const words = screen.getByText(/Member 2: you may not use this agent/);
     expect(second.getAttribute("aria-describedby")).toBe(words.id);
     expect(screen.getAllByLabelText("Agent")[0]?.getAttribute("aria-invalid")).toBeNull();
