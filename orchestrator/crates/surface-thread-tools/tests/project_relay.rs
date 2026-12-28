@@ -103,6 +103,7 @@ async fn rig(for_projects: bool, agent: &str) -> Rig {
             skills: Vec::new(),
             role: None,
             tool_bindings: Some([("documents".to_owned(), address)].into()),
+            github: None,
             removed_github_call: orch_core::IgnoredKey,
         };
         let kombi = CloudAgentId::parse(kombi).unwrap();
@@ -114,6 +115,7 @@ async fn rig(for_projects: bool, agent: &str) -> Rig {
         kinds: [CloudAgentKind::Folder].into(),
         models: ["m1".to_owned()].into(),
         tool_servers: ["documents".to_owned()].into(),
+        github: Default::default(),
         per_agent_tool_servers: ["documents".to_owned()].into(),
         skills: SkillLimits::default(),
     };

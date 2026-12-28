@@ -3614,6 +3614,15 @@ impl Checker<'_> {
             let at = format!("cloudAgents.forms.{}", kind.as_str());
             if *kind == CloudAgentKindName::Coder {
                 self.cloud_coder_form(&at, form);
+            } else if form
+                .get("agent")
+                .and_then(|a| a.get("githubAccess"))
+                .is_some_and(|access| !matches!(access.as_str(), Some("read" | "ask" | "write")))
+            {
+                self.invalid(
+                    format!("{at}.agent.githubAccess"),
+                    "read, ask or write: what an agent whose person set nothing may do with that person's GitHub (leave it out for no GitHub)",
+                );
             }
             if let Some(key) = [
                 "name",

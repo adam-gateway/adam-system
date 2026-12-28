@@ -10,7 +10,7 @@ use orch_api::ApiConfig;
 use orch_app::{
     AgentDirectory, App, AppConfig, CloudAgentService, CloudAgentSettings, Policy, RoleGrant,
 };
-use orch_core::{CloudAgentKind, CloudAgentOffer, Tier, TierLimits, UserId};
+use orch_core::{CloudAgentGithub, CloudAgentKind, CloudAgentOffer, Tier, TierLimits, UserId};
 use orch_ports::memory::{
     FixedTier, MemoryAuth, MemoryCloudAgentStore, MemoryCloudAgents, MemoryStore, MemoryWakeup,
     ScriptedAgent, SeqIds,
@@ -74,6 +74,7 @@ fn offer() -> CloudAgentOffer {
         kinds: BTreeSet::from([CloudAgentKind::Folder]),
         models: BTreeSet::from(["m1".to_owned()]),
         tool_servers: BTreeSet::from(["websearch".to_owned(), "documents".to_owned()]),
+        github: BTreeMap::from([(CloudAgentKind::Folder, CloudAgentGithub::Write)]),
         per_agent_tool_servers: BTreeSet::from(["documents".to_owned()]),
         skills: orch_core::SkillLimits::default(),
     }
@@ -418,6 +419,10 @@ async fn the_offer_is_a_read_of_the_configuration() {
             {"id": "websearch", "name": "Web search"},
         ])
     );
+    assert_eq!(
+        resp.body["github"],
+        json!({"folder": {"levels": ["off", "read", "ask", "write"], "initial": "write"}})
+    );
     // the limits of a form's skills
     assert_eq!(
         resp.body["skills"],
@@ -744,4 +749,22 @@ async fn an_agent_says_what_it_reads_on_a_server_of_its_own_address_to_its_owner
     assert_eq!(other.status, 404);
     let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
     assert_eq!(list.body[0]["toolBindings"], json!({"documents": "col-1"}));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_says_what_their_agent_may_do_on_github_and_an_edit_without_it_keeps_it() {
+    let api = start(true, false).await;
+    let made = api.create("ana", form("One")).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    assert_eq!(made.body["github"], "write", "the deployment's word");
+    let path = format!("/api/cloud-agents/{}", made.body["id"].as_str().unwrap());
+    let mut edit = form("One");
+    edit["github"] = json!("read");
+    let edited = api.call("ana", "PUT", &path, Some(edit)).await;
+    assert_eq!(edited.body["github"], "read", "{:?}", edited.body);
+    // an app that predates the setting
+    api.call("ana", "PUT", &path, Some(form("Two"))).await;
+    let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+    assert_eq!(list.body[0]["title"], "Two");
+    assert_eq!(list.body[0]["github"], "read");
 }

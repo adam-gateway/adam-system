@@ -409,6 +409,8 @@ pub struct CloudAgents {
     /// `instructions.md`; the rest (the kind, the audience, the access tier) is the deployment's.
     /// A `coder` form names `agent.runPodSizeClass` and `agent.githubAccount`, and never a GitHub App: it would be
     /// everybody's.
+    /// A `folder` form with `agent.githubAccess` (`read`, `ask` or `write`) gives an agent its person's GitHub: the value
+    /// is what one whose person set nothing may do there. **Absent: no GitHub.** It needs a platform and an agent image that know it.
     /// **Every form carries `idleTimeout`** (ADR 0132): a string such as `10m`, `^[1-9][0-9]*[smh]$`,
     /// from `1m` to `24h`. It is passed to the platform unchanged and a person's input never sets it.
     #[schemars(length(min = 1, max = 2))]

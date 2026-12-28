@@ -184,6 +184,7 @@ fn agents() -> CloudAgentService {
         kinds: BTreeSet::from([CloudAgentKind::Folder]),
         models: BTreeSet::from(["m1".to_owned()]),
         tool_servers: BTreeSet::new(),
+        github: Default::default(),
         per_agent_tool_servers: BTreeSet::new(),
         skills: orch_core::SkillLimits::default(),
     };

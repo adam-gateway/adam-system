@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use adam_host::Role;
 #[cfg(not(feature = "provisioner-platform"))]
 use orch_core::{AccountId, CloudAgentForm, CloudAgentId};
-use orch_core::{CloudAgentKind, CloudAgentOffer, Tier, TierLimits};
+use orch_core::{CloudAgentGithub, CloudAgentKind, CloudAgentOffer, Tier, TierLimits};
 use orch_ports::StampTier;
 #[cfg(not(feature = "provisioner-platform"))]
 use orch_ports::{AgentOwner, CloudAgentRecord, CloudAgents, CloudAgentsError};
@@ -50,6 +50,17 @@ pub struct CloudAgentsSettings {
     pub platform_models: Vec<orch_config::CloudAgentModel>,
 }
 
+/// What an agent of `kind` whose person set nothing may do on GitHub, by the deployment's form; `None` for no GitHub.
+fn github_of(kind: CloudAgentKind, agent: &serde_json::Value) -> Option<CloudAgentGithub> {
+    let text = |key: &str| agent.get(key).and_then(serde_json::Value::as_str);
+    match kind {
+        CloudAgentKind::Folder => CloudAgentGithub::parse(text("githubAccess")?),
+        CloudAgentKind::Coder => {
+            (text("githubAccount")? == "personIfConnected").then_some(CloudAgentGithub::Write)
+        }
+    }
+}
+
 impl CloudAgentsSettings {
     /// The settings of a valid file, or `None` when `cloudAgents` is absent.
     ///
@@ -77,6 +88,10 @@ impl CloudAgentsSettings {
             kinds: forms.keys().copied().collect(),
             models: section.models.iter().map(|m| m.id.clone()).collect(),
             tool_servers: section.tool_servers.iter().cloned().collect(),
+            github: forms
+                .iter()
+                .filter_map(|(kind, form)| Some((*kind, github_of(*kind, form.get("agent")?)?)))
+                .collect(),
             per_agent_tool_servers: valid
                 .config
                 .tool_servers

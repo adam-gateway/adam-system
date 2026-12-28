@@ -1006,3 +1006,76 @@ async fn a_skill_that_would_write_outside_its_folder_is_invalid() {
     }
     assert!(platform.bodies.with(|b| b.is_empty()));
 }
+
+#[tokio::test]
+async fn the_persons_github_setting_replaces_the_deployments_and_gives_nothing_the_deployment_does_not()
+ {
+    use orch_core::CloudAgentGithub::{Ask, Off, Read, Write};
+    let folder = |access: Option<&str>| {
+        let mut form = json!({"agent": {"kind": "folder", "files": {}}, "idleTimeout": "10m"});
+        if let Some(access) = access {
+            form["agent"]["githubAccess"] = json!(access);
+        }
+        form
+    };
+    let (f, c) = (CloudAgentKind::Folder, CloudAgentKind::Coder);
+    for (kind, deployment, asked, key, sent) in [
+        (
+            f,
+            folder(Some("write")),
+            None,
+            "githubAccess",
+            Some("write"),
+        ),
+        (
+            f,
+            folder(Some("write")),
+            Some(Read),
+            "githubAccess",
+            Some("read"),
+        ),
+        (
+            f,
+            folder(Some("read")),
+            Some(Ask),
+            "githubAccess",
+            Some("ask"),
+        ),
+        (f, folder(Some("write")), Some(Off), "githubAccess", None),
+        // off in the deployment is off for everyone
+        (f, folder(None), Some(Write), "githubAccess", None),
+        (
+            c,
+            coder_defaults(),
+            None,
+            "githubAccount",
+            Some("personIfConnected"),
+        ),
+        (
+            c,
+            coder_defaults(),
+            Some(Write),
+            "githubAccount",
+            Some("personIfConnected"),
+        ),
+        (
+            c,
+            coder_defaults(),
+            Some(Off),
+            "githubAccount",
+            Some("none"),
+        ),
+    ] {
+        let (url, platform) = serve();
+        let p =
+            PlatformProvisioner::new(config(&url).with_cloud_agent_form(kind, deployment)).unwrap();
+        let mut form = form("Helper");
+        form.kind = kind;
+        form.github = asked;
+        p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &form, None)
+            .await
+            .unwrap();
+        let agent = platform.bodies.with(|b| b[0]["agent"].clone());
+        assert_eq!(agent.get(key).and_then(|v| v.as_str()), sent, "{asked:?}");
+    }
+}

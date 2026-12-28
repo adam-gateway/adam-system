@@ -28,10 +28,10 @@ use std::time::Duration;
 
 use futures::future::BoxFuture;
 use orch_core::{
-    AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentOffer,
-    CloudAgentRole, CloudAgentSkill, CloudAgentState, ErrorClass, FormIssue, FormRule,
-    ID_SUFFIX_CHARS, SkillLimits, SkillSummary, TierLimits, Timestamp, UserId, check_form,
-    is_own_model, report,
+    AccountId, CloudAgentErrorCode, CloudAgentForm, CloudAgentGithub, CloudAgentId, CloudAgentKind,
+    CloudAgentOffer, CloudAgentRole, CloudAgentSkill, CloudAgentState, ErrorClass, FormIssue,
+    FormRule, ID_SUFFIX_CHARS, SkillLimits, SkillSummary, TierLimits, Timestamp, UserId,
+    check_form, is_own_model, report,
 };
 use orch_ports::{
     AgentOwner, CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError,
@@ -102,6 +102,8 @@ pub struct CloudAgentOfferView {
     pub tool_servers: Vec<OfferedToolServer>,
     /// What a form's skills may weigh (ADR 0131, amendment 14): the count and the sizes.
     pub skills: SkillLimits,
+    /// The kinds that may have their person's GitHub, with what one that says nothing may do there.
+    pub github: BTreeMap<CloudAgentKind, CloudAgentGithub>,
 }
 
 impl CloudAgentSettings {
@@ -237,6 +239,9 @@ pub struct CloudAgentView {
     pub skills: Vec<CloudAgentSkill>,
     /// What the person uses it for: an agent made from a template, or an assistant with one long chat.
     pub role: CloudAgentRole,
+    /// What it may do with its person's GitHub: its own setting, else the deployment's. `None` where the deployment gives
+    /// its kind no GitHub.
+    pub github: Option<CloudAgentGithub>,
     /// Where it is.
     pub state: CloudAgentState,
 }
@@ -276,8 +281,14 @@ impl CloudAgentMemberView {
 }
 
 impl CloudAgentView {
-    fn of(id: CloudAgentId, form: &CloudAgentForm, state: CloudAgentState) -> Self {
+    fn of(
+        id: CloudAgentId,
+        form: &CloudAgentForm,
+        state: CloudAgentState,
+        offer: &CloudAgentOffer,
+    ) -> Self {
         CloudAgentView {
+            github: offer.github_of(form.kind, form.github),
             id,
             kind: form.kind,
             title: form.title.clone(),
@@ -645,7 +656,12 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             Ok(record) => {
                 self.keep_written(&who.user, &owner, &account, &id, form)
                     .await;
-                Ok(CloudAgentView::of(id, form, record.state))
+                Ok(CloudAgentView::of(
+                    id,
+                    form,
+                    record.state,
+                    &self.settings.offer,
+                ))
             }
             Err(error) => {
                 // The row goes only when the platform holds nothing of this id, so the person is not
@@ -715,7 +731,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
                 let state = platform
                     .remove(&row.id)
                     .map_or(CloudAgentState::Failed, |record| record.state);
-                CloudAgentView::of(row.id, &row.form, state)
+                CloudAgentView::of(row.id, &row.form, state, &self.settings.offer)
             })
             .collect())
     }
@@ -801,7 +817,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             self.keep_written(&who.user, &owner, &account, &id, form)
                 .await;
         }
-        Ok(CloudAgentView::of(id, form, state))
+        Ok(CloudAgentView::of(id, form, state, &self.settings.offer))
     }
 
     /// Keeps the digest of what the platform was just sent. A failure is not the person's: the agent is
@@ -959,6 +975,7 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
                 })
                 .collect(),
             skills: settings.offer.skills,
+            github: settings.offer.github.clone(),
         }
     }
 }
