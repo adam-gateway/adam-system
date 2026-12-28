@@ -683,10 +683,20 @@ async fn the_export_is_one_versioned_attachment_with_the_thread_its_job_and_the_
             Some(ALICE),
         )
         .await;
-    assert_eq!(
-        doc["thread"],
-        got.json::<serde_json::Value>().await.unwrap()
-    );
+    let mut got = got.json::<serde_json::Value>().await.unwrap();
+    let mut exported = doc["thread"].clone();
+    // The same instant may be written `.6429Z` here and `.642900Z` there: compare the instants.
+    for field in ["createdAt", "updatedAt"] {
+        let instant = |v: serde_json::Value| -> jiff::Timestamp {
+            v.as_str().expect("a timestamp").parse().expect("RFC 3339")
+        };
+        assert_eq!(
+            instant(exported[field].take()),
+            instant(got[field].take()),
+            "{field}"
+        );
+    }
+    assert_eq!(exported, got);
     // The whole ledger is there even without a gate, which `thread` hides.
     assert!(doc["thread"].get("job").is_none());
     assert_eq!(doc["job"]["attempt"], 1);
