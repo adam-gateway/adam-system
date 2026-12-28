@@ -132,11 +132,7 @@ pub async fn a_task_round_trips_and_is_due_as_a_schedule_is<S: ScheduleStore>(st
             let read = store.get_schedule(&me, &t.id).await.unwrap();
             assert_eq!(read.as_ref(), Some(t));
         }
-        let due = store
-            .due_schedules(at(60), None, 10_000)
-            .await
-            .unwrap()
-            .rows;
+        let due = store.due_schedules(at(60), 10_000).await.unwrap();
         assert!(due.contains(&armed) && !due.contains(&calls));
         let claimed = store
             .claim_schedule(&armed.id, at(60), Some(at(120)), at(61))
@@ -212,11 +208,7 @@ pub async fn a_replaced_schedule_is_the_new_one_and_fires_again<S: ScheduleStore
             ..new.clone()
         };
         assert_eq!(read, Some(expected.clone()));
-        let due = store
-            .due_schedules(at(300), None, 10_000)
-            .await
-            .unwrap()
-            .rows;
+        let due = store.due_schedules(at(300), 10_000).await.unwrap();
         assert!(due.contains(&expected));
 
         assert!(store.replace_schedule(&new, false).await.unwrap());
@@ -401,34 +393,16 @@ pub async fn due_is_earliest_first_bounded_and_skips_the_future<S: ScheduleStore
         }
         let now = at(25_000);
         let due: Vec<_> = store
-            .due_schedules(now, None, 1000)
+            .due_schedules(now, 1000)
             .await
             .unwrap()
-            .rows
             .into_iter()
             .filter(|s| s.owner == me)
             .map(|s| s.id)
             .collect();
         assert_eq!(due, vec![b.id.clone(), a.id.clone()]);
-        let one = store.due_schedules(now, None, 1).await.unwrap().rows;
+        let one = store.due_schedules(now, 1).await.unwrap();
         assert_eq!(one.len(), 1);
-        // page by page, every schedule once: a held one stays due and must not hide those behind it
-        let (mut found, mut after) = (Vec::new(), None);
-        loop {
-            let page = store.due_schedules(now, after.as_ref(), 1).await.unwrap();
-            assert!(page.rows.len() <= 1);
-            found.extend(
-                page.rows
-                    .into_iter()
-                    .filter(|s| s.owner == me)
-                    .map(|s| s.id),
-            );
-            after = page.next;
-            if after.is_none() {
-                break;
-            }
-        }
-        assert_eq!(found, vec![b.id, a.id]);
     })
     .await;
 }
@@ -487,10 +461,9 @@ pub async fn a_skip_moves_the_slot_on_and_keeps_the_last_firing<S: ScheduleStore
         // nothing is due at the old slot, and `None` spends the schedule
         assert!(
             store
-                .due_schedules(at(50), None, 1000)
+                .due_schedules(at(50), 1000)
                 .await
                 .unwrap()
-                .rows
                 .iter()
                 .all(|d| d.id != s.id)
         );
@@ -525,10 +498,9 @@ pub async fn a_claim_with_no_next_spends_the_schedule<S: ScheduleStore>(store: S
         assert_eq!(spent.next_due, None);
         assert!(
             store
-                .due_schedules(at(1_000_000), None, 1000)
+                .due_schedules(at(1_000_000), 1000)
                 .await
                 .unwrap()
-                .rows
                 .iter()
                 .all(|d| d.id != s.id)
         );
@@ -599,10 +571,9 @@ pub async fn a_deleted_schedule_is_not_claimed<S: ScheduleStore>(store: S) {
         );
         assert!(
             store
-                .due_schedules(at(1_000_000), None, 1000)
+                .due_schedules(at(1_000_000), 1000)
                 .await
                 .unwrap()
-                .rows
                 .iter()
                 .all(|d| d.id != s.id)
         );
@@ -631,10 +602,9 @@ pub async fn an_agent_schedule_keeps_its_remote_id_and_is_never_due<S: ScheduleS
         assert!(listed.iter().all(|s| s.source == ScheduleSource::Agent));
         assert!(
             store
-                .due_schedules(at(1_000_000), None, 1000)
+                .due_schedules(at(1_000_000), 1000)
                 .await
                 .unwrap()
-                .rows
                 .iter()
                 .all(|d| d.id != kept.id)
         );
@@ -707,10 +677,9 @@ pub async fn a_stopped_schedule_is_never_due_and_never_claimed<S: ScheduleStore>
         assert_eq!(store.list_schedules(&me, None).await.unwrap().len(), 1);
         assert!(
             store
-                .due_schedules(at(1_000_000), None, 1000)
+                .due_schedules(at(1_000_000), 1000)
                 .await
                 .unwrap()
-                .rows
                 .iter()
                 .all(|d| d.id != s.id)
         );

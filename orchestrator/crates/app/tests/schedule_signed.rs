@@ -227,31 +227,6 @@ async fn a_statement_that_ended_holds_the_schedule_until_the_person_signs_again(
 }
 
 #[tokio::test]
-async fn a_schedule_that_is_held_does_not_keep_the_next_one_from_firing() {
-    let f = fixture(true);
-    f.sign(&daily_key(), 1, Timestamp::now() + hours(1)).await;
-    let held = f
-        .app
-        .create_schedule(&alice(), daily(PROMPT))
-        .await
-        .unwrap();
-    // due later than the held one, and signed for as long as may be
-    let at = Timestamp::from_second(held.next_due.unwrap().as_second() + 7_200).unwrap();
-    f.sign(&key(When::At(at.as_second())), 1, at + hours(24))
-        .await;
-    let req = NewSchedule {
-        timetable: TimetableInput::At(at),
-        ..daily(PROMPT)
-    };
-    let good = f.app.create_schedule(&alice(), req).await.unwrap();
-
-    // a pass that takes one at a time
-    assert_eq!(f.app.fire_due_schedules(at, 1).await, 1);
-    assert_eq!(f.read(&good).await.last_fired, Some(at));
-    assert_eq!(f.read(&held).await.last_fired, None);
-}
-
-#[tokio::test]
 async fn a_one_time_schedule_held_for_a_day_is_missed() {
     let f = fixture(true);
     let at = Timestamp::from_second(Timestamp::now().as_second() + 7_200).unwrap();

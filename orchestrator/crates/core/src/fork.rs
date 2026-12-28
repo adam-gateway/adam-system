@@ -269,6 +269,7 @@ pub fn fork_cut(events: &[Event], parent: ThreadState, at: ForkPoint) -> Result<
                 | EventKind::MemoryNoted
                 | EventKind::MessageWaited
                 | EventKind::ProjectProposal
+                | EventKind::TaskProposal
                 | EventKind::ThreadForked
                 | EventKind::ThreadImported => Err(ForkError::NotAMessage),
             }
@@ -759,6 +760,7 @@ pub fn fork_history(copied: &[Event]) -> ForkHistory {
             | EventBody::MemoryNoted(_)
             | EventBody::MessageWaited(_)
             | EventBody::ProjectProposal(_)
+            | EventBody::TaskProposal(_)
             | EventBody::ThreadForked(_) => {}
         }
     }

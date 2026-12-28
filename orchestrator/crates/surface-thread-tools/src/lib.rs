@@ -55,6 +55,7 @@ mod read;
 mod relay;
 mod secret;
 mod server;
+mod task;
 mod team;
 mod tools;
 mod uploads;
@@ -105,6 +106,7 @@ pub use relay::{
     USER_SERVER_TIMEOUT, own_server_tools,
 };
 pub use secret::{CALL_TIMEOUT as SECRET_CALL_TIMEOUT, SECRET_COLLECT, SecretCollect};
+pub use task::{PROPOSE_TASK_TOOL, TaskTools};
 pub use team::{TOOL_NAME as CHECKPOINT_TOOL_NAME, TeamTools};
 pub use tools::ThreadTool;
 pub use uploads::{CALL_TIMEOUT as UPLOAD_CALL_TIMEOUT, UPLOAD_TOOL_NAME, UploadTools};

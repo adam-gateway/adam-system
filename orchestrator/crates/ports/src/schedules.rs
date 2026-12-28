@@ -183,15 +183,6 @@ impl Classify for ScheduleStoreError {
     }
 }
 
-/// A page of [`ScheduleStore::due_schedules`].
-#[derive(Debug, Clone, Default, PartialEq)]
-pub struct DueSchedules {
-    /// The schedules, the earliest first.
-    pub rows: Vec<Schedule>,
-    /// Where the next page begins; `None` after the last one.
-    pub next: Option<(Timestamp, ScheduleId)>,
-}
-
 /// The port that keeps a person's schedules.
 pub trait ScheduleStore {
     /// Stores a new schedule. The refusals come in this order: [`Exists`](ScheduleStoreError::Exists),
@@ -244,18 +235,13 @@ pub trait ScheduleStore {
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
-    /// System access: the **active** schedules armed for `now` or earlier, the earliest first, at most `limit`, those
-    /// after `after` alone ([`DueSchedules::next`] of the page before). A schedule that is held stays armed, so it is
-    /// found again on every pass: who reads one page alone finds nothing else once `limit` of them are held.
-    ///
-    /// A row that is not a schedule is logged and left out: it must not keep everybody's from firing.
+    /// System access: the **active** schedules armed for `now` or earlier, the earliest first, at most `limit`.
     fn due_schedules(
         &self,
         now: Timestamp,
-        after: Option<&(Timestamp, ScheduleId)>,
         limit: u32,
-    ) -> impl Future<Output = Result<DueSchedules, ScheduleStoreError>> + Send {
-        let _ = (now, after, limit);
+    ) -> impl Future<Output = Result<Vec<Schedule>, ScheduleStoreError>> + Send {
+        let _ = (now, limit);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 

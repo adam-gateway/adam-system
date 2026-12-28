@@ -135,7 +135,7 @@ fn definitions() -> Vec<Tool> {
 
 /// Both tools are in every request of the model. An agent that starts lean keeps an attached tool behind a loader unless the
 /// listing says this, and a line's agent that sees no tool of the project looks for its chats with whatever else it has.
-fn always_there() -> MetaObject {
+pub(crate) fn always_there() -> MetaObject {
     let mut meta = Map::new();
     meta.insert(META_KEY.to_owned(), json!({"loading": LOADING_EAGER}));
     MetaObject(meta)

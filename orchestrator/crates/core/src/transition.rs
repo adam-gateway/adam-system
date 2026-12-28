@@ -435,6 +435,14 @@ pub enum Input {
         /// The proposal as it is now.
         proposal: crate::project_line::ProjectProposal,
     },
+    /// The thread's agent suggested a task to its person (ADR 0151). Valid in every state, and moves nothing: the
+    /// person's app opens its form with it, and only the person makes the task.
+    TaskProposed {
+        /// The agent.
+        actor: Actor,
+        /// The task it suggests.
+        proposal: crate::task_proposal::TaskProposal,
+    },
     /// The owner answered the hand-off or the checkpoint that waits for them (ADR 0074 decisions
     /// 10 and 11, amended 2026-12-12 and 2026-12-13). Valid in every state: the answer is the
     /// person's, and the team's own ledger, not the job's, says whether anything waited. The caller
@@ -947,6 +955,7 @@ impl Input {
             Input::SetMemory { .. } => "memory switch",
             Input::MemoryNoted { .. } => "memory note",
             Input::ProjectProposed { .. } => "project proposal",
+            Input::TaskProposed { .. } => "task proposal",
             Input::TeamDecided { .. } => "team decision",
             Input::TeamTurnEnded { .. } => "team turn",
             Input::TeamCheckpointAsked { .. } => "team checkpoint",
@@ -3419,6 +3428,13 @@ fn decide(
             vec![append(
                 actor.clone(),
                 EventBody::ProjectProposal(proposal.clone()),
+            )],
+        )),
+        Input::TaskProposed { actor, proposal } => Ok((
+            state,
+            vec![append(
+                actor.clone(),
+                EventBody::TaskProposal(proposal.clone()),
             )],
         )),
         Input::TeamDecided { user, events } => {

@@ -63,3 +63,40 @@ The [line](../../shared-projects-v1/line.md) of a shared project suggests where 
   }
 }
 ```
+
+## `vymalo.task-proposal`
+
+The agent of a chat [suggests a task](../../tasks-v1/proposal.md). `content` is the contract's `TaskProposal` and `at`. The message id is `task-proposal-<id>`. The words are the agent's: a client shows them as plain text.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["id", "prompt", "newChat", "triggers", "at"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "name": { "type": "string", "maxLength": 120 },
+    "prompt": { "type": "string", "description": "What to do each time" },
+    "newChat": { "type": "boolean", "description": "Whether each run is a chat of its own" },
+    "triggers": {
+      "type": "array", "minItems": 1, "maxItems": 10,
+      "items": {
+        "type": "object",
+        "required": ["kind"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["cron", "call", "github"] },
+          "cron": { "type": "string", "description": "cron only: five fields" },
+          "zone": { "type": "string", "description": "cron only. Absent: the zone of the person's device" },
+          "name": { "type": "string", "maxLength": 60, "description": "call only: the program" },
+          "repository": { "type": "string", "description": "github only. Absent: the person picks it" },
+          "event": { "enum": ["issue_opened", "pull_request_opened", "comment", "review", "push", "label"], "description": "github only" },
+          "label": { "type": "string", "description": "github only, for the event label" }
+        }
+      }
+    },
+    "at": { "type": "string", "format": "date-time" }
+  }
+}
+```
