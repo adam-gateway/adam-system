@@ -255,6 +255,18 @@ fn state_of_event(
     }
 }
 
+/// Whether only the agent that started the session writes to it, from the session's `mode`: `sealed` is that,
+/// `open` is not, and `one_shot` is when an agent started it. `None` when it cannot be told: no `mode` (an agent
+/// of before it), a word this build does not know, or a `one_shot` whose report does not say `by`.
+fn agent_only(mode: Option<&Value>, by: Option<SessionBy>) -> Option<bool> {
+    match mode?.as_str()? {
+        "sealed" => Some(true),
+        "open" => Some(false),
+        "one_shot" => by.map(|by| by == SessionBy::Agent),
+        _ => None,
+    }
+}
+
 fn report(object: &Object, shape: &Shape<'_>, own_context: &str) -> Result<SessionReport, Refused> {
     let session = text(object, "session", "the session id is missing")?;
     if !printable(session, MAX_SESSION_ID_BYTES) {
@@ -300,6 +312,7 @@ fn report(object: &Object, shape: &Shape<'_>, own_context: &str) -> Result<Sessi
         Some(Value::String(w)) if w == "person" => Some(SessionBy::Person),
         Some(_) => return Err("by is neither agent nor person"),
     };
+    let agent_only = agent_only(object.get("mode"), by);
     let round = match shape {
         Shape::Round {
             task_id,
@@ -342,6 +355,7 @@ fn report(object: &Object, shape: &Shape<'_>, own_context: &str) -> Result<Sessi
         description,
         keep_open,
         by,
+        agent_only,
         state,
         closing,
         round,
@@ -398,6 +412,7 @@ mod tests {
                 description: "Plan it".into(),
                 keep_open: true,
                 by: None,
+                agent_only: None,
                 state: SessionState::Working,
                 closing: false,
                 round: Some(RoundReport {
@@ -408,6 +423,25 @@ mod tests {
                 parent_context_id: None,
             }]
         );
+    }
+
+    #[test]
+    fn the_mode_says_whether_only_the_agent_writes() {
+        for (extra, want) in [
+            (json!({"mode": "sealed"}), Some(true)),
+            (json!({"mode": "sealed", "by": "agent"}), Some(true)),
+            (json!({"mode": "open", "by": "agent"}), Some(false)),
+            (json!({"mode": "one_shot", "by": "agent"}), Some(true)),
+            (json!({"mode": "one_shot", "by": "person"}), Some(false)),
+            (json!({"mode": "one_shot"}), None),
+            (json!({}), None),
+            (json!({"mode": null}), None),
+            (json!({"mode": 1}), None),
+            (json!({"mode": "a_mode_of_tomorrow"}), None),
+        ] {
+            let got = listed(&json!({"sessions": [session(extra.clone())]}));
+            assert_eq!(got[0].agent_only, want, "{extra}");
+        }
     }
 
     #[test]

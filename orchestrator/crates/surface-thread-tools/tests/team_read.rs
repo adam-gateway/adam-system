@@ -81,6 +81,7 @@ fn session(id: &str) -> SessionReport {
         parent_context_id: None,
         keep_open: true,
         by: Some(SessionBy::Agent),
+        agent_only: None,
         state: SessionState::Idle,
         closing: false,
         round: None,

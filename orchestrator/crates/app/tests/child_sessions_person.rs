@@ -410,6 +410,7 @@ async fn a_session_a_person_started_that_the_parents_event_reaches_first_is_made
         description: "Find the writers".into(),
         keep_open: false,
         by: Some(SessionBy::Person),
+        agent_only: None,
         state: SessionState::Working,
         closing: false,
         round: Some(RoundReport {
@@ -894,6 +895,7 @@ async fn fill_the_ledger(app: &Arc<TestApp>, parent: ThreadId) {
             parent_context_id: None,
             keep_open: false,
             by: Some(SessionBy::Agent),
+            agent_only: None,
             state: SessionState::Idle,
             closing: false,
             round: None,
@@ -982,6 +984,7 @@ fn round_report(
         parent_context_id: None,
         keep_open: true,
         by: Some(SessionBy::Person),
+        agent_only: None,
         state,
         closing,
         round: Some(orch_core::RoundReport {

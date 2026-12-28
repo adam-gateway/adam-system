@@ -449,6 +449,7 @@ impl Rig {
             parent_context_id: None,
             keep_open: false,
             by: Some(SessionBy::Agent),
+            agent_only: None,
             state: SessionState::Working,
             closing: false,
             round: None,

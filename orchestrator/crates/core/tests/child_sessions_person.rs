@@ -31,6 +31,7 @@ fn report(
         description: "Plan the migration".into(),
         keep_open,
         by: Some(SessionBy::Person),
+        agent_only: None,
         state,
         closing: false,
         round,
@@ -212,6 +213,44 @@ fn a_closed_session_takes_nothing_from_the_person() {
 }
 
 #[test]
+fn a_session_only_its_agent_writes_to_refuses_the_person_but_takes_their_answer() {
+    for keep_open in [true, false] {
+        for input in [user_message("Thanks"), stop_and_send("Thanks")] {
+            for state in [Queued, Working, Done, Failed, Cancelled] {
+                let mut snap = child(state, keep_open);
+                snap.job.child.as_mut().unwrap().agent_only = true;
+                assert_eq!(
+                    transition(&snap, &input).unwrap_err(),
+                    TransitionError::SessionAgentOnly,
+                    "{state:?} {}",
+                    input.name()
+                );
+            }
+        }
+    }
+    // the round waits for them: their answer goes through
+    let mut snap = child(Blocked, true);
+    snap.job.child.as_mut().unwrap().agent_only = true;
+    let (next, _) = transition(&snap, &user_message("yes")).unwrap();
+    assert_eq!(next.state, Queued);
+    assert!(next.job.child.unwrap().agent_only);
+}
+
+#[test]
+fn a_child_keeps_who_may_write_until_a_report_says_otherwise() {
+    let mut report = report("s1", SessionState::Working, true, None);
+    report.agent_only = Some(true);
+    let (snap, _) = orch_core::start_child(&report);
+    assert!(snap.job.child.as_ref().unwrap().agent_only);
+    report.agent_only = None;
+    let (snap, _) = transition(&snap, &said(report.clone())).unwrap();
+    assert!(snap.job.child.as_ref().unwrap().agent_only, "not said");
+    report.agent_only = Some(false);
+    let (snap, _) = transition(&snap, &said(report)).unwrap();
+    assert!(!snap.job.child.unwrap().agent_only);
+}
+
+#[test]
 fn stop_and_send_is_only_for_a_session_kept_open() {
     for state in [Queued, Working, Blocked, Done] {
         let err = transition(&child(state, false), &stop_and_send("now")).unwrap_err();
@@ -311,6 +350,10 @@ fn a_message_to_a_child_that_mentions_an_agent_is_refused_and_writes_nothing() {
 #[test]
 fn the_refusals_are_classed() {
     assert_eq!(TransitionError::SessionClosed.class(), ErrorClass::Rejected);
+    assert_eq!(
+        TransitionError::SessionAgentOnly.class(),
+        ErrorClass::Rejected
+    );
     assert_eq!(TransitionError::NotAChild.class(), ErrorClass::Invalid);
     assert_eq!(
         TransitionError::SessionClosesOnStop.class(),

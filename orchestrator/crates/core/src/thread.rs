@@ -347,6 +347,8 @@ impl Serialize for ThreadRecord {
             #[serde(skip_serializing_if = "Option::is_none")]
             keep_open: Option<bool>,
             #[serde(skip_serializing_if = "is_false")]
+            agent_only: bool,
+            #[serde(skip_serializing_if = "is_false")]
             closing: bool,
             #[serde(skip_serializing_if = "is_false")]
             close_asked: bool,
@@ -372,6 +374,7 @@ impl Serialize for ThreadRecord {
                 agent: child.map(|c| c.agent.as_str()),
                 state: child.map(|c| c.state),
                 keep_open: child.map(|c| c.keep_open),
+                agent_only: child.is_some_and(|c| c.agent_only),
                 closing: child.is_some_and(|c| c.closing),
                 close_asked: child.is_some_and(|c| c.close_asked),
             }),

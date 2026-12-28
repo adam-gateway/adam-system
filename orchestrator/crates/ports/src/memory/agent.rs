@@ -1981,6 +1981,7 @@ async fn sessions(shared: &Arc<Shared>, task: &str, text: &str) {
         description: format!("{helper} for {task}"),
         keep_open: keep,
         by: Some(SessionBy::Agent),
+        agent_only: None,
         state,
         closing: false,
         round: Some(RoundReport {
@@ -2120,6 +2121,7 @@ fn session_report(
         description: format!("{helper} {session}"),
         keep_open: false,
         by: Some(orch_core::SessionBy::Agent),
+        agent_only: None,
         state,
         closing: false,
         round: Some(orch_core::RoundReport {
@@ -3112,6 +3114,7 @@ fn session_round(
         description: rec.description,
         keep_open: rec.keep_open,
         by: Some(SessionBy::Person),
+        agent_only: None,
         state: if closing {
             SessionState::Closed
         } else {
