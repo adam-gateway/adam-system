@@ -130,8 +130,29 @@ async fn an_example_is_what_its_procedure_sends_and_answers() {
     }
 }
 
+/// The calls whose first contract had `Uuid` ids already: no contract reads them as text, so they are 16 bytes for a call by
+/// name too, and an app that makes them reads both forms.
+const NEWER: [&str; 2] = ["enterAccountProjects", "shareProject"];
+
+fn ids_as_text(value: ciborium::Value) -> ciborium::Value {
+    use ciborium::Value as Cbor;
+    match value {
+        Cbor::Bytes(bytes) if bytes.len() == 16 => {
+            Cbor::Text(uuid::Uuid::from_slice(&bytes).unwrap().to_string())
+        }
+        Cbor::Array(items) => Cbor::Array(items.into_iter().map(ids_as_text).collect()),
+        Cbor::Map(members) => Cbor::Map(
+            members
+                .into_iter()
+                .map(|(key, value)| (key, ids_as_text(value)))
+                .collect(),
+        ),
+        other => other,
+    }
+}
+
 /// The app makes these calls by their names: plain CBOR both ways, no `Cratestack-Contract`, and an answer read as JSON
-/// values, which hold no bytes. So the ids of every answer are text.
+/// values, which hold no bytes. So the ids of every answer are text, but for the [`NEWER`] calls.
 #[tokio::test]
 async fn a_call_by_name_in_cbor_reads_the_same_answer() {
     for example in examples() {
@@ -164,9 +185,16 @@ async fn a_call_by_name_in_cbor_reads_the_same_answer() {
         let mut rest = bytes.as_ref();
         let mut items = Vec::new();
         while !rest.is_empty() {
-            let item: Value = ciborium::from_reader(&mut rest)
-                .unwrap_or_else(|error| panic!("{name} is not plain values: {error}"));
-            items.push(item);
+            let item: ciborium::Value = ciborium::from_reader(&mut rest).unwrap();
+            let item = if NEWER.contains(&name.as_str()) {
+                ids_as_text(item)
+            } else {
+                item
+            };
+            items.push(
+                item.deserialized::<Value>()
+                    .unwrap_or_else(|error| panic!("{name} is not plain values: {error}")),
+            );
         }
         let mut got = if answer.is_array() {
             Value::Array(items)

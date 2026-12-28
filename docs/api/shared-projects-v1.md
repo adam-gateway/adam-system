@@ -48,6 +48,7 @@ stateDiagram-v2
 ```
 
 - [People and invitations](shared-projects-v1/people.md)
+- [In an account of several members](shared-projects-v1/accounts.md)
 - [Chats](shared-projects-v1/chats.md)
 - [The line, and what it may suggest](shared-projects-v1/line.md)
 - [The owner's pledge](shared-projects-v1/pledge.md)

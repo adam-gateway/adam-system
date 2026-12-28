@@ -437,3 +437,177 @@ fn nothing_personal_is_in_a_debug() {
         assert!(!shown.contains(secret), "{secret}: {shown}");
     }
 }
+
+fn member(person: &str) -> UserId {
+    AccountMember::new("org-1", &user(person)).unwrap().owner()
+}
+
+fn chosen(person: &str, n: u128) -> ChosenPerson {
+    ChosenPerson {
+        person: user(person),
+        name: person.to_owned(),
+        new_id: person_id(n),
+    }
+}
+
+/// Ana's project in the account `org-1`.
+fn of_account() -> Project {
+    let ana = member("ana");
+    let new = NewProject {
+        id: ProjectId(Uuid::from_u128(8)),
+        person: person_id(1),
+        owner: &ana,
+        name: "Catalogue",
+        about: "",
+        my_name: "Ana",
+    };
+    Project::new(new, at(0)).unwrap()
+}
+
+fn names(project: &Project) -> Vec<&str> {
+    let people = project.present().into_iter();
+    people.map(|p| p.name.as_str()).collect()
+}
+
+#[test]
+fn a_project_of_an_account_needs_no_pledge_and_has_no_codes() {
+    let mut project = of_account();
+    let ana = member("ana");
+    assert_eq!(project.paused(), None);
+    assert_eq!(
+        project.account.as_ref().map(|a| (a.id.as_str(), a.open_to)),
+        Some(("org-1", ProjectOpenTo::Chosen))
+    );
+    let refused = Err(ProjectRefusal::OfAccount);
+    let invite = invitation(2, ProjectRole::Member, 1);
+    assert_eq!(project.invite(&ana, invite), refused);
+    assert_eq!(project.put_pledge(&ana, pledge(1, 5)), refused);
+    assert_eq!(project.offer(&ana, person_id(1)), refused);
+}
+
+#[test]
+fn a_project_of_a_person_is_not_shared_and_lets_no_member_of_an_account_in() {
+    let mut project = project();
+    let ana = user("ana");
+    assert_eq!(
+        project.share(&ana, ProjectOpenTo::Everyone, Vec::new(), at(1)),
+        Err(ProjectRefusal::NotOfAccount)
+    );
+    assert_eq!(
+        project.enter(&member("mia"), person_id(2), "Mia", at(1)),
+        Err(ProjectRefusal::NotFound)
+    );
+    project
+        .invite(&ana, invitation(2, ProjectRole::Member, 1))
+        .unwrap();
+    assert_eq!(
+        project.join(&member("mia"), &digest(2), person_id(2), "Mia", at(2)),
+        Err(ProjectRefusal::InvitationNotFound)
+    );
+}
+
+#[test]
+fn the_chosen_people_are_in_and_the_others_go() {
+    let mut project = of_account();
+    let ana = member("ana");
+    let two = vec![chosen("max", 2), chosen("mia", 3)];
+    project
+        .share(&ana, ProjectOpenTo::Chosen, two, at(1))
+        .unwrap();
+    assert_eq!(names(&project), ["Ana", "max", "mia"]);
+    project
+        .add_agent(&member("max"), ProjectAgentKind::Agent, "k-1", at(2))
+        .unwrap();
+    let one = vec![chosen("mia", 9)];
+    project
+        .share(&ana, ProjectOpenTo::Chosen, one, at(3))
+        .unwrap();
+    assert_eq!(names(&project), ["Ana", "mia"]);
+    assert!(project.agents.is_empty(), "what Max lent went with them");
+    assert_eq!(project.person_of(&member("mia")).unwrap().id, person_id(3));
+    assert_eq!(
+        project.share(&member("mia"), ProjectOpenTo::Everyone, Vec::new(), at(4)),
+        Err(ProjectRefusal::Forbidden)
+    );
+    // back again, under the same id
+    let back = vec![chosen("max", 7)];
+    project
+        .share(&ana, ProjectOpenTo::Chosen, back, at(5))
+        .unwrap();
+    assert_eq!(project.person_of(&member("max")).unwrap().id, person_id(2));
+    project
+        .share(&ana, ProjectOpenTo::Chosen, Vec::new(), at(6))
+        .unwrap();
+    assert_eq!(names(&project), ["Ana"]);
+}
+
+#[test]
+fn a_manager_shares_and_takes_no_other_manager_out() {
+    let mut project = of_account();
+    let ana = member("ana");
+    let all = || vec![chosen("max", 2), chosen("mia", 3), chosen("moe", 4)];
+    project
+        .share(&ana, ProjectOpenTo::Chosen, all(), at(1))
+        .unwrap();
+    for manager in [2, 3] {
+        project
+            .set_role(&ana, person_id(manager), ProjectRole::Manager)
+            .unwrap();
+    }
+    let max = member("max");
+    let mut without_mia = project.clone();
+    assert_eq!(
+        without_mia.share(&max, ProjectOpenTo::Chosen, vec![chosen("moe", 4)], at(2)),
+        Err(ProjectRefusal::Forbidden)
+    );
+    project
+        .share(&max, ProjectOpenTo::Chosen, vec![chosen("mia", 3)], at(2))
+        .unwrap();
+    assert_eq!(names(&project), ["Ana", "max", "mia"]);
+    assert_eq!(
+        project.person_of(&member("mia")).unwrap().role,
+        ProjectRole::Manager
+    );
+}
+
+#[test]
+fn everyone_of_the_account_comes_in_and_nobody_else() {
+    let mut project = of_account();
+    let ana = member("ana");
+    let mia = member("mia");
+    assert_eq!(
+        project.enter(&mia, person_id(2), "Mia", at(1)),
+        Err(ProjectRefusal::NotFound)
+    );
+    project
+        .share(&ana, ProjectOpenTo::Everyone, Vec::new(), at(1))
+        .unwrap();
+    project.enter(&mia, person_id(2), "Mia", at(2)).unwrap();
+    project.enter(&mia, person_id(5), "Mia N.", at(3)).unwrap();
+    assert_eq!(names(&project), ["Ana", "Mia N."]);
+    let stranger = AccountMember::new("org-2", &user("moe")).unwrap().owner();
+    for other in [stranger, user("moe")] {
+        assert_eq!(
+            project.enter(&other, person_id(6), "Moe", at(4)),
+            Err(ProjectRefusal::NotFound)
+        );
+    }
+}
+
+#[test]
+fn a_project_of_an_account_stays_when_its_owner_goes() {
+    let mut project = of_account();
+    let ana = member("ana");
+    assert!(project.goes_with(&ana), "nobody else is in it");
+    let two = vec![chosen("max", 2), chosen("mia", 3)];
+    project
+        .share(&ana, ProjectOpenTo::Chosen, two, at(1))
+        .unwrap();
+    project
+        .set_role(&ana, person_id(3), ProjectRole::Manager)
+        .unwrap();
+    assert!(!project.goes_with(&ana));
+    assert_eq!(project.forget(&ana, at(5)), ProjectFate::Keep);
+    assert_eq!(project.owner().unwrap().id, person_id(3));
+    assert_eq!(names(&project), ["mia", "max"]);
+}

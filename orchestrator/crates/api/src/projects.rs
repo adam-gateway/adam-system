@@ -15,8 +15,8 @@ use axum::routing::{delete, get, post, put};
 use axum::{Extension, Router};
 use orch_app::{App, AppError, ProjectAgentView, ProjectThread, ProjectUsage, SeenProject};
 use orch_core::{
-    KeptPledge, Micros, Project, ProjectAgentKind, ProjectInvitation, ProjectPerson,
-    ProjectReaders, ProjectRefusal, ProjectRole, Timestamp, UserId,
+    AccountMember, KeptPledge, Micros, Project, ProjectAgentKind, ProjectInvitation, ProjectOpenTo,
+    ProjectPerson, ProjectReaders, ProjectRefusal, ProjectRole, Timestamp, UserId,
 };
 use orch_ports::{Clock, Ports, Principal};
 use serde::de::DeserializeOwned;
@@ -36,6 +36,8 @@ const MAX_BODY_BYTES: usize = 32 * 1024;
 pub(crate) fn routes<P: Ports, S: Clone + Send + Sync + 'static>(state: ApiState<P>) -> Router<S> {
     Router::new()
         .route("/api/projects", get(list::<P>).post(create::<P>))
+        .route("/api/projects/enter", post(enter::<P>))
+        .route("/api/projects/{id}/share", put(share::<P>))
         .route(
             "/api/projects/{id}",
             get(read_one::<P>).patch(update::<P>).delete(remove::<P>),
@@ -109,6 +111,26 @@ struct CreateBody {
     #[serde(default)]
     about: Option<String>,
     my_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct EnterBody {
+    my_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ChosenBody {
+    user_id: String,
+    name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ShareBody {
+    open_to: ProjectOpenTo,
+    people: Vec<ChosenBody>,
 }
 
 #[derive(Deserialize)]
@@ -253,6 +275,8 @@ struct ProjectView<'a> {
     offered_to: Option<String>,
     created_at: String,
     updated_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    open_to: Option<ProjectOpenTo>,
 }
 
 fn owner_name(project: &Project) -> &str {
@@ -284,11 +308,12 @@ impl<'a> ProjectView<'a> {
             offered_to: offered_to.map(|to| to.to_string()),
             created_at: project.created_at.to_string(),
             updated_at: project.updated_at.to_string(),
+            open_to: project.account.as_ref().map(|a| a.open_to),
         }
     }
 }
 
-/// Contract `ProjectPerson`: never who they are elsewhere.
+/// Contract `ProjectPerson`: never who they are elsewhere, but among the members of one account.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct PersonView<'a> {
@@ -296,6 +321,8 @@ struct PersonView<'a> {
     name: &'a str,
     role: &'static str,
     joined_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    user_id: Option<String>,
 }
 
 impl<'a> PersonView<'a> {
@@ -305,6 +332,11 @@ impl<'a> PersonView<'a> {
             name: &person.name,
             role: person.role.as_str(),
             joined_at: person.joined_at.to_string(),
+            user_id: person
+                .user
+                .as_ref()
+                .and_then(AccountMember::parse)
+                .map(|member| member.person().as_str().to_owned()),
         }
     }
 }
@@ -550,6 +582,37 @@ async fn create<P: Ports>(
         .create_project(&principal, &body.name, about, &body.my_name)
         .await?;
     Ok(project_answer(StatusCode::CREATED, &made))
+}
+
+/// `enterAccountProjects`.
+async fn enter<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    request: Request,
+) -> ApiResult<Response> {
+    let body: EnterBody = read(request).await?;
+    let projects = state
+        .app
+        .enter_account_projects(&principal, &body.my_name)
+        .await?;
+    let views: Vec<ProjectView<'_>> = projects.iter().map(ProjectView::of).collect();
+    Ok(no_store(StatusCode::OK, views))
+}
+
+/// `shareProject`.
+async fn share<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    request: Request,
+) -> ApiResult<Response> {
+    let body: ShareBody = read(request).await?;
+    let people = body.people.into_iter().map(|p| (p.user_id, p.name));
+    let seen = state
+        .app
+        .share_project(&principal, &id, body.open_to, people.collect())
+        .await?;
+    Ok(project_answer(StatusCode::OK, &seen))
 }
 
 /// `getProject`.

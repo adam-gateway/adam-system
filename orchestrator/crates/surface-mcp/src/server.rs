@@ -664,7 +664,8 @@ impl<P: Ports> McpServer<P> {
                 msg: interrupt.as_str(),
                 content: &content,
                 forwarded_props: None,
-                account: orch_core::AccountMember::account_of(&thread.owner),
+                // the asker's: a chat of a project is owned by the project
+                account: orch_core::AccountMember::account_of(&who.user),
             };
             let now = u64::try_from(self.app.ports().clock().now().as_second()).unwrap_or(0);
             match orch_api::check_prompt_signature(

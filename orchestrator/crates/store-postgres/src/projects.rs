@@ -1,6 +1,6 @@
 //! `ProjectStore` over Postgres: shared projects, their people and their invitations (ADR 0139). The tables are
 //! `projects`, `project_people` and `project_invitations` (migrations `0096`, `0100`); its agents and teams are a list in its
-//! row (`0102`), and so is what stopped it last (`0103`).
+//! row (`0102`), and so is what stopped it last (`0103`) and the account it belongs to (`0111`).
 //!
 //! - **A project is read by one statement**, so it is whole and of one moment.
 //! - **A change holds the project's row** (`FOR UPDATE`) from before it reads until it is kept: of several at once, one
@@ -9,8 +9,9 @@
 
 use jiff::Timestamp;
 use orch_core::{
-    KeptPledge, Project, ProjectAgent, ProjectFate, ProjectId, ProjectInvitation,
-    ProjectInvitationId, ProjectPerson, ProjectPersonId, ProjectRefusal, ProjectRole, UserId,
+    KeptPledge, Project, ProjectAccount, ProjectAgent, ProjectFate, ProjectId, ProjectInvitation,
+    ProjectInvitationId, ProjectOpenTo, ProjectPerson, ProjectPersonId, ProjectRefusal,
+    ProjectRole, UserId,
 };
 use orch_ports::{KeyDigest, ProjectChange, ProjectStore, StoreError};
 use serde::Deserialize;
@@ -75,6 +76,8 @@ type ProjectRow = (
     Timestamp,
     serde_json::Value,
     serde_json::Value,
+    Option<String>,
+    Option<String>,
 );
 
 fn rows_of<T: DeserializeOwned>(rows: serde_json::Value) -> Result<Vec<T>, StoreError> {
@@ -97,7 +100,17 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
         updated_at,
         people,
         invitations,
+        account,
+        open_to,
     ) = row;
+    let account = match (account, open_to) {
+        (None, None) => None,
+        (Some(id), Some(open_to)) => Some(ProjectAccount {
+            id,
+            open_to: ProjectOpenTo::parse(&open_to).ok_or_else(undecodable)?,
+        }),
+        _ => return Err(undecodable()),
+    };
     Ok(Project {
         id: ProjectId(id),
         name,
@@ -137,6 +150,7 @@ fn decode(row: ProjectRow) -> Result<Project, StoreError> {
                 accepted: i.accepted,
             })
             .collect(),
+        account,
     })
 }
 
@@ -149,7 +163,8 @@ macro_rules! read_projects {
                (SELECT coalesce(jsonb_agg(to_jsonb(x) ORDER BY x.joined_at, x.id), '[]') \
                 FROM project_people x WHERE x.project = p.id), \
                (SELECT coalesce(jsonb_agg(to_jsonb(i) ORDER BY i.created_at, i.id), '[]') \
-                FROM project_invitations i WHERE i.project = p.id) \
+                FROM project_invitations i WHERE i.project = p.id), \
+               p.account, p.open_to \
              FROM projects p ",
             $rest
         )
@@ -276,11 +291,15 @@ fn standing_of(project: &Project) -> Result<Option<serde_json::Value>, StoreErro
     standing.map_err(|_| StoreError::internal("what stopped a project does not encode"))
 }
 
+fn open_to_of(project: &Project) -> Option<&'static str> {
+    project.account.as_ref().map(|a| a.open_to.as_str())
+}
+
 async fn write_new(tx: &mut Tx, project: &Project) -> Result<(), StoreError> {
     query(
         "INSERT INTO projects (id, name, about, chat_memory, learning, offered_to, closing, created_at, \
-           updated_at, agents, standing) \
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)",
+           updated_at, agents, standing, account, open_to) \
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)",
     )
     .bind(project.id.0)
     .bind(project.name.as_str())
@@ -293,6 +312,8 @@ async fn write_new(tx: &mut Tx, project: &Project) -> Result<(), StoreError> {
     .bind(to_db(project.updated_at))
     .bind(agents_of(project)?)
     .bind(standing_of(project)?)
+    .bind(project.account.as_ref().map(|a| a.id.as_str()))
+    .bind(open_to_of(project))
     .execute(&mut **tx)
     .await
     .map_err(store_err)?;
@@ -331,7 +352,8 @@ async fn change_in(
         Ok(ProjectFate::Keep) => {
             query(
                 "UPDATE projects SET name = $2, about = $3, chat_memory = $4, learning = $5, \
-                   offered_to = $6, updated_at = $7, closing = $8, agents = $9, standing = $10 \
+                   offered_to = $6, updated_at = $7, closing = $8, agents = $9, standing = $10, \
+                   open_to = $11 \
                  WHERE id = $1",
             )
             .bind(id.0)
@@ -344,6 +366,7 @@ async fn change_in(
             .bind(after.closing)
             .bind(agents_of(&after)?)
             .bind(standing_of(&after)?)
+            .bind(open_to_of(&after))
             .execute(&mut **tx)
             .await
             .map_err(store_err)?;
@@ -377,6 +400,20 @@ impl ProjectStore for PgProjects {
         ))
         .bind(person.as_str())
         .bind(former)
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?
+        .into_iter()
+        .map(decode)
+        .collect()
+    }
+
+    async fn open_in(&self, account: &str) -> Result<Vec<Project>, StoreError> {
+        query_as::<ProjectRow>(read_projects!(
+            "WHERE p.account = $1 AND p.open_to = 'everyone' AND NOT p.closing \
+             ORDER BY p.name COLLATE \"C\", p.id"
+        ))
+        .bind(account)
         .fetch_all(&self.pool)
         .await
         .map_err(store_err)?

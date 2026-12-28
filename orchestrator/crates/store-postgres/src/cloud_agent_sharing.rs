@@ -2,27 +2,60 @@
 //! (ADR 0131, amendment 13). The table is `cloud_agent_invitations` (migration `0093`), beside
 //! `cloud_agents`, whose rows it goes with.
 //!
+//! - **An agent of an account** is open to everyone there (`cloud_agents.for_everyone`) or to the rows of `cloud_agent_people`
+//!   (migration `0112`, ADR 0150).
 //! - **Accepting is one conditional `UPDATE`**, so of many callers at once one takes an open invitation.
 //! - **Every value is a bound parameter**, and a driver's error that carries a row is not kept.
 
 use std::collections::BTreeSet;
 
 use jiff::Timestamp;
-use orch_core::{CloudAgentForm, CloudAgentId, UserId};
+use orch_core::{AccountMember, CloudAgentForm, CloudAgentId, UserId};
 use orch_ports::{
-    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, CloudAgentStoreError,
-    InviteOutcome, KeyDigest, NewCloudAgentInvitation,
+    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentMembers, CloudAgentSharing,
+    CloudAgentStoreError, InviteOutcome, KeyDigest, NewCloudAgentInvitation,
 };
 use uuid::Uuid;
 
 use crate::cloud_agents::{PgCloudAgents, db_err};
 use crate::codec::to_db;
-use crate::sql::{query, query_as};
+use crate::sql::{SqlError, Tx, query, query_as};
 
 type InvitationRow = (Uuid, String, Timestamp, Timestamp, Option<Timestamp>);
 
 fn undecodable() -> CloudAgentStoreError {
     CloudAgentStoreError::internal("a row of the cloud agent invitations does not decode")
+}
+
+/// Opens the agent `agent` of `owner` in `tx`. The agent's row is held first, so of two calls at once the later one stands
+/// whole.
+async fn open(
+    tx: &mut Tx,
+    owner: &UserId,
+    agent: &CloudAgentId,
+    everyone: bool,
+    people: &BTreeSet<UserId>,
+) -> Result<bool, SqlError> {
+    let done = query("UPDATE cloud_agents SET for_everyone = $3 WHERE id = $1 AND owner = $2")
+        .bind(agent.as_str())
+        .bind(owner.as_str())
+        .bind(everyone)
+        .execute(&mut **tx)
+        .await?;
+    if done.rows_affected() == 0 {
+        return Ok(false);
+    }
+    query("DELETE FROM cloud_agent_people WHERE agent = $1")
+        .bind(agent.as_str())
+        .execute(&mut **tx)
+        .await?;
+    let people: Vec<String> = people.iter().map(|p| p.as_str().to_owned()).collect();
+    query("INSERT INTO cloud_agent_people (agent, owner) SELECT $1, unnest($2::text[])")
+        .bind(agent.as_str())
+        .bind(people)
+        .execute(&mut **tx)
+        .await?;
+    Ok(true)
 }
 
 impl CloudAgentSharing for PgCloudAgents {
@@ -172,18 +205,52 @@ impl CloudAgentSharing for PgCloudAgents {
             .transpose()
     }
 
+    async fn share(
+        &self,
+        owner: &UserId,
+        agent: &CloudAgentId,
+        everyone: bool,
+        people: &BTreeSet<UserId>,
+    ) -> Result<bool, CloudAgentStoreError> {
+        let mut tx = self.pool().begin().await.map_err(db_err)?;
+        match open(&mut tx, owner, agent, everyone, people).await {
+            Ok(opened) => {
+                tx.commit().await.map_err(db_err)?;
+                Ok(opened)
+            }
+            Err(error) => {
+                let _ = tx.rollback().await;
+                Err(db_err(error))
+            }
+        }
+    }
+
     async fn members(
         &self,
         agent: &CloudAgentId,
-    ) -> Result<BTreeSet<UserId>, CloudAgentStoreError> {
-        let rows: Vec<(String,)> = query_as(
-            "SELECT owner FROM cloud_agent_invitations WHERE agent = $1 AND owner IS NOT NULL",
+    ) -> Result<CloudAgentMembers, CloudAgentStoreError> {
+        // One statement, so the two halves are of one moment. The maker's own row says whether everyone is in.
+        let rows: Vec<(String, bool)> = query_as(
+            "SELECT owner, true FROM cloud_agents WHERE id = $1 AND for_everyone \
+             UNION ALL \
+             SELECT owner, false FROM cloud_agent_invitations WHERE agent = $1 AND owner IS NOT NULL \
+             UNION ALL \
+             SELECT owner, false FROM cloud_agent_people WHERE agent = $1",
         )
         .bind(agent.as_str())
         .fetch_all(self.pool())
         .await
         .map_err(db_err)?;
-        Ok(rows.iter().map(|(owner,)| UserId::new(owner)).collect())
+        let mut members = CloudAgentMembers::default();
+        for (owner, everyone) in rows {
+            let owner = UserId::new(&owner);
+            if everyone {
+                members.account = AccountMember::account_of(&owner).map(str::to_owned);
+            } else {
+                members.people.insert(owner);
+            }
+        }
+        Ok(members)
     }
 
     async fn shared_with(
@@ -192,10 +259,14 @@ impl CloudAgentSharing for PgCloudAgents {
     ) -> Result<Vec<(CloudAgentId, CloudAgentForm)>, CloudAgentStoreError> {
         let rows: Vec<(String, serde_json::Value)> = query_as(
             "SELECT a.id, a.form FROM cloud_agents a \
-             WHERE a.id IN (SELECT agent FROM cloud_agent_invitations WHERE owner = $1) \
+             WHERE a.id IN (SELECT agent FROM cloud_agent_invitations WHERE owner = $1 \
+                            UNION ALL SELECT agent FROM cloud_agent_people WHERE owner = $1) \
+                OR (a.for_everyone AND split_part(a.owner, ':', 2) = $2 AND a.owner <> $1 \
+                    AND starts_with(a.owner, 'account:')) \
              ORDER BY a.id",
         )
         .bind(person.as_str())
+        .bind(AccountMember::account_of(person))
         .fetch_all(self.pool())
         .await
         .map_err(db_err)?;
@@ -210,11 +281,18 @@ impl CloudAgentSharing for PgCloudAgents {
     }
 
     async fn forget_member(&self, person: &UserId) -> Result<u64, CloudAgentStoreError> {
-        let done = query("DELETE FROM cloud_agent_invitations WHERE owner = $1")
-            .bind(person.as_str())
-            .execute(self.pool())
-            .await
-            .map_err(db_err)?;
-        Ok(done.rows_affected())
+        let mut gone = 0;
+        for forget in [
+            "DELETE FROM cloud_agent_invitations WHERE owner = $1",
+            "DELETE FROM cloud_agent_people WHERE owner = $1",
+        ] {
+            let done = query(forget)
+                .bind(person.as_str())
+                .execute(self.pool())
+                .await
+                .map_err(db_err)?;
+            gone += done.rows_affected();
+        }
+        Ok(gone)
     }
 }

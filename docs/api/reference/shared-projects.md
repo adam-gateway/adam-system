@@ -1,6 +1,6 @@
 # Shared projects
 
-[Index](../reference.md). Not built: [the contract](../shared-projects-v1.md). More: [people](shared-projects-people.md), [chats](shared-projects-chats.md), [pledge](shared-projects-pledge.md).
+[Index](../reference.md). Not built: [the contract](../shared-projects-v1.md). More: [people](shared-projects-people.md), [chats](shared-projects-chats.md), [pledge](shared-projects-pledge.md), [accounts](shared-projects-accounts.md).
 
 Chats, agents and documents several people use. Not built: every procedure answers 404 `projects_off`.
 

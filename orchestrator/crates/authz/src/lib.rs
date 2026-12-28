@@ -42,7 +42,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use orch_core::{AccessTier, AgentId, CloudAgentId, ModelId, NetworkTier, UserId, Visibility};
-use orch_ports::{AgentAudience, AgentOwner, Principal, Role};
+use orch_ports::{AgentAudience, Principal, Role};
 
 /// What a role may be granted. The names follow the platform's vocabulary
 /// (`another-agentic-platform` `docs/architecture/08-security.md`, section 52).
@@ -948,10 +948,9 @@ impl<'p> Access<'p> {
             AgentAudience::Static | AgentAudience::Everyone => true,
             AgentAudience::AdminsOnly => self.has(Permission::Admin),
             // The owner and nobody else: no administrator bypass.
-            AgentAudience::Owner(owner) => AgentOwner::of(&self.user) == *owner,
-            // The owner and the people they invited: no administrator bypass either.
-            AgentAudience::Shared { owner, members } => {
-                AgentOwner::of(&self.user) == *owner || members.contains(&self.user)
+            // Nor for the people they invited, or the members of their account.
+            AgentAudience::Owner(_) | AgentAudience::Shared { .. } => {
+                !audience.shuts_out(&self.user)
             }
             AgentAudience::Roles(wanted) => {
                 self.has(Permission::Admin)

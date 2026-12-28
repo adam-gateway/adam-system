@@ -3,9 +3,9 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 use orch_core::{
-    KeptPledge, NewProject, Project, ProjectAgentKind, ProjectFate, ProjectId, ProjectInvitation,
-    ProjectInvitationId, ProjectPersonId, ProjectRefusal, ProjectRole, ProjectStop, Timestamp,
-    UserId,
+    AccountMember, KeptPledge, NewProject, Project, ProjectAgentKind, ProjectFate, ProjectId,
+    ProjectInvitation, ProjectInvitationId, ProjectOpenTo, ProjectPersonId, ProjectRefusal,
+    ProjectRole, ProjectStop, Timestamp, UserId,
 };
 use uuid::Uuid;
 
@@ -133,6 +133,60 @@ pub async fn a_project_reads_back_whole<S: ProjectStore>(s: S) {
 
     let other = s.find(ProjectId(Uuid::from_u128(9))).await.unwrap();
     assert_eq!(other, None);
+}
+
+/// A project of an account keeps it, and is found by it while everyone of the account opens it.
+pub async fn a_project_of_an_account_is_found_by_it<S: ProjectStore>(s: S) {
+    let of = |n: u128, account: &str, name: &str| {
+        let owner = AccountMember::new(account, &user("ana")).unwrap().owner();
+        let new = NewProject {
+            id: ProjectId(Uuid::from_u128(n)),
+            person: ProjectPersonId(Uuid::from_u128(n * 100)),
+            owner: &owner,
+            name,
+            about: "",
+            my_name: "Ana",
+        };
+        (Project::new(new, at(0)).unwrap(), owner)
+    };
+    let (kept, _) = of(1, "org-1", "Kept");
+    let (first, ana) = of(2, "org-1", "B");
+    let (second, _) = of(3, "org-1", "A");
+    let (other, stranger) = of(4, "org-2", "Other");
+    let personal = project(5, "ana", "Mine");
+    for project in [&kept, &first, &second, &other, &personal] {
+        s.create(project).await.unwrap();
+    }
+    for (id, by) in [(first.id, &ana), (second.id, &ana), (other.id, &stranger)] {
+        let by = by.clone();
+        s.change(
+            id,
+            Box::new(move |p| {
+                p.share(&by, ProjectOpenTo::Everyone, Vec::new(), at(1))?;
+                Ok(ProjectFate::Keep)
+            }),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    }
+    assert_eq!(s.find(kept.id).await.unwrap().as_ref(), Some(&kept));
+    let open = s.open_in("org-1").await.unwrap();
+    let ids: Vec<_> = open.iter().map(|p| p.id).collect();
+    assert_eq!(ids, [second.id, first.id], "by name");
+    assert_eq!(s.find(first.id).await.unwrap().as_ref(), open.get(1));
+    s.change(
+        first.id,
+        Box::new(|p| {
+            p.closing = true;
+            Ok(ProjectFate::Keep)
+        }),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(s.open_in("org-1").await.unwrap().len(), 1);
+    assert!(s.open_in("org-3").await.unwrap().is_empty());
 }
 
 /// A change that is refused keeps nothing, whatever it did before it refused.

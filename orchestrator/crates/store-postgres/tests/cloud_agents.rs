@@ -70,6 +70,10 @@ case!(sharing, only_the_creator_invites_and_lists);
 case!(sharing, an_agent_has_so_many_invitations);
 case!(sharing, a_deleted_agent_has_no_members);
 case!(sharing, an_erase_ends_the_memberships_of_one_person);
+case!(sharing, the_chosen_members_use_an_agent);
+case!(sharing, everyone_of_the_account_uses_an_agent);
+case!(sharing, only_the_maker_opens_an_agent);
+case!(sharing, what_is_erased_is_open_to_nobody);
 
 /// Of many people who accept one invitation at the same instant, one is a member.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -98,7 +102,7 @@ async fn one_of_many_callers_takes_an_invitation() {
     });
     let taken = futures::future::join_all(calls).await;
     assert_eq!(taken.iter().flatten().count(), 1);
-    assert_eq!(store.members(&agent).await.unwrap().len(), 1);
+    assert_eq!(store.members(&agent).await.unwrap().people.len(), 1);
 }
 
 /// A person with a thread and no agent is one of the people: the report of agents with no row asks for

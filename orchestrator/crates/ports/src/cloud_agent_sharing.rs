@@ -4,6 +4,8 @@
 //! agent. Revoking the invitation ends the membership. Nobody else meets the agent, administrators
 //! included.
 //!
+//! - **An agent of an account of several members takes no code** (ADR 0150): its maker opens it to everyone of the account, or
+//!   to chosen members of it ([`CloudAgentSharing::share`]).
 //! - **One row is one invitation, and the membership it became.** A revoked row is gone: there is no
 //!   state in which a revoked invitation could still be read as a grant.
 //! - **The code is never kept.** The application makes it, shows it once and hands the store its SHA-256
@@ -16,7 +18,7 @@ use std::collections::BTreeSet;
 use std::fmt;
 use std::future::Future;
 
-use orch_core::{CloudAgentForm, CloudAgentId, Timestamp, UserId};
+use orch_core::{AccountMember, CloudAgentForm, CloudAgentId, Timestamp, UserId};
 use uuid::Uuid;
 
 use crate::{CloudAgentStoreError, KeyDigest};
@@ -72,6 +74,29 @@ impl fmt::Debug for CloudAgentInvitation {
             .field("id", &self.id)
             .field("accepted", &self.accepted_at.is_some())
             .finish_non_exhaustive()
+    }
+}
+
+/// Who else uses an agent, as the rows say now.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CloudAgentMembers {
+    /// Everyone who accepted an invitation, and everyone its maker chose, by their owner key.
+    pub people: BTreeSet<UserId>,
+    /// The account whose members all use it: its maker's. `None` when only [`people`](Self::people) do.
+    pub account: Option<String>,
+}
+
+impl CloudAgentMembers {
+    /// Whether `person` is one of them.
+    pub fn lets_in(&self, person: &UserId) -> bool {
+        self.people.contains(person)
+            || (self.account.is_some()
+                && AccountMember::account_of(person) == self.account.as_deref())
+    }
+
+    /// Whether nobody but the maker uses the agent.
+    pub fn is_empty(&self) -> bool {
+        self.people.is_empty() && self.account.is_none()
     }
 }
 
@@ -140,6 +165,20 @@ pub trait CloudAgentSharing: Send + Sync + 'static {
         now: Timestamp,
     ) -> impl Future<Output = Result<Option<CloudAgentId>, CloudAgentStoreError>> + Send;
 
+    /// Opens the agent `agent` of `owner` to every member of the owner's account (`everyone`), or to `people` alone, in place
+    /// of whom it was open to that way. `false` when the owner has no such agent, and then nothing is kept. Invitations stay
+    /// as they are. An agent whose owner is in no account is never open to everyone, whatever is kept here.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn share(
+        &self,
+        owner: &UserId,
+        agent: &CloudAgentId,
+        everyone: bool,
+        people: &BTreeSet<UserId>,
+    ) -> impl Future<Output = Result<bool, CloudAgentStoreError>> + Send;
+
     /// The members of the agent `agent`, without its creator.
     ///
     /// # Errors
@@ -147,9 +186,10 @@ pub trait CloudAgentSharing: Send + Sync + 'static {
     fn members(
         &self,
         agent: &CloudAgentId,
-    ) -> impl Future<Output = Result<BTreeSet<UserId>, CloudAgentStoreError>> + Send;
+    ) -> impl Future<Output = Result<CloudAgentMembers, CloudAgentStoreError>> + Send;
 
-    /// The agents of other people that `person` is a member of, by id, each once.
+    /// The agents of other people that `person` is a member of, by id, each once: those of an account that is open to all its
+    /// members too, when `person` is one.
     ///
     /// # Errors
     /// The store's failures.

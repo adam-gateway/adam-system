@@ -1,6 +1,7 @@
 //! `CloudAgentSharing` over SQLite: the invitations to a person's cloud agent and the members they make
 //! (ADR 0131, amendment 13), the SQLite form of `store-postgres/src/cloud_agent_sharing.rs`. The table is
-//! `cloud_agent_invitations` (migration `0044`), whose rows go with the agent's.
+//! `cloud_agent_invitations` (migration `0044`), whose rows go with the agent's. Whom an agent of an account is open to is in
+//! `cloud_agents.for_everyone` and `cloud_agent_people` (migration `0052`, ADR 0150).
 //!
 //! Each write is one transaction of the store's one writer, so of many callers at once one takes an open
 //! invitation.
@@ -8,10 +9,10 @@
 use std::collections::BTreeSet;
 
 use jiff::Timestamp;
-use orch_core::{CloudAgentForm, CloudAgentId, UserId};
+use orch_core::{AccountMember, CloudAgentForm, CloudAgentId, UserId};
 use orch_ports::{
-    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, CloudAgentStoreError,
-    InviteOutcome, KeyDigest, NewCloudAgentInvitation, StoreError,
+    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentMembers, CloudAgentSharing,
+    CloudAgentStoreError, InviteOutcome, KeyDigest, NewCloudAgentInvitation, StoreError,
 };
 use rusqlite::{OptionalExtension, params};
 use uuid::Uuid;
@@ -208,23 +209,77 @@ impl CloudAgentSharing for SqliteStore {
         .map_err(port_err)
     }
 
+    async fn share(
+        &self,
+        owner: &UserId,
+        agent: &CloudAgentId,
+        everyone: bool,
+        people: &BTreeSet<UserId>,
+    ) -> Result<bool, CloudAgentStoreError> {
+        let (owner, agent) = (owner.as_str().to_owned(), agent.as_str().to_owned());
+        let people = people.clone();
+        self.call(move |conn| {
+            write(conn, |tx| {
+                let owned = tx
+                    .execute(
+                        "UPDATE cloud_agents SET for_everyone = ?3 WHERE id = ?1 AND owner = ?2",
+                        params![agent, owner, everyone],
+                    )
+                    .map_err(store_err)?;
+                if owned == 0 {
+                    return Ok(false);
+                }
+                tx.execute(
+                    "DELETE FROM cloud_agent_people WHERE agent = ?1",
+                    params![agent],
+                )
+                .map_err(store_err)?;
+                for person in &people {
+                    tx.execute(
+                        "INSERT INTO cloud_agent_people (agent, owner) VALUES (?1, ?2)",
+                        params![agent, person.as_str()],
+                    )
+                    .map_err(store_err)?;
+                }
+                Ok(true)
+            })
+        })
+        .await
+        .map_err(port_err)
+    }
+
     async fn members(
         &self,
         agent: &CloudAgentId,
-    ) -> Result<BTreeSet<UserId>, CloudAgentStoreError> {
+    ) -> Result<CloudAgentMembers, CloudAgentStoreError> {
         let agent = agent.as_str().to_owned();
         self.call(move |conn| {
             let mut statement = conn
                 .prepare(
-                    "SELECT owner FROM cloud_agent_invitations \
-                     WHERE agent = ?1 AND owner IS NOT NULL",
+                    "SELECT owner, 1 FROM cloud_agents WHERE id = ?1 AND for_everyone \
+                     UNION ALL \
+                     SELECT owner, 0 FROM cloud_agent_invitations \
+                       WHERE agent = ?1 AND owner IS NOT NULL \
+                     UNION ALL \
+                     SELECT owner, 0 FROM cloud_agent_people WHERE agent = ?1",
                 )
                 .map_err(store_err)?;
             let rows = statement
-                .query_map(params![agent], |r| r.get::<_, String>(0))
+                .query_map(params![agent], |r| {
+                    Ok((r.get::<_, String>(0)?, r.get::<_, bool>(1)?))
+                })
                 .map_err(store_err)?;
-            rows.map(|p| Ok(UserId::new(&p.map_err(store_err)?)))
-                .collect()
+            let mut members = CloudAgentMembers::default();
+            for row in rows {
+                let (owner, everyone) = row.map_err(store_err)?;
+                let owner = UserId::new(&owner);
+                if everyone {
+                    members.account = AccountMember::account_of(&owner).map(str::to_owned);
+                } else {
+                    members.people.insert(owner);
+                }
+            }
+            Ok(members)
         })
         .await
         .map_err(port_err)
@@ -234,17 +289,21 @@ impl CloudAgentSharing for SqliteStore {
         &self,
         person: &UserId,
     ) -> Result<Vec<(CloudAgentId, CloudAgentForm)>, CloudAgentStoreError> {
+        let account =
+            AccountMember::account_of(person).map(|account| format!("account:{account}:"));
         let person = person.as_str().to_owned();
         self.call(move |conn| {
             let mut statement = conn
                 .prepare(
                     "SELECT id, form FROM cloud_agents \
-                     WHERE id IN (SELECT agent FROM cloud_agent_invitations WHERE owner = ?1) \
+                     WHERE id IN (SELECT agent FROM cloud_agent_invitations WHERE owner = ?1 \
+                                  UNION ALL SELECT agent FROM cloud_agent_people WHERE owner = ?1) \
+                        OR (for_everyone AND substr(owner, 1, length(?2)) = ?2 AND owner <> ?1) \
                      ORDER BY id",
                 )
                 .map_err(store_err)?;
             let rows = statement
-                .query_map(params![person], |r| {
+                .query_map(params![person, account], |r| {
                     Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))
                 })
                 .map_err(store_err)?;
@@ -271,7 +330,13 @@ impl CloudAgentSharing for SqliteStore {
                         params![person],
                     )
                     .map_err(store_err)?;
-                Ok(n as u64)
+                let chosen = tx
+                    .execute(
+                        "DELETE FROM cloud_agent_people WHERE owner = ?1",
+                        params![person],
+                    )
+                    .map_err(store_err)?;
+                Ok((n + chosen) as u64)
             })
         })
         .await

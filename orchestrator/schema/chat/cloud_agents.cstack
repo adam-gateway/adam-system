@@ -198,6 +198,19 @@ type CloudAgentAccess {
   role CloudAgentAccessRole
 }
 
+/// Which members of the account use a cloud agent of it (ADR 0150): all of them, or the chosen ones.
+enum CloudAgentOpenTo {
+  everyone
+  chosen
+}
+
+/// `people` are the members who were chosen, by their ids at the identity provider, at most 100. It counts for `chosen` alone.
+/// Nobody chosen: only its creator uses it.
+type CloudAgentSharing {
+  openTo CloudAgentOpenTo
+  people String[]
+}
+
 /// A skill as a member of a shared cloud agent sees it.
 type SharedCloudAgentSkill {
   name String
@@ -319,6 +332,16 @@ mutation procedure acceptCloudAgentInvitation(body: AcceptCloudAgentInvitationRe
 procedure listCloudAgentInvitations(id: String): CloudAgentInvitation[]
   @allow(auth() != null)
   @no_share
+
+// GET /api/cloud-agents/{id}/sharing. Whom the caller's own agent is open to in the account they act for. 409
+// `cloud_agent_not_of_account` for a person's own.
+procedure getCloudAgentSharing(id: String): CloudAgentSharing
+  @allow(auth() != null)
+
+// PUT /api/cloud-agents/{id}/sharing. Who is not among them any more is out at their next call. 409
+// `cloud_agent_not_shareable` for a coder, 409 `cloud_agent_not_of_account`, 422 `cloud_agent_invalid` with `people`.
+mutation procedure shareCloudAgent(id: String, body: CloudAgentSharing): CloudAgentSharing
+  @allow(auth() != null)
 
 // POST /api/cloud-agents/{id}/invitations (201).
 mutation procedure createCloudAgentInvitation(id: String, body: CreateCloudAgentInvitationRequest): CloudAgentInvitationIssued

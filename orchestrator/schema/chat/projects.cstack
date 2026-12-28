@@ -48,6 +48,30 @@ type Project {
   offeredTo Uuid?
   createdAt DateTime
   updatedAt DateTime
+  openTo ProjectOpenTo?
+}
+
+/// Which members of the account open a project of it (ADR 0149): all of them, or its people alone. A person's own project has
+/// none, and its people come with a code.
+enum ProjectOpenTo {
+  everyone
+  chosen
+}
+
+/// `userId` is the person at the identity provider, `name` what the others read, 1 to 60 characters.
+type ChosenProjectPerson {
+  userId String
+  name String
+}
+
+/// `people` counts for `chosen` alone, and is everybody but the caller and the owner. Nobody chosen: only the owner opens it.
+type ShareProjectRequest {
+  openTo ProjectOpenTo
+  people ChosenProjectPerson[]
+}
+
+type EnterAccountProjectsRequest {
+  myName String
 }
 
 /// `name` is one line of 1 to 80 characters, `about` at most 500 characters. `myName` is what the people of the project call
@@ -66,11 +90,13 @@ type UpdateProjectRequest {
   learning Boolean?
 }
 
+/// `userId` is there in a project of an account alone: its members know each other.
 type ProjectPerson {
   id Uuid
   name String
   role ProjectRole
   joinedAt DateTime
+  userId String?
 }
 
 /// `manager` or `member`: a project is handed over with `offerProject`, never with a role.
@@ -278,6 +304,18 @@ procedure listProjects(): Project[]
 
 // POST /api/projects (201). The caller is the owner. 409 `project_limit` at 20 projects of their own.
 mutation procedure createProject(body: CreateProjectRequest): Project
+  @allow(auth() != null)
+
+// POST /api/projects/enter. Lets the caller into every project that everyone of the account they act for opens, as `myName`,
+// and answers all the projects they are in there, by name. A second call changes nothing but the name.
+mutation procedure enterAccountProjects(body: EnterAccountProjectsRequest): Project[]
+  @allow(auth() != null)
+  @no_share
+
+// PUT /api/projects/{projectId}/share. Which members of the account open the project. The owner's and the managers'. Who is
+// not among them any more is out at their next call. 409 `project_not_of_account` for a person's own project, 409
+// `project_people_limit` over 100 people.
+mutation procedure shareProject(projectId: Uuid, body: ShareProjectRequest): Project
   @allow(auth() != null)
 
 // GET /api/projects/{projectId}

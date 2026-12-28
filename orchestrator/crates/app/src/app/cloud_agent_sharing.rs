@@ -21,7 +21,7 @@ use secrecy::{ExposeSecret, SecretString};
 use super::App;
 use super::signup::digest_of;
 use crate::Permission;
-use crate::cloud_agent_sharing::{CloudAgentAccess, KombiSharing};
+use crate::cloud_agent_sharing::{CloudAgentAccess, CloudAgentOpenTo, KombiSharing};
 use crate::cloud_agents::{CloudAgentMemberView, CloudAgentRefusal};
 use crate::error::AppError;
 
@@ -133,6 +133,40 @@ impl<P: Ports> App<P> {
             .await
     }
 
+    /// `getCloudAgentSharing`: whom the caller's agent `id` is open to in the account they act for.
+    ///
+    /// # Errors
+    /// [`AppError::Forbidden`] for an API key;
+    /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's, a member's included;
+    /// [`CloudAgentRefusal::NotOfAccount`], [`CloudAgentRefusal::Off`], and the store's failures.
+    pub async fn cloud_agent_open_to(
+        &self,
+        who: &Principal,
+        id: &str,
+    ) -> Result<CloudAgentOpenTo, AppError> {
+        self.sharing_by_a_person(who)?.open_to(&who.user, id).await
+    }
+
+    /// `shareCloudAgent`: opens the caller's agent `id` to everyone of the account they act for, or to `people` alone (ADR
+    /// 0150). Who is not among them any more is out at their next call.
+    ///
+    /// # Errors
+    /// [`AppError::Forbidden`] for an API key;
+    /// [`CloudAgentRefusal::NotFound`], [`CloudAgentRefusal::NotShareable`] for a coder,
+    /// [`CloudAgentRefusal::NotOfAccount`], [`CloudAgentRefusal::Invalid`] (`people`), [`CloudAgentRefusal::Off`], and the
+    /// store's failures.
+    pub async fn share_cloud_agent(
+        &self,
+        who: &Principal,
+        id: &str,
+        everyone: bool,
+        people: &[String],
+    ) -> Result<CloudAgentOpenTo, AppError> {
+        self.sharing_by_a_person(who)?
+            .share(&who.user, id, everyone, people)
+            .await
+    }
+
     /// `acceptCloudAgentInvitation`: makes the caller a member by `code`.
     ///
     /// # Errors
@@ -224,7 +258,8 @@ impl<P: Ports> App<P> {
             if !members.is_empty() {
                 entry.audience = AgentAudience::Shared {
                     owner: owner.clone(),
-                    members,
+                    members: members.people,
+                    account: members.account,
                 };
             }
         }
@@ -254,6 +289,7 @@ impl<P: Ports> App<P> {
                 entry.audience = AgentAudience::Shared {
                     owner: owner.clone(),
                     members: BTreeSet::from([person.clone()]),
+                    account: None,
                 };
             }
         }

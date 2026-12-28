@@ -42,6 +42,15 @@ pub trait ProjectStore: Send + Sync + 'static {
         former: bool,
     ) -> impl Future<Output = Result<Vec<Project>, StoreError>> + Send;
 
+    /// The projects that every member of `account` opens, by name, then by id: the ones being deleted are left out.
+    ///
+    /// # Errors
+    /// The store's failures.
+    fn open_in(
+        &self,
+        account: &str,
+    ) -> impl Future<Output = Result<Vec<Project>, StoreError>> + Send;
+
     /// The project that has an invitation whose code has the digest `digest`, open or not.
     ///
     /// # Errors

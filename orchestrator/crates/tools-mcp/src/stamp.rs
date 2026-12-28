@@ -5,7 +5,7 @@
 //! policy decides who may. What this module holds to is that the orchestrator never sends half of one: a stamp
 //! that cannot be whole is [`ToolServerError::Misconfigured`], and nothing is sent.
 
-use orch_core::AccountId;
+use orch_core::{AccountId, AccountMember};
 use orch_ports::{
     PROJECT_HEADER, STAMP_HEADERS, THREAD_HEADER, ToolServerEndpoint, ToolServerError,
 };
@@ -50,11 +50,17 @@ pub(crate) fn headers(
     };
     // The alphabet of an account: no blank, no control character, no `@`. An e-mail address is not the
     // subject the edge stamps, and `svc:` opens the name of a service.
-    let person = AccountId::of_user(&acting.owner)
+    // What a member of an account does there is stamped as the edge does it: the person, and the account (ADR 0147).
+    let member = AccountMember::parse(&acting.owner);
+    let person = member.as_ref().map_or(&acting.owner, AccountMember::person);
+    let person = AccountId::of_user(person)
         .ok()
         .filter(|account| !account.as_str().starts_with("svc:"))
         .ok_or_else(|| misconfigured("the thread's owner is not a subject the edge stamps"))?;
-    let values = ["1", person.as_str(), person.as_str(), KIND, agent.as_str()];
+    let account = member
+        .as_ref()
+        .map_or(person.as_str(), AccountMember::account);
+    let values = ["1", person.as_str(), account, KIND, agent.as_str()];
     let project = server.acting_project.map(|project| project.to_string());
     let thread = server.acting_thread.map(|thread| thread.to_string());
     STAMP_HEADERS

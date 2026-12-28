@@ -1567,7 +1567,7 @@ mod audience_properties {
 
 /// The id of a cloud agent whose owner is `email`, and its audience.
 fn kombi_of(email: &str) -> (AgentId, AgentAudience) {
-    let owner = AgentOwner::of(&user(email));
+    let owner = orch_ports::AgentOwner::of(&user(email));
     let id = CloudAgentId::new(owner.as_str(), "abc123").unwrap();
     (AgentId::new(id.as_str()), AgentAudience::Owner(owner))
 }
@@ -1670,6 +1670,7 @@ fn a_shared_audience_admits_the_owner_and_the_members_and_nobody_else() {
     let audience = AgentAudience::Shared {
         owner,
         members: BTreeSet::from([user("bob@x.io")]),
+        account: None,
     };
     let policy = narrow_policy();
     for permission in [Permission::AgentInvoke, Permission::AgentRead] {

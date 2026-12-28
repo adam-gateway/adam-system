@@ -329,7 +329,9 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
             coded(StatusCode::CONFLICT).with_thread(chat.map(|c| c.0.to_string())),
             None,
         ),
-        R::Busy | R::InvitationLimit | R::NotShareable => (coded(StatusCode::CONFLICT), None),
+        R::Busy | R::InvitationLimit | R::NotShareable | R::OfAccount | R::NotOfAccount => {
+            (coded(StatusCode::CONFLICT), None)
+        }
         R::Unavailable => (
             coded(StatusCode::SERVICE_UNAVAILABLE),
             Some(RETRY_AFTER_UNAVAILABLE),
@@ -363,6 +365,8 @@ fn project_problem(refusal: orch_core::ProjectRefusal) -> Problem {
         | R::AgentNotShareable
         | R::ProposalClosed
         | R::StaleRevision
+        | R::OfAccount
+        | R::NotOfAccount
         | R::Busy => StatusCode::CONFLICT,
         R::Invalid(_) | R::BadStatement => StatusCode::UNPROCESSABLE_ENTITY,
         R::PayerUnavailable => StatusCode::SERVICE_UNAVAILABLE,

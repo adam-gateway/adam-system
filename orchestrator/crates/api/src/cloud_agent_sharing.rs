@@ -8,6 +8,8 @@
 //! | `POST /api/shared-cloud-agents` | `acceptCloudAgentInvitation` | 200 the agent, as above; body `{code}` |
 //! | `GET /api/cloud-agents/{id}/invitations` | `listCloudAgentInvitations` | 200 `[{id, label, state, createdAt, expiresAt, acceptedAt?}]` |
 //! | `POST /api/cloud-agents/{id}/invitations` | `createCloudAgentInvitation` | 201 `{invitation, code}`; body `{label?}` |
+//! | `GET /api/cloud-agents/{id}/sharing` | `getCloudAgentSharing` | 200 `{openTo, people: [userId]}` |
+//! | `PUT /api/cloud-agents/{id}/sharing` | `shareCloudAgent` | 200 as above; body the same |
 //! | `DELETE /api/cloud-agents/{id}/invitations/{invitationId}` | `revokeCloudAgentInvitation` | 204 |
 //!
 //! Any signed-in person may call them; the rows decide. **No code and no label is logged**, a body that does
@@ -18,8 +20,8 @@ use axum::extract::{Path, Request, State};
 use axum::http::StatusCode;
 use axum::http::header::{CACHE_CONTROL, HeaderValue};
 use axum::response::{IntoResponse, Response};
-use orch_app::CloudAgentMemberView;
-use orch_core::{SkillSummary, Timestamp};
+use orch_app::{CloudAgentMemberView, CloudAgentOpenTo};
+use orch_core::{ProjectOpenTo, SkillSummary, Timestamp};
 use orch_ports::{Clock, CloudAgentInvitation, Ports, Principal};
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
@@ -31,8 +33,9 @@ use crate::problem::ApiError;
 
 type ApiResult<T> = Result<T, ApiError>;
 
-/// The room of a body: a label is at most 80 characters and a code 48, however JSON escapes them.
-const MAX_BODY_BYTES: usize = 4 * 1024;
+/// The room of a body: a label is at most 80 characters and a code 48, however JSON escapes them, and 100 ids of people are the
+/// most.
+const MAX_BODY_BYTES: usize = 32 * 1024;
 
 async fn read<T: DeserializeOwned>(request: Request) -> ApiResult<T> {
     require_json(&request)?;
@@ -54,6 +57,27 @@ struct InviteBody {
 #[serde(deny_unknown_fields)]
 struct AcceptBody {
     code: String,
+}
+
+/// Contract `CloudAgentSharing`, the body and the answer.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OpenTo {
+    open_to: ProjectOpenTo,
+    people: Vec<String>,
+}
+
+impl From<CloudAgentOpenTo> for OpenTo {
+    fn from(now: CloudAgentOpenTo) -> Self {
+        OpenTo {
+            open_to: if now.everyone {
+                ProjectOpenTo::Everyone
+            } else {
+                ProjectOpenTo::Chosen
+            },
+            people: now.people,
+        }
+    }
 }
 
 /// Contract `CloudAgentAccess`.
@@ -202,6 +226,32 @@ pub(crate) async fn invite<P: Ports>(
             code: issued.code(),
         },
     ))
+}
+
+/// `getCloudAgentSharing`: its creator's alone.
+pub(crate) async fn open_to<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    let now = state.app.cloud_agent_open_to(&principal, &id).await?;
+    Ok(no_store(StatusCode::OK, OpenTo::from(now)))
+}
+
+/// `shareCloudAgent`: its creator's alone.
+pub(crate) async fn share<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+    request: Request,
+) -> ApiResult<Response> {
+    let body: OpenTo = read(request).await?;
+    let everyone = body.open_to == ProjectOpenTo::Everyone;
+    let now = state
+        .app
+        .share_cloud_agent(&principal, &id, everyone, &body.people)
+        .await?;
+    Ok(no_store(StatusCode::OK, OpenTo::from(now)))
 }
 
 /// `revokeCloudAgentInvitation`: 404 `cloud_agent_invitation_not_found` for one that is not of the caller's
