@@ -25,6 +25,7 @@
 //! [ADR 0033]: ../../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md
 
 mod account;
+mod answer_ratings;
 mod answer_reports;
 mod api_keys;
 mod approvals;
@@ -100,6 +101,9 @@ use tower_http::trace::TraceLayer;
 use crate::limiter::PublicLimiter;
 
 pub use account::erase_account_for_service;
+pub use answer_ratings::{
+    count_answer_ratings_for_service, list_rated_answers_for_service, open_rated_answer_for_service,
+};
 pub use answer_reports::{list_answer_reports_for_service, open_answer_report_for_service};
 pub use artifacts::{
     CACHE_CONTROL as ARTIFACT_CACHE_CONTROL,
@@ -620,6 +624,14 @@ pub fn router_with_surfaces<P: Ports>(
             post(comments::pin::<P>),
         )
         .route("/api/threads/{thread_id}/pins", get(comments::pins::<P>))
+        .route(
+            "/api/threads/{thread_id}/ratings/{message_id}",
+            put(answer_ratings::rate::<P>),
+        )
+        .route(
+            "/api/threads/{thread_id}/ratings",
+            get(answer_ratings::list::<P>),
+        )
         .route(
             "/api/threads/{thread_id}/members",
             post(team_members::add::<P>),

@@ -1,0 +1,40 @@
+part of "../conversation.cstack"
+
+// GENERATED from chat/answer_ratings.cstack. Do not edit it here.
+
+// A person's thumb up or down on an answer. Served as procedures, not as REST (ADR 0133).
+//
+// A rating holds the thumb, the message's id and the model that wrote it. When the person shares them, it holds the
+// question and the answer too, for 90 days; support staff read these through the staff console, each read audited, and
+// they are not training data. The rows belong to the thread: erasing it erases them. To tell support what is wrong
+// there is `reportAnswer`.
+//
+// Who may: the thread's owner. Anyone else, a shared reader included, gets the answer for a thread that is not there.
+
+enum AnswerThumb {
+  up
+  down
+}
+
+/// `thumb` is absent to take the rating off. `shareTexts` says that the person was told that the question and the answer
+/// go with the thumb: the orchestrator then keeps both for 90 days, from the thread's log. Absent is no.
+type RateAnswerRequest {
+  thumb AnswerThumb?
+  shareTexts Boolean?
+}
+
+/// `messageId` is the stream's id of the answer; `thumb` is absent when it has no rating (now).
+type AnswerRating {
+  messageId String
+  thumb AnswerThumb?
+}
+
+// PUT /api/threads/{threadId}/ratings/{messageId}. Rates an answer of the thread, changes the rating, or takes it
+// off. 404 for a thread that is not the caller's and for a message that is no answer of it.
+mutation procedure rateAnswer(threadId: Uuid, messageId: String, body: RateAnswerRequest): AnswerRating
+  @allow(auth() != null)
+
+// GET /api/threads/{threadId}/ratings. The rated answers only, in the order of their ids.
+procedure listAnswerRatings(threadId: Uuid): AnswerRating[]
+  @allow(auth() != null)
+  @no_share
