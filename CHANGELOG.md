@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.72.0](https://github.com/vymalo/another-agentic-system/compare/v0.71.0...v0.72.0) (2026-12-28)
+
+
+### Features
+
+* **app:** a schedule and a GitHub App pay with a limit their person signed ([#1443](https://github.com/vymalo/another-agentic-system/issues/1443)) ([bc25360](https://github.com/vymalo/another-agentic-system/commit/bc25360cbdba91d815bb6d84241d2e086b032b27))
+* **user-tools:** no limit on a person's servers, their tools shown, and their use in cloud agents ([#1444](https://github.com/vymalo/another-agentic-system/issues/1444)) ([575ff98](https://github.com/vymalo/another-agentic-system/commit/575ff98b971156ed22e308264c211329c57e0d43))
+
+
+### Bug Fixes
+
+* **orchestrator:** the agent of a project line sees its two tools at once and gets no shell ([#1442](https://github.com/vymalo/another-agentic-system/issues/1442)) ([ad64bed](https://github.com/vymalo/another-agentic-system/commit/ad64bed405c92404b3661a934fbac57ec502554b))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-13d3e2e ([d2d411b](https://github.com/vymalo/another-agentic-system/commit/d2d411bb5292dcb7ff70211dc535807abcc661f7))
+
 ## [0.71.0](https://github.com/vymalo/another-agentic-system/compare/v0.70.0...v0.71.0) (2026-12-28)
 
 
