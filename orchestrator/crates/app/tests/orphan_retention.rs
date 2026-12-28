@@ -17,11 +17,13 @@ use orch_core::{
     ThreadState, UserId, UserMessageData,
 };
 use orch_ports::memory::{
-    FixedClock, MemoryArtifacts, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
+    FixedClock, MemoryArtifacts, MemoryPersonFiles, MemoryStore, MemoryWakeup, ScriptedAgent,
+    SeqIds,
 };
 use orch_ports::{
-    ArtifactError, ArtifactKey, ArtifactListing, ArtifactMeta, ArtifactStore, ByteStream, Commit,
-    NewEvent, NewThreadRecord, PortSet, RefuseAll, ThreadStore,
+    AccountSegment, ArtifactError, ArtifactKey, ArtifactListing, ArtifactMeta, ArtifactStore,
+    ByteStream, Commit, FileId, NewEvent, NewThreadRecord, PersonFileKey, PortSet, RefuseAll,
+    ThreadStore,
 };
 use orch_workers::{OrphanSweepConfig, OrphanSweepWorker};
 use support::{alice, directory};
@@ -109,6 +111,8 @@ type Ports = PortSet<
     orch_ports::FixedRegistry,
     RefuseAll,
     Switched,
+    orch_ports::NoUserTools,
+    MemoryPersonFiles,
 >;
 
 const NOW: &str = "2026-10-28T12:00:00Z";
@@ -125,6 +129,7 @@ struct World {
     store: MemoryStore,
     files: MemoryArtifacts,
     switched: Switched,
+    person_files: MemoryPersonFiles,
 }
 
 fn world() -> World {
@@ -137,6 +142,7 @@ fn world() -> World {
             failing_deletes: Arc::default(),
         },
         files,
+        person_files: MemoryPersonFiles::new(),
     }
 }
 
@@ -155,7 +161,7 @@ fn app(w: &World, retention: RetentionSettings) -> Arc<App<Ports>> {
                 auth: RefuseAll,
                 registry: directory.fixed_registry(),
                 user_tools: orch_ports::NoUserTools::off(),
-                files: orch_ports::NoPersonFiles,
+                files: w.person_files.clone(),
             },
             directory,
             AppConfig {
@@ -446,4 +452,35 @@ async fn the_orphan_sweep_still_runs_in_the_bucket_mode() {
     assert_eq!(worker(&app).sweep().await.removed, 1);
     assert!(!kept(&w, &stray));
     assert!(kept(&w, &named));
+}
+
+/// A device's own chat is a thread nobody here holds: what the person attached in it goes by its age, and what is in use was sent again.
+#[tokio::test]
+async fn a_persons_file_goes_after_the_age_when_its_thread_does_not_exist() {
+    let w = world();
+    let attach = |thread: ThreadId, content: &'static str, age_days: i64| {
+        let bytes = Bytes::from(content);
+        let meta = ArtifactMeta::of("text/plain", None, &bytes);
+        let id = FileId::new(thread, meta.sha256);
+        let key = PersonFileKey::new(AccountSegment::of(alice().as_str()), id);
+        w.person_files
+            .put_at(&key, bytes, &meta, days_ago(age_days))
+            .unwrap();
+        key
+    };
+    let held = thread(&w, ThreadState::Done, Vec::new()).await;
+    let device = ThreadId(Uuid::now_v7());
+    let in_held = attach(held, "of a chat that is there", 400);
+    let young = attach(device, "sent again a month ago", 30);
+    let old: Vec<_> = ["one", "two", "three"]
+        .into_iter()
+        .map(|content| attach(device, content, 91))
+        .collect();
+    // Whether the artifact store can list says nothing of these.
+    *w.switched.list.lock().await = Listing::Unsupported;
+    let app = app(&w, RetentionSettings::default());
+    assert_eq!(worker(&app).sweep().await.removed, 3);
+    assert!(old.iter().all(|key| !w.person_files.contains(key)));
+    assert!(w.person_files.contains(&in_held) && w.person_files.contains(&young));
+    assert_eq!(removed(&app, RetentionClass::OrphanFiles), 3);
 }
