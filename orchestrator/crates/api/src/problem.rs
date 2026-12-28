@@ -365,6 +365,8 @@ fn project_problem(refusal: orch_core::ProjectRefusal) -> Problem {
         | R::AgentNotShareable
         | R::ProposalClosed
         | R::StaleRevision
+        | R::OfAccount
+        | R::NotOfAccount
         | R::Busy => StatusCode::CONFLICT,
         R::Invalid(_) | R::BadStatement => StatusCode::UNPROCESSABLE_ENTITY,
         R::PayerUnavailable => StatusCode::SERVICE_UNAVAILABLE,
