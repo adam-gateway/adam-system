@@ -16,10 +16,10 @@ use crate::{
     Commit, CommitOutcome, ContextThread, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem,
     InboxLease, InboxStatus, Lease, ListOrder, MainThread, NewInbox, NewOutbox, NewThreadRecord,
     OutboxFinal, OutboxId, OutboxItem, OutboxKind, OutboxStats, OutboxStatus, Parking, Place,
-    PurgeClaim, Received, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,
-    SearchRows, SharingChange, StoreError, TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark,
-    ThreadChangePage, ThreadChanges, ThreadListing, ThreadSearch, ThreadStore, UsageBackfill,
-    UsageLedger,
+    PurgeClaim, Received, Removal, SearchBackfill, SearchPosition, SearchRank, SearchRequest,
+    SearchRow, SearchRows, SharingChange, StoreError, TIMER_SOURCE, ThreadChangeCursor,
+    ThreadChangeMark, ThreadChangePage, ThreadChanges, ThreadListing, ThreadSearch, ThreadStore,
+    UsageBackfill, UsageLedger,
 };
 
 struct StoredEvent {
@@ -100,8 +100,8 @@ struct Inner {
     ledger: Ledger,
     /// The count [`Inner::touch`] takes the next of: the `thread_change_clock` table of the SQLite store.
     tick: i64,
-    /// The `thread_removals` table: whose thread went, and at which tick.
-    removals: HashMap<ThreadId, (UserId, i64)>,
+    /// The `thread_removals` table: whose thread went, at which tick and why.
+    removals: HashMap<ThreadId, (UserId, i64, Removal)>,
 }
 
 impl Inner {
@@ -262,10 +262,11 @@ impl MemoryStore {
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         self.inner
-            .with(|inner| delete(inner, owner, threads, now, true))
+            .with(|inner| delete(inner, owner, threads, why, now, true))
     }
 
     /// Runs `f` on the comments and pins of `thread`, or on `None` when the thread does not exist.
@@ -1156,6 +1157,7 @@ fn delete(
     inner: &mut Inner,
     owner: &UserId,
     threads: &[(ThreadId, i64)],
+    why: Removal,
     now: Timestamp,
     copies: bool,
 ) -> Result<(), StoreError> {
@@ -1272,7 +1274,7 @@ fn delete(
             && gone.record.hook.is_none()
         {
             inner.tick += 1;
-            inner.removals.insert(*id, (owner.clone(), inner.tick));
+            inner.removals.insert(*id, (owner.clone(), inner.tick, why));
         }
         inner.files_erased.remove(id);
         if !inner.purges.iter().any(|p| p.thread == *id) {
@@ -1307,6 +1309,7 @@ fn changes(
         return ThreadChanges {
             changed: Vec::new(),
             removed: Vec::new(),
+            aged: Vec::new(),
             cursor: ThreadChangeCursor {
                 log: LOG.to_owned(),
                 floor,
@@ -1324,17 +1327,17 @@ fn changes(
         told.then_some(ThreadChangeMark {
             mark: e.changed_in,
             thread: r.id,
-            removed: false,
+            removed: None,
         })
     });
     let removed = inner
         .removals
         .iter()
-        .filter(|(id, (whose, _))| whose == owner && !inner.threads.contains_key(id))
-        .map(|(id, (_, mark))| ThreadChangeMark {
+        .filter(|(id, (whose, _, _))| whose == owner && !inner.threads.contains_key(id))
+        .map(|(id, (_, mark, why))| ThreadChangeMark {
             mark: *mark,
             thread: *id,
-            removed: true,
+            removed: Some(*why),
         });
     let mut found: Vec<ThreadChangeMark> = changed
         .chain(removed)
@@ -1350,6 +1353,7 @@ fn changes(
             .map(|e| e.record.clone())
             .collect(),
         removed: page.removed,
+        aged: page.aged,
         cursor: page.cursor,
         more: page.more,
         reset: false,
@@ -1787,14 +1791,52 @@ impl ThreadStore for MemoryStore {
             .with(|inner| arrange(inner, owner, id, change, now))
     }
 
+    async fn removed_threads(
+        &self,
+        owner: &UserId,
+        threads: &[ThreadId],
+    ) -> Result<Vec<(ThreadId, Removal)>, StoreError> {
+        self.inner.with(|inner| {
+            Ok(threads
+                .iter()
+                .filter(|id| !inner.threads.contains_key(id))
+                .filter_map(|id| Some((*id, inner.removals.get(id)?)))
+                .filter(|(_, (whose, _, _))| whose == owner)
+                .map(|(id, (_, _, why))| (id, *why))
+                .collect::<HashMap<_, _>>()
+                .into_iter()
+                .collect())
+        })
+    }
+
+    async fn delete_aged_thread(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+    ) -> Result<bool, StoreError> {
+        self.inner.with(|inner| {
+            let next = inner.tick + 1;
+            let aged = !inner.threads.contains_key(&thread);
+            match inner.removals.get_mut(&thread) {
+                Some((whose, mark, why)) if aged && whose == owner && *why == Removal::Aged => {
+                    (*mark, *why) = (next, Removal::Deleted);
+                    inner.tick = next;
+                    Ok(true)
+                }
+                _ => Ok(false),
+            }
+        })
+    }
+
     async fn delete_threads(
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         self.inner
-            .with(|inner| delete(inner, owner, threads, now, false))
+            .with(|inner| delete(inner, owner, threads, why, now, false))
     }
 
     async fn claim_purges(
@@ -1832,7 +1874,7 @@ impl ThreadStore for MemoryStore {
                     purge.owner = None;
                 }
             }
-            state.removals.retain(|_, (whose, _)| &*whose != owner);
+            state.removals.retain(|_, (whose, _, _)| &*whose != owner);
         });
         Ok(())
     }

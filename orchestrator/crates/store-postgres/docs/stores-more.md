@@ -13,6 +13,7 @@ Every table keyed by a person names the column `owner`, so `orch_owner_move()` m
 | `0066_person_profiles` | `PgProfileAssignments`: primary key on `owner`; `assign` is one upsert. Built when the file has `limits` |
 | `0104_person_skills` | `PgSkillLibrary` (`src/skill_library.rs`, ADR 0140). One row is a skill. An insert or a change counts under `pg_advisory_xact_lock(SKILL_OWNER_LOCK_CLASS, hashtext(owner))`, and a change is a compare and swap on `revision`. Built when the file has `cloudAgents.skills.library` |
 | `0105_key_pledges` | `PgKeyPledges` (`src/key_pledges.rs`, ADR 0141): one row per person and key. A put writes only a higher revision. Built when the file has `keyPledges` |
+| `0108_thread_removals_aged` | [Thread changes](thread-changes.md) (ADR 0146). `thread_removals.aged`: the retention sweep erased the thread. Drops the index on the age of the marks, which now stay. A constant default, rewrites no row |
 | `0106_cloud_agent_written` | `PgCloudAgents` (`src/cloud_agents.rs`, ADR 0131). `cloud_agents.written`: a digest of the form the platform was last sent, `NULL` for a row older than the column. A nullable column, rewrites no row |
 | `0069_answer_reports` | `answer_reports` (question and answer text, kept 90 days); six `ThreadStore` methods; the sweep uses `SKIP LOCKED` |
 | `0092_safety_stops` | `safety_stops` (person, thread, agent, check, time; kept 90 days; no foreign key, so it outlives the thread); four `ThreadStore` methods; the sweep uses `SKIP LOCKED` |

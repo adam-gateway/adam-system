@@ -658,7 +658,8 @@ fn forked() -> Value {
 fn with_ids() -> Router {
     let changes = || async {
         axum::Json(json!({
-            "changed": [forked()], "removed": [THREAD], "cursor": "c", "more": false, "reset": false,
+            "changed": [forked()], "removed": [THREAD], "aged": [THREAD], "cursor": "c", "more": false,
+            "reset": false,
         }))
     };
     let calls = Router::new()
@@ -766,10 +767,12 @@ async fn ids_of(
 async fn an_app_that_knows_ids_as_text_is_sent_text_and_a_current_one_16_bytes() {
     let current = cratestack_core::op_contract_digests(&read_schema(&schema_dir(), "chat"));
     for (procedure, hex) in TEXT_IDS {
-        let ids = if procedure == "listThreadChanges" {
-            3
+        // `aged` came after the apps that know ids as text. Numbered members leave it out for them. Named members carry it
+        // as 16 bytes, and such an app passes over a name that it does not know.
+        let (known, ids) = if procedure == "listThreadChanges" {
+            (3, 4)
         } else {
-            2
+            (2, 2)
         };
         let op = format!("procedure.{procedure}");
         let (_, today) = current.iter().find(|(name, _)| *name == op).unwrap();
@@ -778,7 +781,7 @@ async fn an_app_that_knows_ids_as_text_is_sent_text_and_a_current_one_16_bytes()
             let old = ids_of(procedure, Some(&digest(hex)), compact, THREAD.into()).await;
             assert_eq!(
                 old,
-                (0, ids),
+                (usize::from(ids == 4 && !compact), known),
                 "{procedure}, compact {compact}: (bytes, text)"
             );
             let id = ciborium::Value::Bytes(id.as_bytes().to_vec());
@@ -797,12 +800,13 @@ async fn an_app_that_knows_ids_as_text_is_sent_text_and_a_current_one_16_bytes()
 #[tokio::test]
 async fn a_call_that_names_no_contract_is_sent_ids_as_text() {
     for (procedure, ids) in [
-        ("getThread", 2),
-        ("listThreads", 2),
-        ("listThreadChanges", 3),
-        ("listMyLessons", 1),
+        ("getThread", (0, 2)),
+        ("listThreads", (0, 2)),
+        // `aged` was never a text, so it is 16 bytes here too.
+        ("listThreadChanges", (1, 3)),
+        ("listMyLessons", (0, 1)),
     ] {
         let read = ids_of(procedure, None, false, THREAD.into()).await;
-        assert_eq!(read, (0, ids), "{procedure}: (bytes, text)");
+        assert_eq!(read, ids, "{procedure}: (bytes, text)");
     }
 }

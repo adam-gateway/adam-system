@@ -346,7 +346,12 @@ pub async fn deleted_thread_leaves_no_hit<S: LogAndIndex>(store: S) {
     .await;
     assert_eq!(find(&store, &alice(), "walrus").await.rows.len(), 2);
     store
-        .delete_threads(&alice(), &[(thread_id(1), v)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -409,7 +414,12 @@ pub async fn fork_copied_events_do_not_hit_until_parent_deleted<S: LogAndIndex>(
     assert_eq!(rows.rows[0].message_hits, 2);
     // the parent is erased: the fork stands alone and its copied words are its own
     store
-        .delete_threads(&alice(), &[(thread_id(1), v)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     let rows = find(&store, &alice(), "zebra").await;
@@ -455,7 +465,12 @@ pub async fn a_fork_has_the_message_the_parent_later_replaced<S: LogAndIndex>(st
     // the parent exists: the copy is its words, not the fork's
     assert!(find(&store, &alice(), "walrus").await.rows.is_empty());
     store
-        .delete_threads(&alice(), &[(thread_id(1), v)], at(60))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), v)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
     let rows = find(&store, &alice(), "walrus").await;

@@ -5,8 +5,9 @@ use jiff::{SignedDuration, Timestamp};
 use orch_core::{ThreadId, ThreadRecord};
 use uuid::Uuid;
 
-/// How long a [`ThreadChangeCursor`] is good for. A store keeps the mark of a removed thread one day longer,
-/// so a cursor it still reads never misses one.
+/// How long a [`ThreadChangeCursor`] is good for. A store keeps the mark of a removed thread for longer: until the account
+/// is erased, since a device that was away for a year still asks what became of its copies
+/// ([`ThreadStore::removed_threads`](crate::ThreadStore::removed_threads)).
 pub const THREAD_CHANGES_KEPT_DAYS: i64 = 90;
 
 /// The version of the text of a [`ThreadChangeCursor`]. Another one is not read, and the client starts again.
@@ -96,6 +97,16 @@ fn mark(text: &str) -> Option<i64> {
     text.parse().ok().filter(|mark| *mark >= 0)
 }
 
+/// Why a listed thread is gone (ADR 0146). A client that keeps a copy of its chats keeps it in one case and drops it in the
+/// other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Removal {
+    /// A person deleted it, or something erased it for them. Every mark older than the reason is this too.
+    Deleted,
+    /// The retention sweep erased it for its age: nobody asked for it to go.
+    Aged,
+}
+
 /// One page of [`ThreadStore::thread_changes`](crate::ThreadStore::thread_changes).
 #[derive(Debug, Clone, PartialEq)]
 pub struct ThreadChanges {
@@ -103,6 +114,8 @@ pub struct ThreadChanges {
     pub changed: Vec<ThreadRecord>,
     /// The threads that were erased. One the client never held may be among them.
     pub removed: Vec<ThreadId>,
+    /// Those of `removed` that went by age ([`Removal::Aged`]).
+    pub aged: Vec<ThreadId>,
     /// What to ask with next.
     pub cursor: ThreadChangeCursor,
     /// There is more to read now, with `cursor`.
@@ -119,8 +132,8 @@ pub struct ThreadChangeMark {
     pub mark: i64,
     /// The thread.
     pub thread: ThreadId,
-    /// Whether the thread was erased.
-    pub removed: bool,
+    /// Why the thread is gone; `None` for one that is there.
+    pub removed: Option<Removal>,
 }
 
 /// A page before its threads are read: what every store does the same with the marks it found.
@@ -130,6 +143,8 @@ pub struct ThreadChangePage {
     pub changed: Vec<ThreadId>,
     /// The threads that were erased, in order.
     pub removed: Vec<ThreadId>,
+    /// Those of `removed` that went by age.
+    pub aged: Vec<ThreadId>,
     /// What to ask with next.
     pub cursor: ThreadChangeCursor,
     /// Whether there is more.
@@ -156,16 +171,17 @@ impl ThreadChangePage {
             None => (floor, now),
         };
         let at = found.last().filter(|_| more).map(|m| (m.mark, m.thread));
-        let of = |removed: bool| {
+        let of = |told: fn(Option<Removal>) -> bool| {
             found
                 .iter()
-                .filter(|m| m.removed == removed)
+                .filter(|m| told(m.removed))
                 .map(|m| m.thread)
                 .collect()
         };
         Self {
-            changed: of(false),
-            removed: of(true),
+            changed: of(|r| r.is_none()),
+            removed: of(|r| r.is_some()),
+            aged: of(|r| r == Some(Removal::Aged)),
             cursor: ThreadChangeCursor {
                 log: from.log.clone(),
                 floor,
@@ -231,15 +247,15 @@ mod tests {
                 .map(|mark| ThreadChangeMark {
                     mark,
                     thread: id(u128::try_from(mark).unwrap()),
-                    removed: mark % 2 == 0,
+                    removed: (mark % 2 == 0).then_some(Removal::Aged),
                 })
                 .collect::<Vec<_>>()
         };
         let first = ThreadChangePage::new(&cursor(None), 800, now, found(733..736), 2);
         assert!(first.more);
         assert_eq!(
-            (first.changed, first.removed),
-            (vec![id(733)], vec![id(734)])
+            (first.changed, first.removed, first.aged),
+            (vec![id(733)], vec![id(734)], vec![id(734)])
         );
         assert_eq!(
             (first.cursor.floor, first.cursor.at),

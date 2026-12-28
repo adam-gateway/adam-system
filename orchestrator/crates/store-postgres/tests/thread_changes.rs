@@ -159,9 +159,9 @@ async fn a_writer_that_knows_nothing_of_the_marks_leaves_them() {
     assert_eq!(after(&store, &cursor).await.0, []);
 }
 
-/// A delete takes away the marks no cursor can ask for, and leaves the rest.
+/// A mark stays past the life of a cursor: a device that was away for longer asks about its copies by their ids.
 #[tokio::test]
-async fn old_marks_go_with_the_next_delete() {
+async fn old_marks_stay() {
     let Some(db) = TestDb::new().await else {
         return;
     };
@@ -170,7 +170,12 @@ async fn old_marks_go_with_the_next_delete() {
         make(&store, n).await;
     }
     store
-        .delete_threads(&ana(), &[(id(1), 1), (id(2), 1)], now())
+        .delete_threads(
+            &ana(),
+            &[(id(1), 1), (id(2), 1)],
+            orch_ports::Removal::Deleted,
+            now(),
+        )
         .await
         .unwrap();
     query(
@@ -181,7 +186,7 @@ async fn old_marks_go_with_the_next_delete() {
     .await
     .unwrap();
     store
-        .delete_threads(&ana(), &[(id(3), 1)], now())
+        .delete_threads(&ana(), &[(id(3), 1)], orch_ports::Removal::Deleted, now())
         .await
         .unwrap();
     let mut left: Vec<Uuid> = query_scalar("SELECT thread_id FROM thread_removals")
@@ -189,7 +194,7 @@ async fn old_marks_go_with_the_next_delete() {
         .await
         .unwrap();
     left.sort_unstable();
-    assert_eq!(left, [id(2).0, id(3).0]);
+    assert_eq!(left, [id(1).0, id(2).0, id(3).0]);
 }
 
 /// A dump carries the marks of the cluster it was made on, which may be far ahead of this one's: they are not

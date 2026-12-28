@@ -218,7 +218,12 @@ async fn the_sweep_erases_the_persons_files_a_crash_after_the_delete_left() {
     // the transaction of a delete committed and the process died before it erased the files
     let version = w.store.get_thread(None, t).await.unwrap().unwrap().version;
     w.store
-        .delete_threads(&UserId::new(ALICE), &[(t, version)], jiff::Timestamp::now())
+        .delete_threads(
+            &UserId::new(ALICE),
+            &[(t, version)],
+            orch_ports::Removal::Deleted,
+            jiff::Timestamp::now(),
+        )
         .await
         .unwrap();
 
