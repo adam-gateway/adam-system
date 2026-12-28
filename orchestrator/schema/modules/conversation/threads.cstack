@@ -257,11 +257,14 @@ type ThreadSearchPage {
 /// What happened to a person's threads since a cursor. `changed` holds each thread as it is now, archived ones too, the
 /// earliest change first; `removed` holds the ids of erased threads, and may name one the client never held. A change may
 /// come twice, and none is missed. `cursor` is what to ask with next: opaque text, kept and sent back as it is. `more`
-/// says there is more to read now. `reset` says the cursor given could not be continued: nothing is told, and the client
-/// reads its list again, after this answer, and goes on from `cursor`.
+/// says there is more to read now. `aged` holds those of `removed` that went because they were quiet for too long: a client
+/// that keeps copies keeps those, and drops the others, which a person deleted (ADR 0146). `reset` says the cursor given
+/// could not be continued: nothing is told, and the client reads its list again, after this answer, and goes on from
+/// `cursor`.
 type ThreadChanges {
   changed Thread[]
   removed Uuid[]
+  aged Uuid[]
   cursor String
   more Boolean
   reset Boolean
@@ -279,6 +282,24 @@ procedure listThreads(limit: Int?, before: Uuid?, branches: BranchesFilter?, ord
 procedure listThreadChanges(cursor: String?, limit: Int?, branches: BranchesFilter?): ThreadChanges
   @allow(auth() != null)
   @share
+
+/// The threads a client kept copies of, 1 to 100.
+type CheckRemovedThreadsRequest {
+  threadIds Uuid[]
+}
+
+/// What became of them: `deleted` by a person, `aged` for being quiet too long. An id in neither is a thread that is still
+/// there, or one the caller never had.
+type RemovedThreads {
+  deleted Uuid[]
+  aged Uuid[]
+}
+
+// POST /api/thread-changes/removed. What a client that keeps copies asks after a `reset` of `listThreadChanges`, which
+// tells it of no removal. It changes nothing: a POST because of the ids. The permission `thread.read`.
+procedure checkRemovedThreads(body: CheckRemovedThreadsRequest): RemovedThreads
+  @allow(auth() != null)
+  @no_share
 
 // GET /api/hook-threads (a JSON array on the REST side: a list answer here). The person's own hook threads, the runs that
 // GitHub App webhooks started for them (ADR 0136), newest first; each is a `Thread` with `hook` set. They are no row of

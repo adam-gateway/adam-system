@@ -555,6 +555,26 @@ impl<P: Ports> App<P> {
             .await?)
     }
 
+    /// Which of `threads` the person had and are gone, and why ([`ThreadStore::removed_threads`]): what a device
+    /// that kept copies asks when no cursor can tell it.
+    ///
+    /// # Errors
+    /// [`AppError::Forbidden`] when the person's roles do not hold `thread.read`.
+    pub async fn removed_threads(
+        &self,
+        who: &impl Requester,
+        threads: &[ThreadId],
+    ) -> Result<Vec<(ThreadId, orch_ports::Removal)>, AppError> {
+        if !self.access(who).has(Permission::ThreadRead) {
+            return Err(AppError::missing_permission(Permission::ThreadRead));
+        }
+        Ok(self
+            .ports
+            .store()
+            .removed_threads(who.user(), threads)
+            .await?)
+    }
+
     /// A place for one search, given back when it is dropped; `None` when this process already runs
     /// [`MAX_CONCURRENT_SEARCHES`](crate::MAX_CONCURRENT_SEARCHES). Every surface that searches takes one,
     /// so the bound holds for all of them together.

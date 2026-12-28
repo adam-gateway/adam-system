@@ -195,6 +195,7 @@ async fn a_client_catches_up_with_what_changed_and_what_went() {
     assert_eq!(page.body["changed"], list.body, "{}", page.text);
     assert_eq!(page.body["changed"][0]["title"], json!("Plans"));
     assert_eq!(page.body["removed"], json!([gone]));
+    assert_eq!(page.body["aged"], json!([]), "a person deleted it");
 
     // in pages of one
     let one = api
@@ -220,6 +221,36 @@ async fn a_text_that_is_no_cursor_is_a_reset_and_a_bad_limit_is_refused() {
         let refused = api.call("ana", "GET", &path, None).await;
         assert_eq!(refused.status, 400, "{bad}: {}", refused.text);
     }
+}
+
+/// After a reset no cursor tells what went: the client asks with the ids it kept. It learns nothing of another person's.
+#[tokio::test]
+async fn a_client_asks_what_became_of_its_copies() {
+    let api = start().await;
+    let kept = api.chat("ana", "coder").await;
+    let gone = api.chat("ana", "writer").await;
+    let theirs = api.chat("bob", "coder").await;
+    for (who, id) in [("ana", &gone), ("bob", &theirs)] {
+        let path = format!("/api/threads/{id}");
+        let deleted = api.call(who, "DELETE", &path, None).await;
+        assert_eq!(deleted.status, 200, "{}", deleted.text);
+    }
+    let ask = json!({"threadIds": [kept, gone, theirs]});
+    let path = "/api/thread-changes/removed";
+    let told = api.call("ana", "POST", path, Some(&ask)).await;
+    assert_eq!(
+        told.body,
+        json!({"deleted": [gone], "aged": []}),
+        "{}",
+        told.text
+    );
+
+    let refused = api
+        .call("ana", "POST", path, Some(&json!({"threadIds": []})))
+        .await;
+    assert_eq!(refused.status, 400, "{}", refused.text);
+    let refused = api.call("eve", "POST", path, Some(&ask)).await;
+    assert!(matches!(refused.status, 403 | 404), "{}", refused.text);
 }
 
 #[tokio::test]

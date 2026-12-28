@@ -641,7 +641,12 @@ async fn a_deleted_threads_words_are_gone_at_once() {
     );
     let record = h.store().get_thread(None, id).await.unwrap().unwrap();
     h.store()
-        .delete_threads(&UserId::new(ALICE), &[(id, record.version)], t0())
+        .delete_threads(
+            &UserId::new(ALICE),
+            &[(id, record.version)],
+            orch_ports::Removal::Deleted,
+            t0(),
+        )
         .await
         .unwrap();
     let page = h.found("alice", &json!({"q": "walrus"})).await;

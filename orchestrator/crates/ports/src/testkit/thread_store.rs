@@ -1022,7 +1022,12 @@ pub async fn count_threads_counts_the_owners_threads_and_no_others<S: ThreadStor
         .unwrap()
         .version;
     store
-        .delete_threads(&alice(), &[(thread_id(1), version)], at(10))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), version)],
+            crate::Removal::Deleted,
+            at(10),
+        )
         .await
         .unwrap();
     assert_eq!(store.count_threads(&alice()).await.unwrap(), 1);
@@ -6394,7 +6399,12 @@ pub async fn file_age_sweep_marks_idle_threads_and_only_while_they_stand<S: Thre
 
     // the mark goes with the thread
     store
-        .delete_threads(&alice(), &[(thread_id(1), 3)], at(600))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), 3)],
+            crate::Removal::Deleted,
+            at(600),
+        )
         .await
         .unwrap();
     assert!(!store.files_erased(thread_id(1)).await.unwrap());
@@ -6690,7 +6700,12 @@ pub async fn temporary_chats_keep_their_flag_and_are_offered_when_idle<S: Thread
     );
     // a deleted thread is offered no more
     store
-        .delete_threads(&alice(), &[(thread_id(1), 2)], at(200))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), 2)],
+            crate::Removal::Deleted,
+            at(200),
+        )
         .await
         .unwrap();
     assert_eq!(
@@ -8767,7 +8782,9 @@ async fn delete_now<S: ThreadStore>(
     for n in numbers {
         threads.push((thread_id(*n), version_of(store, *n).await));
     }
-    store.delete_threads(&alice(), &threads, at(secs)).await
+    store
+        .delete_threads(&alice(), &threads, crate::Removal::Deleted, at(secs))
+        .await
 }
 
 async fn exists<S: ThreadStore>(store: &S, n: u128) -> bool {
@@ -9109,19 +9126,34 @@ pub async fn delete_is_the_owners_alone_and_a_second_delete_is_not_found<S: Thre
     seed(&store, &bob(), 9).await;
 
     let versions = [(thread_id(1), 1), (thread_id(9), 1)];
-    let err = store.delete_threads(&alice(), &versions, at(50)).await;
+    let err = store
+        .delete_threads(&alice(), &versions, crate::Removal::Deleted, at(50))
+        .await;
     assert_eq!(class_of(&err), Some(ErrorClass::NotFound), "{err:?}");
     let err = store
-        .delete_threads(&alice(), &[(thread_id(1), 1), (thread_id(77), 1)], at(50))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), 1), (thread_id(77), 1)],
+            crate::Removal::Deleted,
+            at(50),
+        )
         .await;
     assert_eq!(class_of(&err), Some(ErrorClass::NotFound), "{err:?}");
     assert!(exists(&store, 1).await && exists(&store, 9).await);
     assert_eq!(store.purges_pending().await.unwrap(), 0);
 
-    store.delete_threads(&alice(), &[], at(50)).await.unwrap();
+    store
+        .delete_threads(&alice(), &[], crate::Removal::Deleted, at(50))
+        .await
+        .unwrap();
     delete_now(&store, &[1], 51).await.unwrap();
     let err = store
-        .delete_threads(&alice(), &[(thread_id(1), 1)], at(52))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), 1)],
+            crate::Removal::Deleted,
+            at(52),
+        )
         .await;
     assert_eq!(class_of(&err), Some(ErrorClass::NotFound), "{err:?}");
     assert_eq!(
@@ -9149,7 +9181,12 @@ pub async fn a_version_conflict_deletes_nothing<S: ThreadStore>(store: S) {
             .unwrap(),
     );
     let err = store
-        .delete_threads(&alice(), &[(thread_id(1), 1), (thread_id(2), 1)], at(50))
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), 1), (thread_id(2), 1)],
+            crate::Removal::Deleted,
+            at(50),
+        )
         .await;
     assert_eq!(class_of(&err), Some(ErrorClass::Conflict), "{err:?}");
     assert!(exists(&store, 1).await && exists(&store, 2).await);
@@ -9291,7 +9328,12 @@ pub async fn a_forgotten_purge_owner_is_gone_from_their_rows_only<S: ThreadStore
     seed(&store, &bob(), 2).await;
     delete_now(&store, &[1], 50).await.unwrap();
     store
-        .delete_threads(&bob(), &[(thread_id(2), 1)], at(60))
+        .delete_threads(
+            &bob(),
+            &[(thread_id(2), 1)],
+            crate::Removal::Deleted,
+            at(60),
+        )
         .await
         .unwrap();
 
@@ -9963,7 +10005,12 @@ pub async fn a_delete_and_an_open_that_race_leave_no_orphan<S: ThreadStore>(stor
         let store = Arc::clone(&store);
         tokio::spawn(async move {
             store
-                .delete_threads(&alice(), &[(thread_id(1), version)], at(50))
+                .delete_threads(
+                    &alice(),
+                    &[(thread_id(1), version)],
+                    crate::Removal::Deleted,
+                    at(50),
+                )
                 .await
         })
     };
@@ -11018,7 +11065,12 @@ pub async fn a_main_thread_is_one_per_owner_and_agent<S: ThreadStore>(store: S) 
         (),
     );
     store
-        .delete_threads(&alice(), &[(thread_id(1), read.version)], t0())
+        .delete_threads(
+            &alice(),
+            &[(thread_id(1), read.version)],
+            crate::Removal::Deleted,
+            t0(),
+        )
         .await
         .unwrap();
     let remade = main_created(
@@ -11290,6 +11342,55 @@ pub async fn thread_changes_tell_what_went<S: ThreadStore>(store: S) {
     assert_eq!(removed, Vec::<u128>::new());
 }
 
+/// A thread the retention sweep erased is told apart from one a person deleted, by the changes and by the question
+/// about single threads; and when the person deletes it afterwards, every client is told of a delete.
+pub async fn thread_changes_say_why_one_went<S: ThreadStore>(store: S) {
+    use crate::Removal::{Aged, Deleted};
+    for n in 1..=4 {
+        seed(&store, &alice(), n).await;
+    }
+    seed(&store, &bob(), 5).await;
+    let cursor = caught_up(&store, &alice()).await;
+    for (owner, n, why) in [(alice(), 1, Aged), (alice(), 2, Deleted), (bob(), 5, Aged)] {
+        let version = version_of(&store, n).await;
+        store
+            .delete_threads(&owner, &[(thread_id(n), version)], why, at(50))
+            .await
+            .unwrap();
+    }
+    let (_, mut removed, page) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    removed.sort_unstable();
+    assert_eq!(removed, vec![1, 2]);
+    assert_eq!(page.aged, vec![thread_id(1)]);
+
+    let asked: Vec<ThreadId> = (1..=6).map(thread_id).collect();
+    let mut told = store.removed_threads(&alice(), &asked).await.unwrap();
+    told.sort_by_key(|(id, _)| *id);
+    assert_eq!(told, vec![(thread_id(1), Aged), (thread_id(2), Deleted)]);
+    let none = store.removed_threads(&alice(), &[]).await.unwrap();
+    assert_eq!(none, vec![]);
+
+    let cursor = caught_up(&store, &alice()).await;
+    // one that is there, one deleted before, one of somebody else, one that never was
+    for n in [3, 2, 5, 6] {
+        let done = store.delete_aged_thread(&alice(), thread_id(n)).await;
+        assert!(!done.unwrap(), "{n}");
+    }
+    assert!(
+        store
+            .delete_aged_thread(&alice(), thread_id(1))
+            .await
+            .unwrap()
+    );
+    let (_, removed, page) = changes_of(&store, &alice(), &cursor, 100, true).await;
+    assert_eq!((removed, page.aged), (vec![1], vec![]));
+    let again = store.delete_aged_thread(&alice(), thread_id(1)).await;
+    assert!(!again.unwrap());
+    store.forget_purge_owner(&alice()).await.unwrap();
+    let told = store.removed_threads(&alice(), &asked).await.unwrap();
+    assert_eq!(told, vec![]);
+}
+
 /// Another person's threads, temporary chats and hook threads are never told, made or erased; one made by an
 /// edit is told when the client asks for those.
 pub async fn thread_changes_keep_to_the_list<S: ThreadStore>(store: S) {
@@ -11327,7 +11428,12 @@ pub async fn thread_changes_keep_to_the_list<S: ThreadStore>(store: S) {
 
     delete_now(&store, &[3, 4], 50).await.unwrap();
     store
-        .delete_threads(&bob(), &[(thread_id(2), 1)], at(50))
+        .delete_threads(
+            &bob(),
+            &[(thread_id(2), 1)],
+            crate::Removal::Deleted,
+            at(50),
+        )
         .await
         .unwrap();
     let (_, removed, _) = changes_of(&store, &alice(), &cursor, 100, true).await;

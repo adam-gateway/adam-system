@@ -107,7 +107,7 @@ async fn version<S: ThreadStore>(store: &S, id: ThreadId) -> i64 {
 async fn erase<S: ThreadStore + AgentCopyStore>(store: &S, owner: &UserId, id: ThreadId) {
     let version = version(store, id).await;
     store
-        .delete_threads_with_copies(owner, &[(id, version)], at(10))
+        .delete_threads_with_copies(owner, &[(id, version)], crate::Removal::Deleted, at(10))
         .await
         .unwrap();
 }
@@ -205,7 +205,7 @@ pub async fn a_plain_delete_leaves_no_row<S: ThreadStore + AgentCopyStore>(store
         );
         let version = version(&store, gone).await;
         store
-            .delete_threads(&person, &[(gone, version)], at(10))
+            .delete_threads(&person, &[(gone, version)], crate::Removal::Deleted, at(10))
             .await
             .unwrap();
         assert_eq!(store.agent_copies_pending(None).await.unwrap(), 0);
@@ -219,14 +219,19 @@ pub async fn a_refused_delete_writes_nothing<S: ThreadStore + AgentCopyStore>(st
         let id = thread(&store, &person, Some("c"), None).await;
         let version = version(&store, id).await;
         let moved = store
-            .delete_threads_with_copies(&person, &[(id, version + 1)], at(10))
+            .delete_threads_with_copies(
+                &person,
+                &[(id, version + 1)],
+                crate::Removal::Deleted,
+                at(10),
+            )
             .await;
         assert!(
             matches!(moved, Err(StoreError::VersionConflict)),
             "{moved:?}"
         );
         let foreign = store
-            .delete_threads_with_copies(&owner(), &[(id, version)], at(10))
+            .delete_threads_with_copies(&owner(), &[(id, version)], crate::Removal::Deleted, at(10))
             .await;
         assert!(matches!(foreign, Err(StoreError::NotFound)), "{foreign:?}");
         assert!(store.get_thread(None, id).await.unwrap().is_some());
@@ -306,7 +311,12 @@ pub async fn the_longest_due_are_claimed_first<S: ThreadStore + AgentCopyStore>(
             let id = thread(&store, &person, Some("c"), None).await;
             let version = version(&store, id).await;
             store
-                .delete_threads_with_copies(&person, &[(id, version)], at(second))
+                .delete_threads_with_copies(
+                    &person,
+                    &[(id, version)],
+                    crate::Removal::Deleted,
+                    at(second),
+                )
                 .await
                 .unwrap();
             order.push((second, id));

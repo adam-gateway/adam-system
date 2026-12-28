@@ -5,7 +5,7 @@
 | Part (`0095_thread_changes`) | What it does |
 |---|---|
 | `threads.changed_in` | The id of the transaction that last changed what the list shows. 0 for a row that has not changed since the migration. |
-| `thread_removals` | One row per erased thread. A delete removes rows older than 91 days, 1,000 at most. `forget_purge_owner` removes a person's. |
+| `thread_removals` | One row per erased thread. `aged` (`0108_thread_removals_aged`) says that the retention sweep erased it. The rows stay until `forget_purge_owner` removes a person's: a device may ask about its copies after a year. |
 | Triggers `orch_thread_made`, `orch_thread_changed`, `orch_thread_removed` | Write both. An older replica and `ON DELETE SET NULL` leave marks too. |
 
 **Why a transaction id.** A transaction can take a number first and commit last. A reader in between would pass over it for good. The store first reads `pg_snapshot_xmin(pg_current_snapshot())`: every transaction below it is over. That is where the next walk starts. A change can be told twice, and none is missed. A long transaction anywhere on the server only makes answers repeat until it ends.

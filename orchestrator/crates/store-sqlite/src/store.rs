@@ -27,9 +27,9 @@ use orch_ports::{
     Commit, CommitOutcome, ContextThread, ForkOrigin, IdleThread, InboxFinal, InboxId, InboxItem,
     InboxLease, Lease, ListOrder, MAX_CHILD_SESSION_CHARS, MainThread, NewEvent, NewInbox,
     NewOutbox, NewThreadRecord, NewTimer, OutboxFinal, OutboxId, OutboxItem, OutboxPayload,
-    OutboxStats, Parking, Place, PurgeClaim, Received, SharingChange, StoreError,
-    THREAD_CHANGES_KEPT_DAYS, TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage,
-    ThreadChanges, ThreadListing, ThreadStore,
+    OutboxStats, Parking, Place, PurgeClaim, Received, Removal, SharingChange, StoreError,
+    TIMER_SOURCE, ThreadChangeCursor, ThreadChangeMark, ThreadChangePage, ThreadChanges,
+    ThreadListing, ThreadStore,
 };
 use rusqlite::types::Value;
 use rusqlite::{
@@ -672,6 +672,7 @@ pub(crate) fn delete(
     tx: &Transaction<'_>,
     owner: &UserId,
     threads: &[(ThreadId, i64)],
+    why: Removal,
     now: Timestamp,
     copies: bool,
 ) -> Result<(), StoreError> {
@@ -807,13 +808,24 @@ pub(crate) fn delete(
         &format!("DELETE FROM threads WHERE id IN ({list})"),
         texts(&id_text),
     )?;
-    // The marks the trigger `thread_removed` left that no cursor can ask for any more.
-    exec(
-        tx,
-        "DELETE FROM thread_removals WHERE removed_at < strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?1)",
-        &[&format!("-{} days", THREAD_CHANGES_KEPT_DAYS + 1)],
-    )?;
+    // Why they went, on the marks the trigger `thread_removed` just left (ADR 0146).
+    if why == Removal::Aged {
+        dynamic_exec(
+            tx,
+            &format!("UPDATE thread_removals SET aged = 1 WHERE thread_id IN ({list})"),
+            texts(&id_text),
+        )?;
+    }
     Ok(())
+}
+
+/// Why a row is gone; `None` for a thread that is there.
+fn removal(removed: bool, aged: bool) -> Option<Removal> {
+    removed.then_some(if aged {
+        Removal::Aged
+    } else {
+        Removal::Deleted
+    })
 }
 
 /// [`ThreadStore::thread_changes`]: the marks are the ticks of `thread_change_clock`, which the triggers of
@@ -842,6 +854,7 @@ fn changes(
         return Ok(ThreadChanges {
             changed: Vec::new(),
             removed: Vec::new(),
+            aged: Vec::new(),
             cursor: ThreadChangeCursor {
                 log,
                 floor,
@@ -856,10 +869,10 @@ fn changes(
     let found = rows(
         conn,
         &format!(
-            "SELECT changed_in AS mark, id AS thread, 0 AS removed FROM threads \
+            "SELECT changed_in AS mark, id AS thread, 0 AS removed, 0 AS aged FROM threads \
              WHERE owner = ?1 AND (changed_in, id) > (?2, ?3) AND (?4 OR fork_kind IS NOT 'edit') AND {} \
              UNION ALL \
-             SELECT removed_in, thread_id, 1 FROM thread_removals \
+             SELECT removed_in, thread_id, 1, aged FROM thread_removals \
              WHERE owner = ?1 AND (removed_in, thread_id) > (?2, ?3) \
                AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = thread_id) \
              ORDER BY mark, thread LIMIT ?5",
@@ -876,7 +889,10 @@ fn changes(
             Ok(ThreadChangeMark {
                 mark: row.get(0).map_err(store_err)?,
                 thread: ThreadId(parse_id(&row.get::<_, String>(1).map_err(store_err)?)?),
-                removed: row.get(2).map_err(store_err)?,
+                removed: removal(
+                    row.get(2).map_err(store_err)?,
+                    row.get(3).map_err(store_err)?,
+                ),
             })
         },
     )?;
@@ -894,6 +910,7 @@ fn changes(
     Ok(ThreadChanges {
         changed,
         removed: page.removed,
+        aged: page.aged,
         cursor: page.cursor,
         more: page.more,
         reset: false,
@@ -2066,15 +2083,76 @@ impl ThreadStore for SqliteStore {
             .await
     }
 
+    async fn removed_threads(
+        &self,
+        owner: &UserId,
+        threads: &[ThreadId],
+    ) -> Result<Vec<(ThreadId, Removal)>, StoreError> {
+        let owner = owner.as_str().to_owned();
+        let ids: Vec<String> = threads.iter().map(|id| id.0.to_string()).collect();
+        self.call(move |conn| {
+            let mut values = texts(&ids);
+            values.extend(texts(&[owner]));
+            let found = dynamic_rows(
+                conn,
+                &format!(
+                    "SELECT thread_id, aged FROM thread_removals r \
+                     WHERE thread_id IN ({}) AND owner = ? \
+                       AND NOT EXISTS (SELECT 1 FROM threads t WHERE t.id = r.thread_id)",
+                    placeholders(ids.len())
+                ),
+                values,
+                |row| {
+                    Ok((
+                        ThreadId(parse_id(&row.get::<_, String>(0).map_err(store_err)?)?),
+                        row.get::<_, bool>(1).map_err(store_err)?,
+                    ))
+                },
+            )?;
+            Ok(found
+                .into_iter()
+                .filter_map(|(id, aged)| Some((id, removal(true, aged)?)))
+                .collect())
+        })
+        .await
+    }
+
+    async fn delete_aged_thread(
+        &self,
+        owner: &UserId,
+        thread: ThreadId,
+    ) -> Result<bool, StoreError> {
+        let owner = owner.as_str().to_owned();
+        self.call(move |conn| {
+            write(conn, |tx| {
+                let id = thread.0.to_string();
+                let done = exec(
+                    tx,
+                    "UPDATE thread_removals SET aged = 0, removed_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now'), \
+                       removed_in = (SELECT tick + 1 FROM thread_change_clock) \
+                     WHERE thread_id = ?1 AND owner = ?2 AND aged = 1 \
+                       AND NOT EXISTS (SELECT 1 FROM threads WHERE id = ?1)",
+                    &[&id, &owner],
+                )?;
+                if done > 0 {
+                    exec(tx, "UPDATE thread_change_clock SET tick = tick + 1", &[])?;
+                }
+                Ok(done > 0)
+            })
+        })
+        .await
+    }
+
     async fn delete_threads(
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         let owner = owner.clone();
         let threads = threads.to_vec();
-        self.call(move |conn| write(conn, |tx| delete(tx, &owner, &threads, now, false)))
+        self.call(move |conn| write(conn, |tx| delete(tx, &owner, &threads, why, now, false)))
             .await
     }
 

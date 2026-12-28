@@ -16,7 +16,7 @@ use std::time::Duration;
 
 use orch_core::{AgentId, ThreadId, Timestamp, UserId};
 
-use crate::StoreError;
+use crate::{Removal, StoreError};
 
 /// One conversation an agent still has to erase.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,6 +50,7 @@ pub trait AgentCopyStore: Send + Sync + 'static {
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 

@@ -527,7 +527,7 @@ pub async fn erasing_a_thread_erases_its_comments_and_pins<S: ThreadStore>(store
             .unwrap()
             .version;
         store
-            .delete_threads(&person, &[(gone, version)], at(3))
+            .delete_threads(&person, &[(gone, version)], crate::Removal::Deleted, at(3))
             .await
             .unwrap();
         assert!(

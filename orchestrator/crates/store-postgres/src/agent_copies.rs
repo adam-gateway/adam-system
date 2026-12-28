@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use orch_core::{AgentId, ThreadId, Timestamp, UserId};
-use orch_ports::{AgentCopy, AgentCopyStore, StoreError};
+use orch_ports::{AgentCopy, AgentCopyStore, Removal, StoreError};
 
 use crate::codec::{get, get_ts, to_db, ts};
 use crate::error::store_err;
@@ -65,10 +65,11 @@ impl AgentCopyStore for PgStore {
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         let mut tx = self.pool().begin().await.map_err(store_err)?;
-        match delete(&mut tx, owner, threads, now, true).await {
+        match delete(&mut tx, owner, threads, why, now, true).await {
             Ok(()) => tx.commit().await.map_err(store_err),
             Err(e) => {
                 rollback(tx).await;

@@ -3402,7 +3402,7 @@ async fn a_delete_leaves_no_row_of_the_thread_but_its_purge_row() {
     );
 
     store
-        .delete_threads(&user(), &[(id, 1)], t0())
+        .delete_threads(&user(), &[(id, 1)], orch_ports::Removal::Deleted, t0())
         .await
         .unwrap();
 
@@ -3483,7 +3483,12 @@ async fn a_delete_racing_commits_is_whole_and_late_writers_find_nothing() {
                     return false;
                 };
                 match store
-                    .delete_threads(&user(), &[(id, thread.version)], t0())
+                    .delete_threads(
+                        &user(),
+                        &[(id, thread.version)],
+                        orch_ports::Removal::Deleted,
+                        t0(),
+                    )
                     .await
                 {
                     Ok(()) => return true,
@@ -3586,7 +3591,9 @@ async fn a_fork_racing_the_delete_of_its_parent_has_the_parent_whole_or_none() {
             (id, made)
         }));
     }
-    let deleted = store.delete_threads(&user(), &[(parent, 2)], t0()).await;
+    let deleted = store
+        .delete_threads(&user(), &[(parent, 2)], orch_ports::Removal::Deleted, t0())
+        .await;
     assert!(deleted.is_ok(), "{deleted:?}");
     for fork in forks {
         let (id, made) = fork.await.unwrap();

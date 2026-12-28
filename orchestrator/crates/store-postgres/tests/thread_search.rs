@@ -196,7 +196,12 @@ async fn erasing_a_thread_leaves_no_row_of_the_index() {
         .unwrap();
     assert_eq!(rows(&store, "message_terms").await, 3);
     store
-        .delete_threads(&alice(), &[(id(1), a.version)], t0())
+        .delete_threads(
+            &alice(),
+            &[(id(1), a.version)],
+            orch_ports::Removal::Deleted,
+            t0(),
+        )
         .await
         .unwrap();
     assert_eq!(rows(&store, "message_terms").await, 1);

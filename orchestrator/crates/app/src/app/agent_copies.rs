@@ -23,8 +23,8 @@ use orch_core::{
     AgentId, IdentityGrant, ProjectClaim, ProjectRole, ProjectThreads, ThreadId, UserId, report,
 };
 use orch_ports::{
-    AgentClient, AgentCopy, AgentCopyStore, AgentError, Clock, PersonStamp, Ports, StoreError,
-    ThreadStore,
+    AgentClient, AgentCopy, AgentCopyStore, AgentError, Clock, PersonStamp, Ports, Removal,
+    StoreError, ThreadStore,
 };
 
 use super::App;
@@ -117,13 +117,16 @@ impl<P: Ports> App<P> {
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         let store = self.ports.store();
         if self.erases_agent_copies() {
-            store.delete_threads_with_copies(owner, threads, now).await
+            store
+                .delete_threads_with_copies(owner, threads, why, now)
+                .await
         } else {
-            store.delete_threads(owner, threads, now).await
+            store.delete_threads(owner, threads, why, now).await
         }
     }
 

@@ -519,6 +519,7 @@ async fn no_key_is_in_any_answer_or_log_line() {
         .delete_threads(
             &UserId::new(ANA),
             &[(working.id, working.version)],
+            orch_ports::Removal::Deleted,
             jiff::Timestamp::now(),
         )
         .await
