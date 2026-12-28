@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.74.0](https://github.com/vymalo/another-agentic-system/compare/v0.73.0...v0.74.0) (2026-12-28)
+
+
+### Features
+
+* **orchestrator:** a coder works in one chat only, or keeps files for a number of days ([#1452](https://github.com/vymalo/another-agentic-system/issues/1452)) ([1589f63](https://github.com/vymalo/another-agentic-system/commit/1589f6397c3065eec97dce325cbef6771dcc8148))
+* **orchestrator:** say which helper sessions a person may write to, and why one refused ([#1451](https://github.com/vymalo/another-agentic-system/issues/1451)) ([a8d89bf](https://github.com/vymalo/another-agentic-system/commit/a8d89bf4176fe4b90f3ceb27037dbdd0f8f29214))
+
+
+### Continuous Integration
+
+* the orchestrator's tests run as five parallel parts ([#1455](https://github.com/vymalo/another-agentic-system/issues/1455)) ([f1519a3](https://github.com/vymalo/another-agentic-system/commit/f1519a316dfb280c8aaebd312727141275720c25))
+
 ## [0.73.0](https://github.com/vymalo/another-agentic-system/compare/v0.72.1...v0.73.0) (2026-12-28)
 
 
