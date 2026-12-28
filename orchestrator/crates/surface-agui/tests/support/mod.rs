@@ -1105,6 +1105,7 @@ pub fn binding_of(agent: &str, body: &Value) -> Binding {
         msg: message["id"].as_str().unwrap(),
         content: &message["content"],
         forwarded_props: body.get("forwardedProps"),
+        account: None,
     })
 }
 

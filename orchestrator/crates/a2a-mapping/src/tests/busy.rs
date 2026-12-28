@@ -111,6 +111,8 @@ fn a_run_a_projects_limit_stopped_says_which_each_time_it_stops() {
         ("project_person_limit_reached", ProjectStop::PersonLimit),
         ("project_owner_exhausted", ProjectStop::OwnerSpent),
         ("project_pledge_required", ProjectStop::PledgeMissing),
+        ("account_member_limit_reached", ProjectStop::MemberLimit),
+        ("account_exhausted", ProjectStop::AccountSpent),
     ] {
         let out = StreamMapper::default().map(status_update(
             TaskState::InputRequired,

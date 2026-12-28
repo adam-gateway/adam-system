@@ -140,7 +140,9 @@ fn jwt(cfg: &Config) -> Result<orch_auth_jwt::JwtAuth, ConfigError> {
 /// The edge's stamp. It takes an API key only when what people sign for theirs can be kept (`keyPledges`, ADR 0141).
 #[cfg(feature = "auth-edge")]
 fn edge(cfg: &Config) -> orch_auth_edge::EdgeAuth {
-    orch_auth_edge::EdgeAuth::new().with_keys(cfg.key_pledges.is_some())
+    orch_auth_edge::EdgeAuth::new()
+        .with_keys(cfg.key_pledges.is_some())
+        .with_accounts(cfg.auth.accounts)
 }
 
 impl ConfiguredAuth {

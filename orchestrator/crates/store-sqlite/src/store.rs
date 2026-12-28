@@ -2432,6 +2432,28 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
+    async fn stopped_account_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        let after = after.map_or_else(String::new, |id| id.0.to_string());
+        self.call(move |conn| {
+            rows(
+                conn,
+                "SELECT id FROM threads WHERE owner LIKE 'account:%' AND id > ?1 AND state = 'blocked' \
+                   AND json_extract(job, '$.stopped') IS NOT NULL ORDER BY id LIMIT ?2",
+                &[&after, &i64::from(limit)],
+                |row| {
+                    Ok(ThreadId(parse_id(
+                        &row.get::<_, String>(0).map_err(store_err)?,
+                    )?))
+                },
+            )
+        })
+        .await
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         let id = thread.0.to_string();
         self.call(move |conn| {

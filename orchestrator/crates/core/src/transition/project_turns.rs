@@ -231,7 +231,7 @@ fn drop_waiting(job: &mut Job, gone: &[ProjectPersonId], now: Timestamp) -> Vec<
 /// says something new, so a try that meets the limit again shows nobody anything. One try is on its way at a time: two
 /// answers could not be told apart.
 pub(super) fn go_on(state: ThreadState, job: &mut Job, now: Timestamp, anew: bool) -> Vec<Command> {
-    let stopped = job.project.as_mut().and_then(|chat| chat.stopped.as_mut());
+    let stopped = job.stopped_run();
     let Some(stopped) = stopped.filter(|_| state == ThreadState::Blocked) else {
         return Vec::new();
     };
@@ -266,7 +266,7 @@ fn stands(stopped: &mut StoppedRun) -> Vec<Command> {
 
 /// The agent was not asked to go on after all ([`Input::NotTried`]).
 pub(super) fn not_tried(state: ThreadState, job: &mut Job) -> Vec<Command> {
-    let stopped = job.project.as_mut().and_then(|chat| chat.stopped.as_mut());
+    let stopped = job.stopped_run();
     stopped
         .filter(|run| state == ThreadState::Blocked && run.phase == StopPhase::Tries)
         .map(stands)
@@ -285,14 +285,10 @@ pub(super) enum Tried {
 
 /// Reads `update` for a run that was asked to go on. See [`go_on`].
 pub(super) fn tried_again(state: ThreadState, job: &mut Job, update: &AgentUpdate) -> Tried {
-    let Some(chat) = job
-        .project
-        .as_mut()
-        .filter(|_| state == ThreadState::Blocked)
-    else {
+    if state != ThreadState::Blocked {
         return Tried::Said;
-    };
-    let Some(stopped) = chat.stopped.as_mut() else {
+    }
+    let Some(stopped) = job.stopped_run() else {
         return Tried::Said;
     };
     match update {
@@ -317,7 +313,7 @@ pub(super) fn tried_again(state: ThreadState, job: &mut Job, update: &AgentUpdat
         AgentUpdate::Usage(_) | AgentUpdate::UsageRejected(_) => Tried::Said,
         _ if stopped.phase == StopPhase::Stands => Tried::Said,
         _ => {
-            chat.stopped = None;
+            job.forget_stopped();
             Tried::Works
         }
     }
@@ -875,6 +871,38 @@ mod tests {
                 (ProjectStop::OwnerSpent, StopPhase::Stands, tries)
             );
         }
+    }
+
+    #[test]
+    fn an_accounts_limit_stops_a_chat_that_is_no_projects_and_a_projects_does_not() {
+        let working = || Snapshot {
+            state: ThreadState::Working,
+            job: Job::default(),
+        };
+        let mut now = working();
+        let why = ProjectStop::MemberLimit;
+        step(&mut now, &says(AgentUpdate::ProjectStopped { why }));
+        step(&mut now, &status(AgentTaskState::InputRequired));
+        assert_eq!(now.job.stopped.as_ref().map(|run| run.why), Some(why));
+        // refused again: nobody is told
+        assert_eq!(step(&mut now, &go(1, false)), [Command::Resume]);
+        let again = [
+            status(AgentTaskState::Working),
+            says(AgentUpdate::ProjectStopped { why }),
+            status(AgentTaskState::InputRequired),
+        ];
+        for input in &again {
+            assert_eq!(step(&mut now, input), [], "{input:?}");
+        }
+        // the person writes: the run goes on with their words, and waits for nothing
+        let cmds = step(&mut now, &message(ANN, "a1"));
+        assert_eq!(sent(&cmds).len(), 1);
+        assert_eq!((now.state, now.job.stopped), (ThreadState::Queued, None));
+
+        let mut now = working();
+        let why = ProjectStop::Limit;
+        step(&mut now, &says(AgentUpdate::ProjectStopped { why }));
+        assert_eq!(now.job.stopped, None);
     }
 
     #[test]

@@ -153,6 +153,20 @@ impl Permission {
         Permission::ALL.into_iter().find(|p| p.as_str() == name)
     }
 
+    /// Whether it is about what is a person's own, or an operator's: nobody holds it while they act for an account of
+    /// several members (ADR 0147). The links, tool servers and keys of a person never enter one.
+    fn is_a_persons_own(self) -> bool {
+        matches!(
+            self,
+            Permission::AccountLink
+                | Permission::ToolsUserAdd
+                | Permission::ApiKeyCreate
+                | Permission::AccountDelete
+                | Permission::Admin
+                | Permission::PersonBlock
+        )
+    }
+
     /// Whether no API key may hold the permission (ADR 0083): a key does not make keys (`apikey.create`), does
     /// not erase an account (`account.delete`) and does not add a tool server of its maker's (`tools.user.add`).
     /// The application refuses these scopes when a key is made, and the policy cuts them from a key that holds
@@ -475,6 +489,7 @@ impl Policy {
                 claims: Vec::new(),
                 roles: Vec::new(),
                 cap: Some(BTreeSet::new()),
+                in_account: false,
             };
         }
         let mut roles: Vec<(&'p Role, &'p RoleGrant)> = who
@@ -504,6 +519,7 @@ impl Policy {
             claims: who.roles().into_iter().cloned().collect(),
             roles,
             cap,
+            in_account: orch_core::AccountMember::is_key(who.user()),
         }
     }
 
@@ -680,14 +696,18 @@ pub struct Access<'p> {
     /// What an API key may use: `Some` only for a request made with a key (ADR 0083). Every question the
     /// roles answer is asked through [`Access::holds`], which is `false` for a permission outside this set.
     cap: Option<BTreeSet<Permission>>,
+    /// Whether the person acts for an account of several members (ADR 0147), where nothing of their own is.
+    in_account: bool,
 }
 
 impl<'p> Access<'p> {
     /// Whether `grant` holds `permission` **and** the credential may use it: a key is cut to its scopes.
     fn holds(&self, grant: &RoleGrant, permission: Permission) -> bool {
-        self.cap
-            .as_ref()
-            .is_none_or(|cap| cap.contains(&permission))
+        !(self.in_account && permission.is_a_persons_own())
+            && self
+                .cap
+                .as_ref()
+                .is_none_or(|cap| cap.contains(&permission))
             && grant.holds(permission)
     }
 

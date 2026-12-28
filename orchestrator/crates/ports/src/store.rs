@@ -1494,6 +1494,14 @@ pub trait ThreadStore:
         limit: u32,
     ) -> impl Future<Output = Result<Vec<ThreadId>, StoreError>> + Send;
 
+    /// The threads of members of an account ([`orch_core::AccountMember`]) that a limit of the account stopped: blocked,
+    /// with a run in [`Job::stopped`](orch_core::Job::stopped). By id, those after `after`, at most `limit`. Read-only.
+    fn stopped_account_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<ThreadId>, StoreError>> + Send;
+
     /// Removes the purge row of `thread`: its files are gone. Idempotent: a thread with no row
     /// (finished already, by the inline purge or by another worker) is `Ok`. It checks no lease:
     /// erasing the files is idempotent, so two workers that both finish do no harm.

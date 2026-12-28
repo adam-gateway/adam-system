@@ -60,6 +60,7 @@ fn binding_of(thread: ThreadId, msg: &str, text: &str) -> Binding {
         msg,
         content: &content,
         forwarded_props: None,
+        account: None,
     })
 }
 

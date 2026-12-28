@@ -912,6 +912,7 @@ async fn attempt<P: Ports>(
             msg: source.msg(),
             content,
             forwarded_props,
+            account: orch_core::AccountMember::account_of(&principal.user),
         });
         *signed_prompt = if principal.edge_key.is_some() {
             // no device signs what a key sends: the person's statement for the key stands in its place, whatever the

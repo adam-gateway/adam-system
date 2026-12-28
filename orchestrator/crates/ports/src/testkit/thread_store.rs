@@ -3721,6 +3721,10 @@ fn busy_job() -> Job {
         memory: true,
         // ADR 0139: who asked in a chat of a shared project and what waits there, signature and subject with it
         project: Some(Box::new(chat_of_a_project())),
+        // ADR 0147: the run a limit of an account stopped waits through a restart
+        stopped: Some(orch_core::StoppedRun::new(
+            orch_core::ProjectStop::MemberLimit,
+        )),
         // ADR 0087: the latest message's prompt is the job's, saved with it
         signed_prompt: Some(signed_prompt("eyJhbGciOiJFZERTQSJ9..bGF0ZXN0")),
         after_stop_locale: None,
@@ -9321,6 +9325,43 @@ pub async fn the_unsettled_threads_of_projects_are_found_in_pages<S: ThreadStore
         .await
         .unwrap();
     assert_eq!(page, [thread_id(4)]);
+}
+
+/// The threads that a limit of an account stopped are found, and no other thread is.
+pub async fn the_threads_an_account_stopped_are_found_in_pages<S: ThreadStore>(store: S) {
+    let member = orch_core::AccountMember::new("team-1", &alice())
+        .expect("a member")
+        .owner();
+    for n in [1, 2, 3, 4] {
+        seed(&store, &member, n).await;
+    }
+    seed(&store, &alice(), 5).await;
+    let stopped = orch_core::StoppedRun::new(orch_core::ProjectStop::MemberLimit);
+    for (n, state, stops) in [
+        (1, ThreadState::Blocked, true),
+        (2, ThreadState::Blocked, false),
+        (4, ThreadState::Blocked, true),
+        (5, ThreadState::Blocked, true),
+    ] {
+        let thread = store.get_thread(None, thread_id(n)).await.unwrap().unwrap();
+        let mut job = thread.job.clone();
+        job.stopped = stops.then(|| stopped.clone());
+        let mut change = commit(state, Vec::new(), Vec::new());
+        change.job = Some(job);
+        store
+            .commit(thread.id, thread.version, change)
+            .await
+            .unwrap();
+    }
+    let all = store.stopped_account_threads(None, 10).await.unwrap();
+    assert_eq!(all, [thread_id(1), thread_id(4)]);
+    let page = store.stopped_account_threads(Some(thread_id(1)), 1).await;
+    assert_eq!(page.unwrap(), [thread_id(4)]);
+    let first = store.stopped_account_threads(None, 1).await.unwrap();
+    assert_eq!(first, [thread_id(1)]);
+    // the lists of the person and of the member never mix
+    let kept = store.get_thread(Some(&alice()), thread_id(1)).await;
+    assert!(kept.unwrap().is_none());
 }
 
 /// An account erase takes a person's name off their purge rows and nobody else's; the rows stay.
