@@ -18,4 +18,4 @@ A person may delete their account at the identity provider, not here. The servic
 | 422 `account_not_opaque` | not an account id, such as an e-mail address |
 | 503, `Retry-After` | something it needs cannot be reached: ask again |
 
-**Only 202 means erased.** `agentCopiesPending` in it (not in the answer of `deleteAccount`) is how many copies agents have not confirmed, left out at 0. A repeated call says it again, so the service can wait for them, for a limited time: an agent that cannot erase is only given up after 90 days. The account is in no log line.
+**Only 202 means erased.** `agentCopiesPending` in it (not in the answer of `deleteAccount`) is how many copies agents have not confirmed, left out at 0. A repeated call says it again, so the service can wait for them. Give that wait an end: an agent that cannot erase is only given up after 90 days. The account is in no log line.

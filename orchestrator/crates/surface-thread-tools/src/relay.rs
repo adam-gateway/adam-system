@@ -8,7 +8,8 @@
 //!   lists again), the server's allow-list intersected with what it says, each tool named
 //!   `<server id>__<tool>` and marked in its `_meta["thread-tools/v1"]` with `reportsStep: true`
 //!   and `timeoutSecs`, and with `loading: "eager"` when the deployment attaches the server to the
-//!   calling agent's new threads by default (`defaultFor`). A server that cannot be listed is logged,
+//!   calling agent's new threads by default (`defaultFor`), or when a person's own servers are small
+//!   enough ([`MAX_OWN_EAGER_BYTES`]). A server that cannot be listed is logged,
 //!   and the tools its allow-list names are listed without their schema ([`stand_in`]), so the agent
 //!   can call one and read why it failed; with no allow-list the server is left out.
 //! - `tools/call`: the call is made upstream with the server's credentials, which this type holds
@@ -70,7 +71,7 @@ pub(crate) mod limits;
 mod own;
 
 pub use limits::{MAX_IN_FLIGHT, MAX_PER_OWNER, PERMIT_WAIT};
-pub use own::{NEEDS_SIGN_IN, USER_SERVER_TIMEOUT};
+pub use own::{MAX_OWN_EAGER_BYTES, NEEDS_SIGN_IN, USER_SERVER_TIMEOUT};
 
 use std::borrow::Cow;
 use std::fmt;
@@ -684,7 +685,7 @@ struct Presented<'a> {
     /// (`toolServers[].defaultFor`): its tools say `loading: "eager"`, so an agent that starts lean
     /// has them in its first request (adam-rs ADR 0066, decision 7). So does every server of the list for a
     /// person's own cloud agent: its maker chose the few it has, and a small model that finds them only behind
-    /// a loader says that it has none. A server a person typed never does.
+    /// a loader says that it has none. A server a person typed says it only when it is small (`own::keep_what_fits`).
     eager: bool,
 }
 
@@ -774,6 +775,14 @@ fn definition(server: &Presented<'_>, tool: &ToolDef) -> Option<Tool> {
     }
     meta.insert(META_KEY.to_owned(), entry);
     Some(relayed.with_meta(MetaObject(meta)))
+}
+
+/// Marks a tool that [`definition`] made with `loading: "eager"`.
+fn say_eager(tool: &mut Tool) {
+    if let Some(Value::Object(entry)) = tool.meta.as_mut().and_then(|meta| meta.0.get_mut(META_KEY))
+    {
+        entry.insert("loading".to_owned(), json!(LOADING_EAGER));
+    }
 }
 
 /// What a [`stand_in`] tells the model of its arguments, after what the deployment says the server is for.

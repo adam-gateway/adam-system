@@ -131,7 +131,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 19] = [
+const CASES: [Case; 20] = [
     Case {
         name: "default",
         values: &[],
