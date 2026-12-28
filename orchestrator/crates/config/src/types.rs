@@ -3379,6 +3379,10 @@ pub struct KeyPledges {
     /// by default: what an event starts waits for the person.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub github_events: bool,
+    /// Whether people make tasks (ADR 0151): work with several triggers, a signed call among them, each with a signed monthly
+    /// limit of its own. Off by default. An older build cannot read a task: turn it on when every replica runs this version.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub tasks: bool,
 }
 
 /// Shared projects (ADR 0139). The section's presence is the switch.

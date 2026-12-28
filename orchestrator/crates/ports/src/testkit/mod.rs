@@ -1165,6 +1165,11 @@ macro_rules! schedule_store_conformance {
     ($make:path) => {
         $crate::schedule_store_conformance!(@cases $make;
             insert_then_get_round_trips another_owner_never_reads_or_deletes_it
+            a_task_round_trips_and_is_due_as_a_schedule_is
+            an_active_schedule_is_found_by_its_id_alone
+            a_replaced_schedule_is_the_new_one_and_fires_again
+            a_call_is_noted_once_and_only_so_many_an_hour
+            the_last_runs_are_kept_for_their_owner
             a_listing_is_the_owners_ordered_by_id_and_filters_by_agent
             an_id_that_exists_is_refused at_most_fifty_per_owner
             due_is_earliest_first_bounded_and_skips_the_future

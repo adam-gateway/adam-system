@@ -1,4 +1,4 @@
-//! The examples of the shared projects contract (`docs/api/examples/shared-projects/calls.json`) are what the schema and
+//! The examples of the shared projects and of the tasks (`docs/api/examples/{shared-projects,tasks}/calls.json`) are what the schema and
 //! the route table say: each procedure has exactly one, its arguments reach the handler as the example's request, and its
 //! answer reads as the procedure's type and comes back unchanged.
 #![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -18,11 +18,14 @@ use serde_json::{Map, Value, json};
 use tower::ServiceExt;
 
 fn examples() -> Vec<Value> {
-    let path = concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../docs/api/examples/shared-projects/calls.json"
-    );
-    serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    let of = |what: &str| -> Vec<Value> {
+        let path = format!(
+            "{}/../../../docs/api/examples/{what}/calls.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
+    };
+    [of("shared-projects"), of("tasks")].concat()
 }
 
 async fn identity(mut request: Request, next: Next) -> Response {
@@ -132,7 +135,7 @@ async fn an_example_is_what_its_procedure_sends_and_answers() {
 
 /// The calls whose first contract had `Uuid` ids already: no contract reads them as text, so they are 16 bytes for a call by
 /// name too, and an app that makes them reads both forms.
-const NEWER: [&str; 2] = ["enterAccountProjects", "shareProject"];
+const NEWER: [&str; 4] = ["enterAccountProjects", "shareProject", "getTask", "runTask"];
 
 fn ids_as_text(value: ciborium::Value) -> ciborium::Value {
     use ciborium::Value as Cbor;

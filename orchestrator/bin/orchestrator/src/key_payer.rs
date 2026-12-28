@@ -32,11 +32,17 @@ impl KeyPledgesSettings {
         })
     }
 
+    /// Whether people make tasks: then a signed call to one is taken (ADR 0151).
+    pub fn tasks(&self) -> bool {
+        self.section.tasks
+    }
+
     /// `kept` and `payer`, with what the section switches on.
     pub fn over(&self, kept: impl KeyPledges, payer: HttpKeyPayer) -> orch_app::KeyPledgeSettings {
         orch_app::KeyPledgeSettings::new(kept, payer)
             .with_schedules(self.section.schedules)
             .with_github_events(self.section.github_events)
+            .with_tasks(self.section.tasks)
     }
 }
 

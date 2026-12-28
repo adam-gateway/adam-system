@@ -264,7 +264,12 @@ impl<P: Ports> App<P> {
                 body: EventBody::TeamFormed(formed),
             }));
         }
-        next.job.outside_words = hook.is_some() || anothers;
+        next.job.outside_words = hook.is_some()
+            || anothers
+            || inbound
+                .key
+                .as_deref()
+                .is_some_and(orch_core::is_key_of_outside_words);
         // the route is recorded with the thread: where every message of it is sent from now on
         next.job.route = route;
         // The servers are attached in the commit that holds the first message, after it, so that

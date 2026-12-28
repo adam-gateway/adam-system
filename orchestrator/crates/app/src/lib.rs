@@ -20,6 +20,7 @@ pub mod mentions;
 mod model_keys;
 pub mod network;
 pub mod parts;
+mod person_tasks;
 pub mod pick;
 mod projects;
 mod prompts;
@@ -27,7 +28,9 @@ mod provisioning;
 pub mod reader;
 mod schedules;
 mod skill_marketplace;
-pub use schedules::ScheduleStats;
+pub use app::limit_key_of;
+pub use person_tasks::{CallRefusal, MAX_CALL_BYTES, TakenCall};
+pub use schedules::{RunRefusal, ScheduleStats};
 mod share_link;
 mod sharing;
 mod tasks;
@@ -156,7 +159,7 @@ pub use orch_authz::{
     Access, AgentScope, Denied, Permission, Policy, PolicyError, Requester, Resource, RoleGrant,
     Scope, built_in_roles,
 };
-pub use orch_schedules::{NewSchedule, TimetableInput};
+pub use orch_schedules::{NewSchedule, NewTask, NewTrigger, TimetableInput};
 pub use orch_user_tools::{
     AddUserToolServer, AuthorizationOutcome, EditUserToolServer, MAX_CALLBACK_CODE_BYTES,
     MAX_USER_SECRET_BYTES, OAuthCallback, OwnReason, OwnServers, OwnToolServer,

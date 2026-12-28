@@ -2,8 +2,9 @@
 
 use orch_core::report;
 use orch_core::{
-    AgentId, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal,
-    ScheduleSource, ScheduleSpec, ScheduleState, Timestamp, Timetable, UserId,
+    AgentId, MAX_SCHEDULES, RunSettings, Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal,
+    ScheduleSource, ScheduleSpec, ScheduleState, Timestamp, Timetable, Trigger, TriggerId,
+    Triggers, UserId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentScheduleError, AgentWhen, ScheduleAnswer, ScheduleCall,
@@ -12,7 +13,7 @@ use orch_ports::{
 
 use crate::error::{ScheduleError, schedule_store_error};
 use crate::host::{ScheduleHost, Signed};
-use crate::requests::{NewSchedule, TimetableInput};
+use crate::requests::{NewSchedule, NewTask, TimetableInput};
 
 /// The logic of schedules, over the application that hosts it.
 pub struct ScheduleService<'a, H> {
@@ -55,6 +56,7 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             agent,
             prompt: req.prompt,
             timetable,
+            settings: RunSettings::default(),
         };
         spec.check()?;
         // a schedule made with a key ends with the key: one whose first time is after it would never fire
@@ -141,6 +143,89 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
         Ok(schedule)
     }
 
+    /// Makes a task of `owner`'s, or puts it in the place of their task or schedule `replaced` (ADR 0151). The application has
+    /// checked the person's rights, the agent, the words and the tools. The orchestrator keeps the clock of every task.
+    ///
+    /// A changed task goes on in its chat only when each run still shares one, with the same agent and the same tools: a chat
+    /// that has begun keeps its own.
+    ///
+    /// # Errors
+    /// [`ScheduleError::Refused`] (a rule of the task, or no statement of the person's for exactly this one);
+    /// [`ScheduleError::TooMany`]; [`ScheduleError::NotFound`] for a `replaced` that is not theirs, or that an agent keeps.
+    pub async fn put_task(
+        &self,
+        owner: &UserId,
+        roles: Vec<String>,
+        task: NewTask,
+        replaced: Option<&ScheduleId>,
+    ) -> Result<Schedule, ScheduleError> {
+        let now = self.host.clock_now();
+        let old = match replaced {
+            None => None,
+            Some(id) => {
+                let found = self.host.schedule_store().get_schedule(owner, id).await;
+                Some(
+                    found
+                        .map_err(schedule_store_error)?
+                        .ok_or(ScheduleError::NotFound)?,
+                )
+            }
+        };
+        let triggers = task.triggers.into_iter().map(|trigger| Trigger {
+            id: trigger
+                .id
+                .unwrap_or_else(|| TriggerId::from_entropy(self.host.new_id_bytes())),
+            kind: trigger.kind,
+        });
+        let spec = ScheduleSpec {
+            agent: task.agent,
+            prompt: task.prompt,
+            timetable: Timetable::Triggers(Triggers::new(triggers.collect())?),
+            settings: task.settings,
+        };
+        spec.check()?;
+        match self.host.signed(owner, &spec).await? {
+            Signed::NotAsked | Signed::Held => {}
+            Signed::Missing => return Err(ScheduleRefusal::StatementRequired.into()),
+        }
+        let keep_thread = old.as_ref().is_some_and(|old| {
+            spec.settings.one_chat
+                && old.spec.agent == spec.agent
+                && old.spec.settings.tools == spec.settings.tools
+        });
+        let schedule = Schedule {
+            source: ScheduleSource::Orchestrator,
+            id: replaced
+                .cloned()
+                .unwrap_or_else(|| ScheduleId::from_entropy(self.host.new_id_bytes())),
+            owner: owner.clone(),
+            next_due: spec.timetable.first_due(now),
+            spec,
+            created_at: old.as_ref().map_or(now, |old| old.created_at),
+            last_fired: old.as_ref().and_then(|old| old.last_fired),
+            thread: old.filter(|_| keep_thread).and_then(|old| old.thread),
+            remote: None,
+            roles,
+            credential: ScheduleCredential::Person,
+            state: ScheduleState::Active,
+            last_refusal: None,
+        };
+        let store = self.host.schedule_store();
+        if replaced.is_none() {
+            store
+                .insert_schedule(&schedule)
+                .await
+                .map_err(schedule_store_error)?;
+        } else if !store
+            .replace_schedule(&schedule, keep_thread)
+            .await
+            .map_err(schedule_store_error)?
+        {
+            return Err(ScheduleError::NotFound);
+        }
+        Ok(schedule)
+    }
+
     /// The schedule, made at the agent through `schedules/v1`.
     async fn make_at_agent(
         &self,
@@ -171,6 +256,9 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
                 zone: zone.clone(),
             },
             Timetable::At(at) => AgentWhen::At(*at),
+            Timetable::Triggers(_) => {
+                return Err(ScheduleRefusal::AgentSchedulesNotOffered.into());
+            }
         };
         let call = ScheduleCall::Create {
             when,

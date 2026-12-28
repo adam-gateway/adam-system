@@ -1,0 +1,114 @@
+part of "../projects.cstack"
+
+// GENERATED from chat/tasks.cstack. Do not edit it here.
+
+// A person's tasks (ADR 0151; docs/api/tasks-v1.md): work with a list of triggers, each run a chat. Every call answers 404
+// `tasks_off` unless `keyPledges.tasks` is on, and 403 `key_forbidden` for an API key.
+
+/// What starts a run. `kind` is `cron` (with `cron` and `zone`, which defaults to `UTC`), `call` (with `publicKey`, an
+/// Ed25519 or P-256 public key in PEM, and an optional `name` of the caller) or `github` (with `repository`, as owner/name,
+/// and `event`: `issue_opened`, `pull_request_opened`, `comment`, `review`, `push`, or `label` with `label`). In answers a `call` has `path`, where the signed
+/// POST is sent on the host that takes webhooks, and a one-time schedule from before has the kind `at` (with `at`), which no
+/// request may send. `id` is absent for a new trigger and kept for one that stays: it is part of `path`.
+type TaskTrigger {
+  id String?
+  kind String
+  cron String?
+  zone String?
+  at DateTime?
+  name String?
+  publicKey String?
+  repository String?
+  event String?
+  label String?
+  path String?
+}
+
+/// `model` and `effort` are what the person picked; absent, the agent's own. `tools` are the ids of the tool servers and
+/// connectors each run starts with. `newChat`: each run is a chat of its own; else all go on in `threadId`.
+/// `limitKey` is the id the person signs the task's monthly limit for (`putKeyPledge`); a changed task has another one.
+/// `nextDue` is absent for a task with no `cron`. `state`, `stoppedReason`, `lastRefusal`, `lastRefusalAt` and
+/// `pausedByBlock` are those of a `Schedule`.
+type Task {
+  id String
+  name String?
+  agent String
+  prompt String
+  model String?
+  effort String?
+  tools String[]
+  newChat Boolean
+  triggers TaskTrigger[]
+  limitKey String
+  createdAt DateTime
+  nextDue DateTime?
+  threadId Uuid?
+  state String
+  stoppedReason String?
+  lastRefusal String?
+  lastRefusalAt DateTime?
+  pausedByBlock Boolean?
+}
+
+/// The schedules the person made before there were tasks are in the list too.
+type TaskList {
+  limit Int
+  items Task[]
+}
+
+/// One run. `cause` is `cron`, `call`, `github` or `person`; `label` is the name of the caller, or `owner/name#number`.
+type TaskRun {
+  at DateTime
+  cause String
+  label String?
+  threadId Uuid
+}
+
+/// `runs` are the last 50, the last first.
+type TaskWithRuns {
+  task Task
+  runs TaskRun[]
+}
+
+type PutTaskRequest {
+  name String?
+  agent String
+  prompt String
+  model String?
+  effort String?
+  tools String[]
+  newChat Boolean
+  triggers TaskTrigger[]
+}
+
+type TaskStarted {
+  threadId Uuid
+}
+
+// GET /api/tasks
+procedure listTasks(): TaskList
+  @allow(auth() != null)
+  @no_share
+
+// POST /api/tasks (201)
+mutation procedure createTask(body: PutTaskRequest): Task
+  @allow(auth() != null)
+  @no_share
+
+// GET /api/tasks/{taskId}
+procedure getTask(taskId: String): TaskWithRuns
+  @allow(auth() != null)
+  @no_share
+
+// PUT /api/tasks/{taskId}
+mutation procedure updateTask(taskId: String, body: PutTaskRequest): Task
+  @allow(auth() != null)
+  @no_share
+
+// DELETE /api/tasks/{taskId} (204)
+mutation procedure deleteTask(taskId: String): NoContent
+  @allow(auth() != null)
+
+// POST /api/tasks/{taskId}/run
+mutation procedure runTask(taskId: String): TaskStarted
+  @allow(auth() != null)

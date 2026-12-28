@@ -66,6 +66,7 @@ fn row(hook: &str, id: &str, decision: Decision) -> Option<NewInbox> {
             head_sha: None,
             label: None,
             kombi: None,
+            happened: None,
         }),
         correlation: Some("gh-issue:1#1".to_owned()),
     })

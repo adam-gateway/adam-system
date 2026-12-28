@@ -7,13 +7,17 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_core::{
-    AgentId, FiringRefusal, LastRefusal, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId,
-    ScheduleSource, ScheduleSpec, ScheduleState, StoppedReason,
+    AgentId, CallKey, FiringRefusal, GithubHappening, LastRefusal, MAX_SCHEDULES, ModelId,
+    ModelPick, ReasoningEffort, RunCause, RunSettings, Schedule, ScheduleCredential, ScheduleId,
+    ScheduleSource, ScheduleSpec, ScheduleState, StoppedReason, TaskRun, Trigger, TriggerId,
+    TriggerKind, Triggers,
 };
 use orch_core::{ThreadId, Timestamp, Timetable, UserId};
 use uuid::Uuid;
 
-use crate::{FIRING_LEASE, ScheduleStore, ScheduleStoreError};
+use crate::{
+    CALL_WINDOW, CallNoted, FIRING_LEASE, MAX_CALLS, MAX_RUNS, ScheduleStore, ScheduleStoreError,
+};
 
 async fn within<T>(f: impl Future<Output = T>) -> T {
     tokio::time::timeout(Duration::from_secs(60), f)
@@ -38,6 +42,7 @@ fn schedule(owner: &UserId, agent: &str, next: Option<Timestamp>) -> Schedule {
             agent: AgentId::new(agent),
             prompt: "summarise the news".to_owned(),
             timetable: Timetable::cron("0 9 * * 1-5", "Europe/Paris").expect("a timetable"),
+            settings: RunSettings::default(),
         },
         created_at: at(0),
         next_due: next,
@@ -69,6 +74,215 @@ pub async fn insert_then_get_round_trips<S: ScheduleStore>(store: S) {
             store.get_schedule(&me, &spent.id).await.unwrap(),
             Some(spent)
         );
+    })
+    .await;
+}
+
+/// A task of `owner` with each kind of trigger and settings of its own.
+fn task(owner: &UserId, agent: &str, next: Option<Timestamp>) -> Schedule {
+    let trigger = |n: u8, kind| Trigger {
+        id: TriggerId::from_entropy([n; 16]),
+        kind,
+    };
+    let cron = TriggerKind::cron("0 9 * * 1-5", "Europe/Paris").expect("a cron");
+    let calls = [CallKey::Ed25519([7; 32]), CallKey::P256([4; 65])].map(|key| TriggerKind::Call {
+        name: matches!(key, CallKey::P256(_)).then(|| "Build server".to_owned()),
+        key,
+    });
+    let [first, second] = calls;
+    let label = GithubHappening::parse("label", Some("Bug")).expect("a label");
+    let github = [label, GithubHappening::Push]
+        .map(|what| TriggerKind::github("Acme/Shop", what).expect("a repository"));
+    let [labelled, pushed] = github;
+    let triggers = vec![
+        trigger(1, cron),
+        trigger(2, first),
+        trigger(3, second),
+        trigger(4, labelled),
+        trigger(5, pushed),
+    ];
+    let base = schedule(owner, agent, next);
+    Schedule {
+        spec: ScheduleSpec {
+            timetable: Timetable::Triggers(Triggers::new(triggers).expect("triggers")),
+            settings: RunSettings {
+                name: Some("The news".to_owned()),
+                pick: ModelPick {
+                    model: Some(ModelId::parse("fast").expect("a model")),
+                    reasoning_effort: Some(ReasoningEffort::High),
+                    limit: None,
+                },
+                tools: vec!["search".to_owned(), "u-1".to_owned()],
+                one_chat: false,
+            },
+            ..base.spec
+        },
+        ..base
+    }
+}
+
+pub async fn a_task_round_trips_and_is_due_as_a_schedule_is<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let armed = task(&me, "chat", Some(at(60)));
+        // one that only waits for calls has no due time
+        let calls = task(&me, "chat", None);
+        for t in [&armed, &calls] {
+            store.insert_schedule(t).await.unwrap();
+            let read = store.get_schedule(&me, &t.id).await.unwrap();
+            assert_eq!(read.as_ref(), Some(t));
+        }
+        let due = store.due_schedules(at(60), 10_000).await.unwrap();
+        assert!(due.contains(&armed) && !due.contains(&calls));
+        let claimed = store
+            .claim_schedule(&armed.id, at(60), Some(at(120)), at(61))
+            .await
+            .unwrap();
+        assert_eq!(claimed.expect("the claim").0.spec, armed.spec);
+    })
+    .await;
+}
+
+pub async fn an_active_schedule_is_found_by_its_id_alone<S: ScheduleStore>(store: S) {
+    within(async {
+        let t = task(&owner(), "chat", None);
+        assert_eq!(store.find_active_schedule(&t.id).await.unwrap(), None);
+        store.insert_schedule(&t).await.unwrap();
+        let found = store.find_active_schedule(&t.id).await.unwrap();
+        assert_eq!(found.as_ref(), Some(&t));
+        store
+            .stop_schedule(&t.id, StoppedReason::PermissionLost, at(1))
+            .await
+            .unwrap();
+        assert_eq!(store.find_active_schedule(&t.id).await.unwrap(), None);
+    })
+    .await;
+}
+
+pub async fn a_replaced_schedule_is_the_new_one_and_fires_again<S: ScheduleStore>(store: S) {
+    within(async {
+        let (me, you) = (owner(), owner());
+        let old = schedule(&me, "chat", Some(at(60)));
+        store.insert_schedule(&old).await.unwrap();
+        let thread = ThreadId(Uuid::now_v7());
+        assert!(store.bind_schedule_thread(&old.id, thread).await.unwrap());
+        store
+            .claim_schedule(&old.id, at(60), Some(at(120)), at(61))
+            .await
+            .unwrap()
+            .expect("the claim");
+        store
+            .record_refusal(&old.id, FiringRefusal::Unsigned, at(62))
+            .await
+            .unwrap();
+        store
+            .stop_schedule(&old.id, StoppedReason::PermissionLost, at(63))
+            .await
+            .unwrap();
+
+        let new = Schedule {
+            id: old.id.clone(),
+            roles: vec!["user".to_owned()],
+            ..task(&me, "coder", Some(at(300)))
+        };
+        // not another person's, and none that is gone
+        let theirs = Schedule {
+            owner: you.clone(),
+            ..new.clone()
+        };
+        assert!(!store.replace_schedule(&theirs, true).await.unwrap());
+        assert!(
+            !store
+                .replace_schedule(&task(&me, "chat", None), true)
+                .await
+                .unwrap()
+        );
+
+        assert!(store.replace_schedule(&new, true).await.unwrap());
+        let read = store.get_schedule(&me, &old.id).await.unwrap();
+        // when it was made, when it fired and its chat are the row's own
+        let expected = Schedule {
+            last_fired: Some(at(61)),
+            thread: Some(thread),
+            created_at: old.created_at,
+            ..new.clone()
+        };
+        assert_eq!(read, Some(expected.clone()));
+        let due = store.due_schedules(at(300), 10_000).await.unwrap();
+        assert!(due.contains(&expected));
+
+        assert!(store.replace_schedule(&new, false).await.unwrap());
+        let read = store.get_schedule(&me, &old.id).await.unwrap();
+        assert_eq!(read.expect("the task").thread, None);
+    })
+    .await;
+}
+
+pub async fn a_call_is_noted_once_and_only_so_many_an_hour<S: ScheduleStore>(store: S) {
+    within(async {
+        let me = owner();
+        let (one, other) = (task(&me, "chat", None), task(&me, "chat", None));
+        for t in [&one, &other] {
+            store.insert_schedule(t).await.unwrap();
+        }
+        let digest = |n: u32| {
+            let mut digest = [0_u8; 32];
+            digest[..4].copy_from_slice(&n.to_be_bytes());
+            digest
+        };
+        let first = store.note_call(&one.id, &digest(0), at(0)).await.unwrap();
+        assert_eq!(first, CallNoted::New);
+        let again = store.note_call(&one.id, &digest(0), at(1)).await.unwrap();
+        assert_eq!(again, CallNoted::Repeated);
+        for n in 1..MAX_CALLS {
+            let noted = store.note_call(&one.id, &digest(n), at(1)).await.unwrap();
+            assert_eq!(noted, CallNoted::New, "call {n}");
+        }
+        let full = digest(MAX_CALLS);
+        let noted = store.note_call(&one.id, &full, at(2)).await.unwrap();
+        assert_eq!(noted, CallNoted::TooMany);
+        // another task has its own room
+        let noted = store.note_call(&other.id, &digest(0), at(2)).await.unwrap();
+        assert_eq!(noted, CallNoted::New);
+        // the window moves on, and what was refused was not noted
+        let later = at(2 + CALL_WINDOW.as_secs());
+        let noted = store.note_call(&one.id, &full, later).await.unwrap();
+        assert_eq!(noted, CallNoted::New);
+
+        let stranger = ScheduleId::from_entropy(*Uuid::now_v7().as_bytes());
+        let noted = store.note_call(&stranger, &digest(0), at(0)).await.unwrap();
+        assert_eq!(noted, CallNoted::Gone);
+        store
+            .stop_schedule(&other.id, StoppedReason::PermissionLost, at(3))
+            .await
+            .unwrap();
+        let noted = store.note_call(&other.id, &digest(9), at(4)).await.unwrap();
+        assert_eq!(noted, CallNoted::Gone);
+    })
+    .await;
+}
+
+pub async fn the_last_runs_are_kept_for_their_owner<S: ScheduleStore>(store: S) {
+    within(async {
+        let (me, you) = (owner(), owner());
+        let t = task(&me, "chat", None);
+        store.insert_schedule(&t).await.unwrap();
+        let run = |n: u32| TaskRun {
+            at: at(i64::from(n)),
+            cause: [RunCause::Github, RunCause::Call, RunCause::Person][n as usize % 3],
+            label: (n % 3 == 1).then(|| "Build server".to_owned()),
+            thread: ThreadId(Uuid::from_u128(u128::from(n) + 1)),
+        };
+        for n in 0..=MAX_RUNS {
+            assert!(store.note_run(&t.id, &run(n)).await.unwrap());
+        }
+        let runs = store.task_runs(&me, &t.id).await.unwrap();
+        let expected: Vec<TaskRun> = (1..=MAX_RUNS).rev().map(run).collect();
+        assert_eq!(runs, expected);
+        assert!(store.task_runs(&you, &t.id).await.unwrap().is_empty());
+        assert!(store.delete_schedule(&me, &t.id).await.unwrap());
+        assert!(!store.note_run(&t.id, &run(0)).await.unwrap());
+        assert!(store.task_runs(&me, &t.id).await.unwrap().is_empty());
     })
     .await;
 }

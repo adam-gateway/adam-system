@@ -9,4 +9,6 @@ A schedule is **its owner's alone**. Nobody else lists, reads or deletes it, `ad
 
 More: [the object](schedules-v1/object.md), [state fields](schedules-v1/state-fields.md), [timetables](schedules-v1/timetables.md), [when it fires](schedules-v1/when-it-fires.md), [one firing](schedules-v1/firing.md), [credential](schedules-v1/credential.md), [stopping](schedules-v1/stopping.md), [agent-kept schedules](schedules-v1/agent-kept.md), [pause and resume](schedules-v1/pause.md), [routes and refusals](schedules-v1/routes.md), [the web screen](schedules-v1/web.md).
 
+Work with more than one trigger, a model and tools of its own is [a task](tasks-v1.md).
+
 For agents: [schedules](../../.agents/docs/api/schedules-v1.md).

@@ -343,6 +343,8 @@ impl<P: Ports> InboxWorker<P> {
         event: &orch_ports::GithubEvent,
         lease: &InboxLease,
     ) -> Result<(), Failure> {
+        let tasks = self.app.fire_github_tasks(event).await;
+        let tasks = tasks.map_err(|e| Failure::of(&e))?;
         let routed = self
             .app
             .route_github_event(event)
@@ -354,6 +356,7 @@ impl<P: Ports> InboxWorker<P> {
             decision = event.decision.as_str(),
             key = %event.key,
             routed = ?routed,
+            tasks,
             "an App event was routed"
         );
         match self

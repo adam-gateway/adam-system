@@ -1369,6 +1369,10 @@
         "schedules": {
           "description": "Whether a schedule needs a signed monthly limit of its own, which pays for what it starts (ADR 0145). Off by default: a schedule is made without one, and what it starts waits for the person.",
           "type": "boolean"
+        },
+        "tasks": {
+          "description": "Whether people make tasks (ADR 0151): work with several triggers, a signed call among them, each with a signed monthly limit of its own. Off by default. An older build cannot read a task: turn it on when every replica runs this version.",
+          "type": "boolean"
         }
       },
       "required": [

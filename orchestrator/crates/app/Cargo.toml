@@ -16,6 +16,7 @@ orch-authz.workspace = true
 orch-workers.workspace = true
 orch-user-tools.workspace = true
 orch-schedules.workspace = true
+orch-signed-call.workspace = true
 orch-signup-hook.workspace = true
 orch-thread-token.workspace = true
 async-trait.workspace = true
@@ -43,6 +44,7 @@ secrecy.workspace = true
 orch-ports = { workspace = true, features = ["testkit"] }
 # The payload of a push as the Web Push sender makes it: what a test of the dispatcher reads the wire from.
 orch-push-webpush.workspace = true
+aws-lc-rs.workspace = true
 proptest.workspace = true
 # Paused time, for the timing of the live relay.
 tokio = { workspace = true, features = ["test-util"] }

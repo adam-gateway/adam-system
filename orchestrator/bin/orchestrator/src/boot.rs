@@ -1813,6 +1813,22 @@ fn api_catalog(
         .map_err(|errors| ConfigError::Document(errors.iter().map(ToString::to_string).collect()))
 }
 
+/// The route a signed call to a task comes in by, where people make tasks (ADR 0151). It has no name in `ORCH_SURFACES`: a
+/// task with such a trigger would wait for nothing without it.
+#[cfg(feature = "surface-webhook")]
+fn task_calls<P: orch_ports::Ports>(app: &Arc<App<P>>, cfg: &Config) -> Option<SurfaceRoutes> {
+    let on = cfg
+        .key_pledges
+        .as_ref()
+        .is_some_and(|section| section.tasks());
+    on.then(|| orch_surface_webhook::tasks::routes(Arc::clone(app)))
+}
+
+#[cfg(not(feature = "surface-webhook"))]
+fn task_calls<P: orch_ports::Ports>(_: &Arc<App<P>>, _: &Config) -> Option<SurfaceRoutes> {
+    None
+}
+
 /// The control plane's router over `app`: health, the resource API and the configured surfaces.
 /// `bound` is the address the listener holds (`server.listen` with the port the operating system
 /// chose, when the file says `0`), which the `Host` guard of an unauthenticated listener names.
@@ -1915,6 +1931,7 @@ fn control_plane_router(
             )
         })
         .chain(relay.map(Ok))
+        .chain(task_calls(app, cfg).map(Ok))
         .chain(own_server_tools(app)?.map(Ok))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(orch_api::router_with_surfaces(

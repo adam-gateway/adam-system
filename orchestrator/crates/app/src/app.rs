@@ -42,7 +42,7 @@ mod downloads;
 pub use downloads::{DownloadMode, DownloadModeError, ReadableFile};
 mod echo;
 pub use echo::TierStats;
-mod github_events;
+pub(crate) mod github_events;
 mod history;
 mod import;
 mod load;
@@ -110,6 +110,7 @@ mod settings;
 mod signup;
 mod skill_library;
 mod unattended;
+pub use unattended::limit_key_of;
 mod uploads;
 pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, EraseStores,

@@ -9,6 +9,7 @@
 | `gateway.caFile` | Optional. A file that an entry of `orchestrator.provisioner.caBundles` mounts |
 | `schedules` | `true`: a schedule needs [a signed limit](../../docs/api/config/people/key-pledges-unattended.md). Default `false` |
 | `githubEvents` | `true`: a signed limit pays for what a GitHub App's events start. Default `false` |
+| `tasks` | `true`: people make [tasks](../../docs/api/tasks-v1.md), and `POST /webhooks/tasks/` takes signed calls. Default `false` |
 
 It needs `orchestrator.leaf.enabled`, `auth.mode` `edge` or `jwt_or_edge`, and with `jwt_or_edge` also `auth.userClaim: sub`.
 

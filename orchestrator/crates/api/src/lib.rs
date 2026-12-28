@@ -73,6 +73,7 @@ mod search;
 mod shared;
 mod signup;
 pub mod sse;
+mod tasks;
 mod team_members;
 mod teams;
 pub mod trace;
@@ -137,6 +138,7 @@ pub use public_auth::BrowserAuth;
 pub use routes::{ThreadsQuery, parse_thread_id, thread_view, threads_page};
 pub use search::{SearchPage, SearchQuery, SearchRefusal, search_page};
 pub use shared::too_many_streams;
+pub use tasks::run_problem;
 
 /// Everything configurable about the router.
 #[derive(Debug, Clone)]
@@ -700,6 +702,10 @@ pub fn router_with_surfaces<P: Ports>(
                     get(schedules::get::<P>).delete(schedules::delete::<P>),
                 )
                 .with_state(state.clone()),
+        )
+        .merge(
+            // A person's tasks (ADR 0151): 404 `tasks_off` for every route unless `keyPledges.tasks` is on.
+            tasks::routes(state.clone()),
         )
         .merge(
             // A person's own cloud agents (ADR 0131): 404 `cloud_agents_off` for every route while the

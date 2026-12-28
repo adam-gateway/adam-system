@@ -12,6 +12,7 @@ No I/O. The core has no async code, so the compiler keeps `transition` pure.
 | `orch-a2a-mapping` | A2A 1.0 values to neutral agent envelopes and idempotency keys. |
 | `orch-config` | The configuration file: typed keys, generated JSON Schema, validation, secrets by reference. |
 | `orch-thread-token` | The HS256 token that opens a thread's tool endpoint. |
+| `orch-signed-call` | Reads the public key a person uploads for a task and checks a request signed with its private half (RFC 9421). Pure. |
 | `orch-prompt-envelope` | Checks the shape and `iat` of a person's signed prompt and hashes it. Never verifies the signature. |
 | `orch-signed-request` | A `COSE_Sign1` claim that binds one HTTP request to its thread and owner. |
 | `orch-svg-clean` | An allow-list sanitizer for SVG the API serves inline. |
