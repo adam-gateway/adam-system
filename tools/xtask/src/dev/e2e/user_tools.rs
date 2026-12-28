@@ -377,10 +377,10 @@ impl Scene<'_> {
             "200",
         )?;
         self.field(
-            "dev: the list is empty, the limit is 8",
+            "dev: the list is empty, the answer still names a limit, which nothing enforces",
             &list,
             r#"[(.servers | length), .limit] | join(",")"#,
-            "0,8",
+            "0,1000",
         )?;
         self.field(
             "dev: the kinds the deployment takes",
