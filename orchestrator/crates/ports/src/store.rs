@@ -1221,13 +1221,15 @@ impl Classify for StoreError {
 /// notifications** ([`NotificationStore`](crate::NotificationStore), ADR 0077, issue 384), and of the
 /// **A2A binding of each member of a team thread** ([`TeamBindingStore`](crate::TeamBindingStore),
 /// ADR 0074), which the dispatcher reads and writes when it runs a member's turn. And of a thread's
-/// **comments and pins** ([`CommentStore`](crate::CommentStore)).
+/// **comments and pins** ([`CommentStore`](crate::CommentStore)), and of the **copies agents keep** of
+/// deleted threads ([`AgentCopyStore`](crate::AgentCopyStore), ADR 0144).
 pub trait ThreadStore:
     crate::UsageLedger
     + crate::ThreadSearch
     + crate::PromptStore
     + crate::TeamPresetStore
     + crate::TeamBindingStore
+    + crate::AgentCopyStore
     + crate::CommentStore
     + crate::ScheduleStore
     + crate::NotificationStore

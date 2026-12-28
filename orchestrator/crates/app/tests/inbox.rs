@@ -1289,6 +1289,24 @@ impl orch_ports::TeamBindingStore for RacyStore {
     }
 }
 
+/// What agents still have to erase of deleted threads is the store's own (ADR 0144).
+impl orch_ports::AgentCopyStore for RacyStore {
+    delegate! {
+        delete_threads_with_copies(
+            owner: &orch_core::UserId,
+            threads: &[(ThreadId, i64)],
+            now: Timestamp
+        ) -> Result<(), StoreError>;
+        note_agent_context(thread: ThreadId, agent: &orch_core::AgentId, context: &str)
+            -> Result<bool, StoreError>;
+        claim_agent_copies(limit: u32, lease: Duration, now: Timestamp)
+            -> Result<Vec<orch_ports::AgentCopy>, StoreError>;
+        defer_agent_copy(copy: &orch_ports::AgentCopy, next: Timestamp) -> Result<(), StoreError>;
+        finish_agent_copy(copy: &orch_ports::AgentCopy) -> Result<(), StoreError>;
+        agent_copies_pending(owner: Option<&orch_core::UserId>) -> Result<u64, StoreError>;
+    }
+}
+
 /// The comments and pins of a [`ThreadStore`] are the store's own: this one delegates to its inner store's.
 impl orch_ports::CommentStore for RacyStore {
     delegate! {

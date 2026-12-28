@@ -93,6 +93,10 @@ fn app3_with(w: &World, identity: Option<orch_app::IdentitySettings>) -> Arc<Tes
             AppConfig {
                 stream_poll: Duration::from_millis(100),
                 identity,
+                retention: orch_app::RetentionSettings {
+                    agent_copies: true,
+                    ..orch_app::RetentionSettings::default()
+                },
                 ..AppConfig::default()
             },
         )
@@ -326,6 +330,39 @@ fn no_heartbeat() -> DispatcherConfig {
         heartbeat: Duration::from_secs(3600),
         ..fast()
     }
+}
+
+// ---- what the asked agent keeps (ADR 0144) --------------------------------------------------
+
+/// The context of an ask is in no binding of the thread, and the next job forgets it.
+#[tokio::test]
+async fn deleting_a_thread_reaches_the_copy_of_an_agent_it_asked() {
+    use orch_ports::AgentCopyStore as _;
+
+    let w = World::new();
+    let app = app3(&w);
+    let t = working_thread(&*app, &w.store).await;
+    put(&*app, &w.store, t.id, ask_of("coder", "echo hi", "k1")).await;
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    finished(&app, t.id, 1).await;
+    run.shutdown().await;
+    app.apply(
+        t.id,
+        plain_says(status(AgentTaskState::Completed)),
+        None,
+        None,
+        None,
+    )
+    .await
+    .unwrap();
+    app.delete_thread(&alice(), t.id).await.unwrap();
+    let copies = w
+        .store
+        .claim_agent_copies(10, Duration::from_secs(60), SystemClock.now())
+        .await
+        .unwrap();
+    let agents: Vec<&str> = copies.iter().map(|c| c.agent.as_str()).collect();
+    assert_eq!(agents, ["coder"], "plain never answered in a context");
 }
 
 // ---- usage (ADR 0056) -----------------------------------------------------------------------

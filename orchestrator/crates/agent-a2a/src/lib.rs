@@ -107,6 +107,7 @@ mod child_sessions;
 mod client;
 mod commands;
 mod compact;
+mod context_erase;
 mod errors;
 mod extensions;
 mod files;

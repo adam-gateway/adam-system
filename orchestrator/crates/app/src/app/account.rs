@@ -247,6 +247,9 @@ pub struct AccountErased {
     pub threads_erased: u64,
     /// Erased threads whose files the purge sweep still has to erase.
     pub files_pending: u64,
+    /// Copies of the person's threads that agents have not said they erased (ADR 0144); 0 while
+    /// `retention.agentCopies` is off, when nobody asks them.
+    pub agent_copies_pending: u64,
     /// When the kept counts are deleted; `None` when the person had none.
     pub kept_until: Option<Timestamp>,
     /// What the operator says about the account at the identity provider (empty: nothing).
@@ -451,15 +454,17 @@ impl<P: Ports> App<P> {
         };
         // No role is known of the person here, so an operator who is blocked is refused like anybody else.
         let person = Principal::of(UserId::new(account.as_str()));
-        Ok(self
-            .erase_person(&person, settings)
-            .await?
-            .unwrap_or_else(|| AccountErased {
-                threads_erased: 0,
-                files_pending: 0,
-                kept_until: None,
-                identity_note: settings.identity_note.clone(),
-            }))
+        if let Some(erased) = self.erase_person(&person, settings).await? {
+            return Ok(erased);
+        }
+        // nothing is left here, and an agent may still have to confirm
+        Ok(AccountErased {
+            threads_erased: 0,
+            files_pending: 0,
+            agent_copies_pending: self.agent_copies_of(&person.user).await?,
+            kept_until: None,
+            identity_note: settings.identity_note.clone(),
+        })
     }
 
     /// The erase itself, once the caller may ask for it. `None` when the person had nothing here.
@@ -558,6 +563,7 @@ impl<P: Ports> App<P> {
         Ok(Some(AccountErased {
             threads_erased: threads,
             files_pending: pending,
+            agent_copies_pending: self.agent_copies_of(user).await?,
             kept_until: (found.counts > 0).then_some(kept_until),
             identity_note: settings.identity_note.clone(),
         }))
@@ -735,7 +741,7 @@ impl<P: Ports> App<P> {
             let mut lost = false;
             for versions in erase_batches(&nodes, ERASE_BATCH) {
                 let now = self.ports.clock().now();
-                match store.delete_threads(owner, &versions, now).await {
+                match self.delete_from_store(owner, &versions, now).await {
                     Ok(()) => {}
                     // changed since it was read, or one went meanwhile: read again and decide again
                     Err(StoreError::VersionConflict | StoreError::NotFound) => {

@@ -60,6 +60,14 @@ pub const SCHEDULES_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/
 /// **Not a [`KnownExtension`]**: the A2A adapter reads the operations from the card's `params`.
 pub const MEMORY_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/memory/v1";
 
+/// `context-erase/v1`: a message that activates it and carries `{"op": "erase"}` has the agent erase
+/// everything it keeps of the conversation its `contextId` names, and starts no run (adam-rs; ADR 0144).
+///
+/// **Not a [`KnownExtension`]**: no client can use it, so the capabilities do not name it. The A2A adapter
+/// reads the card itself when a deleted thread's copies are erased.
+pub const CONTEXT_ERASE_EXTENSION: &str =
+    "https://agents.vymalo.com/a2a/extensions/context-erase/v1";
+
 /// The URI of `questions/v1`: the agent asks the person a set of questions and reads the answer
 /// as data (ADR 0129; the contract is `docs/api/questions-v1.md`). No `params` on the card.
 pub const QUESTIONS_EXTENSION: &str = "https://agents.vymalo.com/a2a/extensions/questions/v1";

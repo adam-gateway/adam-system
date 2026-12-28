@@ -403,6 +403,11 @@ data:
     keyPledges:
       {{- toYaml . | nindent 6 }}
     {{- end }}
+    {{- if .Values.orchestrator.retention.agentCopies }}
+    # Each agent erases its own copy of a deleted chat (ADR 0144).
+    retention:
+      agentCopies: true
+    {{- end }}
     {{- if .Values.orchestrator.memory.enabled }}
     memory: {}
     {{- end }}

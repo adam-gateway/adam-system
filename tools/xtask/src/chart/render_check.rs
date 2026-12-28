@@ -63,6 +63,7 @@ mod redis_sessions;
 mod refusals;
 mod replicas;
 mod report_reader;
+mod retention;
 mod run_routes;
 mod sharing;
 mod shipped_values;
@@ -178,6 +179,8 @@ pub enum Section {
     /// API keys in a person's chats (ADR 0141)
     KeyPledges,
     Memory,
+    /// What is kept, and the copies agents have (ADR 0144)
+    Retention,
     /// Quick commands: the pod that runs them, and what surrounds it
     Commands,
     /// The sign-up gate and the hook it asks
@@ -705,6 +708,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::ProjectReader => project_reader::plan(plan, chart),
         Section::KeyPledges => key_pledges::plan(plan, chart),
         Section::Memory => memory::plan(plan),
+        Section::Retention => retention::plan(plan),
         Section::Commands => commands::plan(plan),
         Section::Signup => signup::plan(plan, chart),
         Section::Push => push::plan(plan, chart),
@@ -926,7 +930,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link github-webhooks person account-erase kill-switch model-relay report-reader project-reader key-pledges memory commands signup push platform-api binary-check"
+             external-edge github-link github-webhooks person account-erase kill-switch model-relay report-reader project-reader key-pledges memory retention commands signup push platform-api binary-check"
         );
     }
 

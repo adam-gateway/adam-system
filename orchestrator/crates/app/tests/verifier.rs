@@ -68,6 +68,10 @@ fn app_with(w: &World, attempts: u32) -> Arc<TestApp> {
             AppConfig {
                 stream_poll: Duration::from_millis(100),
                 target_gates: [(AgentId::new("plain"), gate)].into(),
+                retention: orch_app::RetentionSettings {
+                    agent_copies: true,
+                    ..orch_app::RetentionSettings::default()
+                },
                 ..AppConfig::default()
             },
         )
@@ -265,6 +269,28 @@ async fn the_application_turns_a_verification_request_into_a_verify_row() {
         let err = app.submit(&alice(), t.id, forged, None).await.unwrap_err();
         assert!(matches!(err, AppError::Invalid(_)), "{err:?}");
     }
+}
+
+/// The verifier works in a context of its own that no binding holds (ADR 0144).
+#[tokio::test]
+async fn deleting_a_thread_reaches_the_copy_of_its_verifier() {
+    use orch_ports::AgentCopyStore as _;
+
+    let w = World::new();
+    w.agent.set_verifier("reviewer", VerdictScript::Pass);
+    let app = app_with(&w, 3);
+    let t = verifying(&w, &app).await;
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    wait_state(&app, &alice(), t.id, ThreadState::Done).await;
+    run.shutdown().await;
+    app.delete_thread(&alice(), t.id).await.unwrap();
+    let copies = w
+        .store
+        .claim_agent_copies(10, Duration::from_secs(60), SystemClock.now())
+        .await
+        .unwrap();
+    let agents: Vec<&str> = copies.iter().map(|c| c.agent.as_str()).collect();
+    assert_eq!(agents, ["reviewer"], "plain never answered in a context");
 }
 
 #[tokio::test]

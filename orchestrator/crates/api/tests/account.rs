@@ -19,9 +19,9 @@ use orch_core::{
 };
 use orch_ports::memory::{MemoryAuth, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{
-    AccountLink, Commit, ExternalId, ExternalLogin, FixedRegistry, LinkFlow, LinkFlowError,
-    LinkProvider, LinkRemoved, LinkStart, LinkState, NewEvent, NewThreadRecord, NoModel, PortSet,
-    Principal, Role, SystemClock, ThreadStore,
+    AccountLink, AgentCopyStore as _, Commit, ExternalId, ExternalLogin, FixedRegistry, LinkFlow,
+    LinkFlowError, LinkProvider, LinkRemoved, LinkStart, LinkState, NewEvent, NewThreadRecord,
+    NoModel, PortSet, Principal, Role, SystemClock, ThreadStore,
 };
 use serde_json::Value;
 use tokio::task::JoinHandle;
@@ -247,6 +247,10 @@ async fn start(erase: bool) -> Api {
             AppConfig {
                 policy,
                 links: Some(LinkSettings::new(Arc::new(github.clone()))),
+                retention: orch_app::RetentionSettings {
+                    agent_copies: true,
+                    ..orch_app::RetentionSettings::default()
+                },
                 account_erase: erase.then(|| {
                     AccountEraseSettings::new(
                         90,
@@ -585,10 +589,34 @@ async fn a_service_erases_an_account_may_ask_again_and_hears_the_same_success() 
         assert_eq!(answer["status"], "erasing");
         assert_eq!(answer["threadsErased"], erased);
         assert!(!body.contains(SUB), "{body}");
+        assert!(answer.get("agentCopiesPending").is_none(), "{body}");
     }
     assert!(!api.alive(mine).await);
     assert!(api.alive(theirs).await, "somebody else's is whole");
     assert!(!logs().contains(SUB), "the account is in a log line");
+}
+
+/// The service hears how many copies agents still have, on each call; the person's own procedure answers
+/// without it.
+#[tokio::test]
+async fn a_service_hears_how_many_copies_agents_still_have() {
+    let api = start(true).await;
+    for owner in [SUB, ANA] {
+        let id = api.thread(owner, ThreadState::Done).await;
+        api.store
+            .note_agent_context(id, &AgentId::new("coder"), "ctx-1")
+            .await
+            .unwrap();
+    }
+    for _ in 0..2 {
+        let (status, _, body) = api.service_erase(SUB).await;
+        assert_eq!(status, 202, "{body}");
+        let answer: Value = serde_json::from_str(&body).unwrap();
+        assert_eq!(answer["agentCopiesPending"], 1, "{body}");
+    }
+    let resp = api.erase("ana", ANA, ANA).await;
+    assert_eq!(resp.status, 200, "{}", resp.text);
+    assert_eq!(resp.body["threadsErased"], 1);
 }
 
 /// Every answer but the success is a refusal the caller can tell from it, so it never takes data for erased.

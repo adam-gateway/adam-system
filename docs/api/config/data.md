@@ -7,6 +7,7 @@ Retention, the usage ledger and sharing by link.
 - [retention: files, orphans and the inbox floor](data/retention-files.md)
 - [Every key: retention.files](data/retention-bucket.md)
 - [retention: the inbox floor and erased files](data/retention-erased-files.md)
+- [retention: the copies agents keep](data/retention-agent-copies.md)
 - [Every key: usage](data/usage.md)
 - [Every key: usage prices](data/usage-prices-keys.md)
 - [usage: how a price is written](data/usage-prices.md)
