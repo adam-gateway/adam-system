@@ -21,6 +21,7 @@
 pub mod account_erase;
 pub mod account_links;
 pub mod agent_client;
+pub mod agent_copies;
 pub mod api_keys;
 pub mod artifact_store;
 pub mod authenticator;
@@ -977,6 +978,38 @@ macro_rules! team_binding_store_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::team_bindings::$case(store).await,
                     None => eprintln!("skipped: no team binding store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `AgentCopyStore` conformance case (ADR 0144): what the erase of an
+/// agent's own copy of a deleted thread relies on from any store. `$make` is an `async fn() -> Option<S>`
+/// returning a **fresh** store that is also a `ThreadStore` (`None` skips the suite).
+/// The calling crate needs `tokio` (with `macros` and `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! agent_copy_store_conformance {
+    ($make:path) => {
+        $crate::agent_copy_store_conformance!(@cases $make;
+            a_deleted_thread_leaves_one_row_per_agent_and_context
+            a_thread_no_agent_answered_leaves_no_row
+            a_plain_delete_leaves_no_row
+            a_refused_delete_writes_nothing
+            a_context_is_noted_for_a_thread_that_exists
+            a_claimed_row_comes_due_again_when_its_lease_lapses
+            a_deferred_row_waits_and_a_finished_one_is_gone
+            the_longest_due_are_claimed_first
+            two_claimers_never_get_the_same_row
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::agent_copies::$case(store).await,
+                    None => eprintln!("skipped: no agent copy store available"),
                 }
             }
         )*

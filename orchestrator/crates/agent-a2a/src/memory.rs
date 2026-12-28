@@ -248,7 +248,7 @@ pub(crate) fn forgotten(task: &Task) -> Result<u64, AgentError> {
 }
 
 /// A count as JSON writes it: a protobuf `Value` holds every number as a double, so `3` may come as `3.0`.
-fn count(value: &Value) -> Option<u64> {
+pub(crate) fn count(value: &Value) -> Option<u64> {
     value.as_u64().or_else(|| {
         let n = value.as_f64()?;
         #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]

@@ -22,6 +22,7 @@ Each is the SQLite form of a Postgres migration (number in brackets where named)
 | `0046` | kinds `memory_switched` and `memory_noted` (`0097`); this store keeps no person's notes |
 | `0047` | kind `message_waited` (`0098`) |
 | `0048` | kind `project_proposal` (`0099`) |
+| `0050` | `agent_copies` and `thread_agent_contexts` (`0107`) |
 | `0051` | `thread_removals.aged` (`0108`) |
 | `0044` | `cloud_agent_invitations` (`0093`) |
 | `0024`, `0029`, `0035`, `0036` | API keys, their roles and use, `person_roles`, roles mode |

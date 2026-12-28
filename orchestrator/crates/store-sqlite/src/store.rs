@@ -43,7 +43,7 @@ use crate::codec::{
     thread_from_row, to_db,
 };
 use crate::error::{store_err, unique_on};
-use crate::{search, usage};
+use crate::{agent_copies, search, usage};
 
 // ------------------------------------------------------------------------------ the statements
 
@@ -170,7 +170,7 @@ fn next_ord(tx: &Transaction<'_>) -> Result<i64, StoreError> {
     scalar(tx, "SELECT COALESCE(MAX(ord), 0) + 1 FROM outbox", &[])
 }
 
-fn plus(t: Timestamp, d: Duration) -> Timestamp {
+pub(crate) fn plus(t: Timestamp, d: Duration) -> Timestamp {
     SignedDuration::try_from(d)
         .ok()
         .and_then(|d| t.checked_add(d).ok())
@@ -666,13 +666,15 @@ fn arrange(
 /// thread it was nested under, and its own archive.
 type NestedChild = (String, String, Option<i64>, Option<i64>, Option<i64>);
 
-/// [`ThreadStore::delete_threads`] in a transaction.
-fn delete(
+/// [`ThreadStore::delete_threads`] in a transaction, and with `copies` the rows of `agent_copies`
+/// (ADR 0144).
+pub(crate) fn delete(
     tx: &Transaction<'_>,
     owner: &UserId,
     threads: &[(ThreadId, i64)],
     why: Removal,
     now: Timestamp,
+    copies: bool,
 ) -> Result<(), StoreError> {
     let mut ids: Vec<uuid::Uuid> = threads.iter().map(|(id, _)| id.0).collect();
     ids.sort_unstable();
@@ -790,6 +792,9 @@ fn delete(
              ON CONFLICT (thread_id) DO NOTHING",
             &[id, &to_db(now)?, &owner.as_str()],
         )?;
+    }
+    if copies {
+        agent_copies::promise(tx, owner, &id_text, now)?;
     }
     // The usage of the threads stays, naming no thread any more (ADR 0065): in the transaction that
     // deletes the log, so the ledger never points at a thread that is gone. The index needs no
@@ -2147,7 +2152,7 @@ impl ThreadStore for SqliteStore {
     ) -> Result<(), StoreError> {
         let owner = owner.clone();
         let threads = threads.to_vec();
-        self.call(move |conn| write(conn, |tx| delete(tx, &owner, &threads, why, now)))
+        self.call(move |conn| write(conn, |tx| delete(tx, &owner, &threads, why, now, false)))
             .await
     }
 

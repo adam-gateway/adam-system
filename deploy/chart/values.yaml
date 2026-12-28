@@ -798,6 +798,11 @@ orchestrator:
   # EMPTY (the default): no `chatDocuments` key, and an agent gets a document itself. Emptied again, what the server has of deleted chats stays there.
   chatDocuments:
     url: ""
+  # What is kept, and for how long (`retention` of the configuration, docs/api/config/data/retention.md). `agentCopies` has each agent erase its own
+  # copy of a chat that is deleted, by its owner, by age or with the account (docs/api/config/data/retention-agent-copies.md). OFF by default: no
+  # `retention` key. WHAT AN AGENT ERASES DOES NOT COME BACK, and a chat deleted while this is off is never asked for.
+  retention:
+    agentCopies: false
   # API keys in a person's chats (`keyPledges` of the configuration; key-pledges.md). OFF while empty: no `keyPledges` key, and no key of the edge
   # is let in. `gateway` is the model gateway, which checks what a person signed for a key. It needs `leaf.enabled` and `auth.mode` edge or
   # jwt_or_edge. A `caFile` is mounted from `provisioner.caBundles`.

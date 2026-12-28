@@ -50,6 +50,9 @@ struct ThreadEntry {
     /// The A2A binding of each member of a team thread (ADR 0074): the `team_member_bindings` rows,
     /// which go with the thread as the foreign key of the SQL stores makes them.
     members: std::collections::BTreeMap<orch_core::MemberName, crate::MemberBinding>,
+    /// The `thread_agent_contexts` rows (ADR 0144): what agents keep of the thread under a context that no
+    /// binding holds.
+    agent_contexts: std::collections::BTreeSet<(orch_core::AgentId, String)>,
     /// The comments and pins of the thread: the `comments` and `pins` rows, which go with the thread.
     comment_rows: super::comments::Rows,
     /// The `changed_in` column: the tick of the thread's last change that its owner's list shows.
@@ -88,6 +91,8 @@ struct Inner {
     fenced_commits: usize,
     /// The `thread_purges` table: threads deleted whose files are still to be erased.
     purges: Vec<Purge>,
+    /// The `agent_copies` table (ADR 0144): what agents still have to erase of deleted threads.
+    agent_copies: Vec<super::agent_copies::Row>,
     /// The `thread_files_erased` table (ADR 0094): when each thread's files were marked erased for
     /// age, and when their removal finished.
     files_erased: HashMap<ThreadId, FilesErased>,
@@ -229,6 +234,39 @@ impl MemoryStore {
     ) -> R {
         self.inner
             .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.members)))
+    }
+
+    /// Runs `f` on the contexts noted for `thread`, or on `None` when the thread does not exist.
+    pub(super) fn with_agent_contexts<R>(
+        &self,
+        thread: ThreadId,
+        f: impl FnOnce(Option<&mut std::collections::BTreeSet<(orch_core::AgentId, String)>>) -> R,
+    ) -> R {
+        self.inner.with(|inner| {
+            f(inner
+                .threads
+                .get_mut(&thread)
+                .map(|e| &mut e.agent_contexts))
+        })
+    }
+
+    /// Runs `f` on the rows of `agent_copies`.
+    pub(super) fn with_agent_copies<R>(
+        &self,
+        f: impl FnOnce(&mut Vec<super::agent_copies::Row>) -> R,
+    ) -> R {
+        self.inner.with(|inner| f(&mut inner.agent_copies))
+    }
+
+    pub(super) fn delete_with_copies(
+        &self,
+        owner: &UserId,
+        threads: &[(ThreadId, i64)],
+        why: Removal,
+        now: Timestamp,
+    ) -> Result<(), StoreError> {
+        self.inner
+            .with(|inner| delete(inner, owner, threads, why, now, true))
     }
 
     /// Runs `f` on the comments and pins of `thread`, or on `None` when the thread does not exist.
@@ -389,7 +427,7 @@ impl MemoryStore {
     }
 }
 
-fn add(ts: Timestamp, d: Duration) -> Timestamp {
+pub(super) fn add(ts: Timestamp, d: Duration) -> Timestamp {
     SignedDuration::try_from(d)
         .ok()
         .and_then(|d| ts.checked_add(d).ok())
@@ -803,6 +841,7 @@ fn insert_thread(
             search_ahead: std::collections::BTreeSet::new(),
             pick: orch_core::ModelPick::default(),
             members: std::collections::BTreeMap::new(),
+            agent_contexts: std::collections::BTreeSet::new(),
             comment_rows: super::comments::Rows::default(),
             changed_in: 0,
         },
@@ -1085,13 +1124,42 @@ fn after_block(inner: &Inner, owner: &UserId, rec: &ThreadRecord) -> Place {
         .map_or(Place::Top, |e| Place::After(e.record.id))
 }
 
-/// [`ThreadStore::delete_threads`] on the data.
+/// What agents keep of the thread of `entry`, one row per agent and context.
+fn copies_of(entry: &ThreadEntry, owner: &UserId, now: Timestamp) -> Vec<super::agent_copies::Row> {
+    let route = entry.record.job.route.clone();
+    // the thread's own context first: it is the one that has a route
+    let own = (&entry.binding.agent_id, &entry.binding.context_id, route);
+    let members = entry.members.values();
+    let members = members.map(|m| (&m.agent_id, &m.context_id, None));
+    let bound = std::iter::once(own).chain(members);
+    let bound = bound.filter_map(|(agent, context, route)| Some((agent, context.as_ref()?, route)));
+    let noted = entry.agent_contexts.iter().map(|(a, c)| (a, c, None));
+    let mut rows: Vec<super::agent_copies::Row> = Vec::new();
+    for (agent, context, route) in bound.chain(noted).filter(|(_, c, _)| !c.is_empty()) {
+        let copy = crate::AgentCopy {
+            thread: entry.record.id,
+            agent: agent.clone(),
+            route,
+            context: context.clone(),
+            owner: owner.clone(),
+            deleted_at: now,
+            attempts: 0,
+        };
+        if !rows.iter().any(|row| row.is_of(&copy)) {
+            rows.push(super::agent_copies::Row { copy, next_at: now });
+        }
+    }
+    rows
+}
+
+/// [`ThreadStore::delete_threads`] on the data, and with `copies` the rows of `agent_copies` (ADR 0144).
 fn delete(
     inner: &mut Inner,
     owner: &UserId,
     threads: &[(ThreadId, i64)],
     why: Removal,
     now: Timestamp,
+    copies: bool,
 ) -> Result<(), StoreError> {
     let doomed: HashSet<ThreadId> = threads.iter().map(|(id, _)| *id).collect();
     for (id, version) in threads {
@@ -1197,6 +1265,10 @@ fn delete(
         }
     }
     for id in threads.iter().map(|(id, _)| id).collect::<HashSet<_>>() {
+        if copies && let Some(entry) = inner.threads.get(id) {
+            let rows = copies_of(entry, owner, now);
+            inner.agent_copies.extend(rows);
+        }
         if let Some(gone) = inner.threads.remove(id)
             && !gone.record.temporary
             && gone.record.hook.is_none()
@@ -1764,7 +1836,7 @@ impl ThreadStore for MemoryStore {
         now: Timestamp,
     ) -> Result<(), StoreError> {
         self.inner
-            .with(|inner| delete(inner, owner, threads, why, now))
+            .with(|inner| delete(inner, owner, threads, why, now, false))
     }
 
     async fn claim_purges(

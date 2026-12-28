@@ -285,6 +285,11 @@ pub(crate) const MIGRATIONS: &[Migration] = &[
         sql: include_str!("../migrations/0049_cloud_agent_written.sql"),
     },
     Migration {
+        version: 50,
+        description: "agent_copies",
+        sql: include_str!("../migrations/0050_agent_copies.sql"),
+    },
+    Migration {
         version: 51,
         description: "thread_removals_aged",
         sql: include_str!("../migrations/0051_thread_removals_aged.sql"),

@@ -72,6 +72,7 @@
 
 mod account_erase;
 mod agent;
+mod agent_copies;
 mod agent_metrics;
 mod agent_schedules;
 mod answer_reports;
@@ -148,6 +149,7 @@ pub use agent::{
     PresignedLinks, SendAttachment, SendContent, SendData, SendFile, SendRequest, TaskHandle,
     TaskSnapshot, UiSupport, Wire, declared_parts_refusal, lists_media_type, parts_refusal,
 };
+pub use agent_copies::{AgentCopy, AgentCopyStore};
 pub use agent_metrics::{AgentMetrics, MeteredAgentClient};
 pub use agent_schedules::{
     AgentScheduleError, AgentScheduleRecord, AgentWhen, MAX_FIRING_ANSWER_BYTES, ScheduleAnswer,

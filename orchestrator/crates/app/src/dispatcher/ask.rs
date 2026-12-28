@@ -1026,6 +1026,10 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     /// and learning the context later must not be dropped as the same write.
     async fn record_task(&self, a: &Asking, task_id: &str, context: Option<&str>) -> Done {
         let context = context.filter(|c| !c.is_empty());
+        if let Some(context) = context {
+            let (thread, agent) = (a.row.thread_id, &a.endpoint.id);
+            self.app.note_agent_context(thread, agent, context).await;
+        }
         let key = match context {
             Some(_) => format!("asksent:{}:context", a.row.id),
             None => format!("asksent:{}", a.row.id),

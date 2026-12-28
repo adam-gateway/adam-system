@@ -232,7 +232,8 @@ async fn a_client_asks_what_became_of_its_copies() {
     let theirs = api.chat("bob", "coder").await;
     for (who, id) in [("ana", &gone), ("bob", &theirs)] {
         let path = format!("/api/threads/{id}");
-        assert_eq!(api.call(who, "DELETE", &path, None).await.status, 204);
+        let deleted = api.call(who, "DELETE", &path, None).await;
+        assert_eq!(deleted.status, 200, "{}", deleted.text);
     }
     let ask = json!({"threadIds": [kept, gone, theirs]});
     let path = "/api/thread-changes/removed";

@@ -40,7 +40,8 @@ const TOPICS = [
   ["teams", "Teams", null, ["chat/teams.cstack"]],
   ["comments", "Comments", null, ["chat/comments.cstack"]],
   ["prompts", "Prompts", null, ["chat/prompts.cstack"]],
-  ["threads", "Threads", null, [["chat/threads.cstack", ["listThreads", "listThreadChanges", "checkRemovedThreads", "listHookThreads", "openMainThread", "getThread", "patchThread", "deleteThread", "arrangeThread", "putThreadTools", "cancelThread"]]]],
+  ["threads", "Threads", "More: [what changed and what went](thread-changes.md).", [["chat/threads.cstack", ["listThreads", "listHookThreads", "openMainThread", "getThread", "patchThread", "deleteThread", "arrangeThread", "putThreadTools", "cancelThread"]]]],
+  ["thread-changes", "Thread changes", "What a client that keeps threads asks: [the contract](../thread-changes-v1.md).", [["chat/threads.cstack", ["listThreadChanges", "checkRemovedThreads"]]]],
   ["forks-and-search", "Forks, helpers and search", null, [["chat/threads.cstack", ["closeChildSession", "startChildSession", "forkThread", "listBranches", "searchThreads"]]]],
   ["approvals", "Tool approvals", null, ["chat/approvals.cstack"]],
   ["sharing", "Sharing", null, ["chat/sharing.cstack"]],
@@ -376,7 +377,7 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 
 
 // The pages of a big topic are linked from its first page: the index has no room for them.
-const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "api-keys-for-chats").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "api-keys-for-chats" && slug !== "thread-changes").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---

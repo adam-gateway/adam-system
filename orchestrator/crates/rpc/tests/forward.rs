@@ -71,7 +71,7 @@ async fn echo_changes(request: Request) -> Response {
         .unwrap();
     axum::Json(json!({
         "changed": serde_json::from_slice::<Value>(&body).unwrap(),
-        "removed": [], "cursor": "c", "more": false, "reset": false,
+        "removed": [], "aged": [], "cursor": "c", "more": false, "reset": false,
     }))
     .into_response()
 }
