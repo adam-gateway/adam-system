@@ -50,8 +50,10 @@ use crate::wire::{RefusalLog, read_limited, text};
 use crate::{Secrets, wire};
 
 pub mod classify;
+mod happening;
 
 use classify::{Class, Ctx, classify};
+use happening::happened;
 
 /// The route, with `{hook}` as it is written in the manifest.
 pub const PATH: &str = "/github/apps/{hook}/webhook";
@@ -293,6 +295,7 @@ async fn accept<P: Ports>(
         }
         Class::Event(c) => c,
     };
+    let happened = happened(event, &v, &ctx);
     if is_stale(c.dated.as_deref(), now, state.cfg.max_age) {
         tracing::info!(route = PATH, hook = %a.app.hook, event, "App delivery older than the maximum age, dropped");
         return Ok(StatusCode::ACCEPTED);
@@ -330,6 +333,7 @@ async fn accept<P: Ports>(
                 head_sha: c.head_sha.clone(),
                 label: c.label.clone(),
                 kombi: a.app.kombi.clone(),
+                happened: happened.clone(),
             }),
             correlation: Some(c.key.clone()),
         })

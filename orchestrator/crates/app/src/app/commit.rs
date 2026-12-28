@@ -646,10 +646,10 @@ impl<P: Ports> App<P> {
                 next = after;
                 cmds.extend(more);
             }
-            // a GitHub delivery's words are not the owner's, and stay in the conversation
+            // the words of a GitHub delivery or of a call to a task are not the owner's, and stay in the conversation
             next.job.outside_words |= key
                 .as_deref()
-                .is_some_and(|k| k.starts_with(orch_core::GITHUB_APP_KEY_PREFIX));
+                .is_some_and(orch_core::is_key_of_outside_words);
             next.job.outside_words |= brings_anothers_agent(&input, &record.owner);
             let now = self.ports.clock().now();
             let job = (next.job != record.job).then_some(next.job);

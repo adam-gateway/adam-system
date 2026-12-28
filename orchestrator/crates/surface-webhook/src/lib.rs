@@ -25,7 +25,12 @@
 //! by the check's name and the workflow's name), and every other event, `check_suite` included,
 //! is acknowledged with 202 and not stored. See [`github`].
 //!
-//! Nothing here decides anything about a job. A route authenticates a delivery, normalises it to
+//! # The calls of tasks
+//!
+//! [`tasks::routes`] serves `POST /webhooks/tasks/{task}/{trigger}` where people make tasks (`keyPledges.tasks`): a request
+//! signed with the key pair of a program of theirs starts a run. See [`tasks`].
+//!
+//! Nothing in the CI routes decides anything about a job. A route authenticates a delivery, normalises it to
 //! a [`CiReport`](orch_core::CiReport) and calls [`App::receive`](orch_app::App::receive); the
 //! inbox worker and the pure core do the rest. A valid report can add a check result to a job
 //! that asked for that very commit, and nothing else: it cannot start a job, approve or merge.
@@ -39,6 +44,7 @@ pub mod github;
 pub mod github_apps;
 mod secrets;
 pub mod signature;
+pub mod tasks;
 mod wire;
 
 pub use generic::GenericConfig;

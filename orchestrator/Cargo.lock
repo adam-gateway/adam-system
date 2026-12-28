@@ -4668,6 +4668,7 @@ dependencies = [
  "orch-prompt-envelope",
  "orch-rpc",
  "orch-sdk",
+ "orch-signed-call",
  "orch-signup-hook",
  "orch-surface-agui",
  "orch-svg-clean",
@@ -4696,6 +4697,7 @@ name = "orch-app"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "aws-lc-rs",
  "base64 0.22.1",
  "bytes",
  "futures",
@@ -4711,6 +4713,7 @@ dependencies = [
  "orch-prompt-envelope",
  "orch-push-webpush",
  "orch-schedules",
+ "orch-signed-call",
  "orch-signup-hook",
  "orch-thread-token",
  "orch-user-tools",
@@ -5451,6 +5454,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-signed-call"
+version = "0.1.0"
+dependencies = [
+ "aws-lc-rs",
+ "base64 0.22.1",
+ "orch-core",
+ "sha2 0.10.9",
+ "thiserror",
+]
+
+[[package]]
 name = "orch-signed-request"
 version = "0.1.0"
 dependencies = [
@@ -5676,7 +5690,9 @@ dependencies = [
 name = "orch-surface-webhook"
 version = "0.1.0"
 dependencies = [
+ "aws-lc-rs",
  "axum",
+ "base64 0.22.1",
  "futures",
  "hmac 0.12.1",
  "jiff 0.2.37",
@@ -5687,6 +5703,7 @@ dependencies = [
  "orch-core",
  "orch-ports",
  "orch-rpc",
+ "orch-signed-call",
  "reqwest",
  "secrecy",
  "serde",

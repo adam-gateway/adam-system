@@ -451,6 +451,12 @@ pub mod projects_table {
         unary list_project_agents = "listProjectAgents" Get "/api/projects/{projectId}/agents" query [] headers [] body false;
         unary add_project_agent = "addProjectAgent" Post "/api/projects/{projectId}/agents" query [] headers [] body true;
         unary remove_project_agent = "removeProjectAgent" Delete "/api/projects/{projectId}/agents/{agentId}" query [] headers [] body false;
+        unary list_tasks = "listTasks" Get "/api/tasks" query [] headers [] body false;
+        unary create_task = "createTask" Post "/api/tasks" query [] headers [] body true;
+        unary get_task = "getTask" Get "/api/tasks/{taskId}" query [] headers [] body false;
+        unary update_task = "updateTask" Put "/api/tasks/{taskId}" query [] headers [] body true;
+        unary delete_task = "deleteTask" Delete "/api/tasks/{taskId}" query [] headers [] body false;
+        unary run_task = "runTask" Post "/api/tasks/{taskId}/run" query [] headers [] body false;
     }
 }
 

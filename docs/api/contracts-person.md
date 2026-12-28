@@ -9,6 +9,7 @@
 | [prompts-v1](prompts-v1.md) | Saved prompts (ADR 0070) | ⚠️ partial |
 | [projects-v1](projects-v1.md) | A project (ADR 0093) | 🚧 planned |
 | [shared-projects-v1](shared-projects-v1.md) | A project several people share (ADR 0139) | 🚧 planned |
+| [tasks-v1](tasks-v1.md) | A person's tasks: an agent, a model, tools and a list of triggers | ⚠️ partial |
 | [schedules-v1](schedules-v1.md) | A person's schedules: a prompt sent to an agent at cron or one-shot times | ⚠️ partial |
 | [teams-v1](teams-v1.md) | Team presets (ADR 0074) | ⚠️ partial |
 | [team-web-v1](team-web-v1.md) | Teams in the web | ⚠️ partial |

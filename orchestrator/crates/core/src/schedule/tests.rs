@@ -218,6 +218,7 @@ fn the_prompt_must_say_something() {
         agent: AgentId::new("chat"),
         prompt: p.to_owned(),
         timetable: utc("* * * * *"),
+        settings: crate::RunSettings::default(),
     };
     assert_eq!(spec("  \n").check().unwrap_err().code(), "empty_prompt");
     assert!(spec("hello").check().is_ok());

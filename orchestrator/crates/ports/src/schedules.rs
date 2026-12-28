@@ -52,7 +52,7 @@
 use std::future::Future;
 
 use orch_core::{AgentId, BoxError, Classify, ErrorClass, Timestamp, UserId};
-use orch_core::{FiringRefusal, Schedule, ScheduleId, StoppedReason, ThreadId};
+use orch_core::{FiringRefusal, Schedule, ScheduleId, StoppedReason, TaskRun, ThreadId};
 
 /// How long a firing counts as in flight if its worker never ends it.
 ///
@@ -61,6 +61,29 @@ use orch_core::{FiringRefusal, Schedule, ScheduleId, StoppedReason, ThreadId};
 /// erase of the account for at most this long. There is no renewal: a write that outlasts the lease (a store stalled
 /// past its own timeout) lets the erase proceed.
 pub const FIRING_LEASE: jiff::SignedDuration = jiff::SignedDuration::from_secs(45);
+
+/// How far back [`ScheduleStore::note_call`] counts, and for how long a repeated call is known. Longer than a signature is
+/// accepted for.
+pub const CALL_WINDOW: jiff::SignedDuration = jiff::SignedDuration::from_hours(1);
+
+/// The most calls one task takes in [`CALL_WINDOW`]: a caller that runs wild opens no more chats than this.
+pub const MAX_CALLS: u32 = 60;
+
+/// How many runs of a task are kept: the last ones.
+pub const MAX_RUNS: u32 = 50;
+
+/// What [`ScheduleStore::note_call`] found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CallNoted {
+    /// The call is new, and is noted.
+    New,
+    /// The very same call was noted before.
+    Repeated,
+    /// The task took [`MAX_CALLS`] in the last [`CALL_WINDOW`]. The call is not noted.
+    TooMany,
+    /// No active task has the id.
+    Gone,
+}
 
 /// The id of one firing in flight: each claim and each import of an agent's firing holds its own, so the first to
 /// end cannot clear another's mark.
@@ -179,6 +202,15 @@ pub trait ScheduleStore {
         id: &ScheduleId,
     ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
         let _ = (owner, id);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: the **active** schedule `id`, whoever owns it. Only for a call whose signature is checked next.
+    fn find_active_schedule(
+        &self,
+        id: &ScheduleId,
+    ) -> impl Future<Output = Result<Option<Schedule>, ScheduleStoreError>> + Send {
+        let _ = id;
         async { Err(ScheduleStoreError::Unsupported) }
     }
 
@@ -379,6 +411,51 @@ pub trait ScheduleStore {
         at: Timestamp,
     ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
         let _ = (id, at);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// Puts `schedule` in the place of the owner's schedule with its id (ADR 0151): what it sends, to whom, when and with
+    /// which credential, armed and `active` again with no `last_refusal`. When it was made and when it last fired are the
+    /// row's own; so is its thread with `keep_thread`, and without it the next firing makes one. `false` when the owner has
+    /// no such schedule, or an agent keeps it.
+    fn replace_schedule(
+        &self,
+        schedule: &Schedule,
+        keep_thread: bool,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (schedule, keep_thread);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: notes a signed call to the active task `id`, by the digest of what was signed, at `now`. Calls to one
+    /// task take turns, so of two that are the same one is [`CallNoted::New`].
+    fn note_call(
+        &self,
+        id: &ScheduleId,
+        call: &[u8; 32],
+        now: Timestamp,
+    ) -> impl Future<Output = Result<CallNoted, ScheduleStoreError>> + Send {
+        let _ = (id, call, now);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// System access: notes a run of the schedule `id`, and forgets the oldest over [`MAX_RUNS`]. `false` when it is gone.
+    fn note_run(
+        &self,
+        id: &ScheduleId,
+        run: &TaskRun,
+    ) -> impl Future<Output = Result<bool, ScheduleStoreError>> + Send {
+        let _ = (id, run);
+        async { Err(ScheduleStoreError::Unsupported) }
+    }
+
+    /// The runs of the owner's schedule `id`, the last first; none for one that is not theirs.
+    fn task_runs(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> impl Future<Output = Result<Vec<TaskRun>, ScheduleStoreError>> + Send {
+        let _ = (owner, id);
         async { Err(ScheduleStoreError::Unsupported) }
     }
 

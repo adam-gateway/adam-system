@@ -54,5 +54,6 @@ pub use presence::{
     check_presence, requires_signature,
 };
 pub use unattended::{
-    MAX_UNATTENDED_LIFE_SECS, Unattended, When, github_pledge_id, schedule_pledge_id,
+    MAX_UNATTENDED_LIFE_SECS, TaskTrigger, TaskWork, Unattended, When, github_pledge_id,
+    schedule_pledge_id, task_pledge_id,
 };

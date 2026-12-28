@@ -38,7 +38,7 @@ fn bad_request(detail: &str) -> ApiError {
     Problem::bad_request(detail).with_code("bad_request").into()
 }
 
-fn parse_id(text: &str) -> ApiResult<ScheduleId> {
+pub(crate) fn parse_id(text: &str) -> ApiResult<ScheduleId> {
     ScheduleId::parse(text)
         .map_err(|_| bad_request("the schedule id is `s-` and 12 lowercase letters or digits"))
 }
@@ -137,7 +137,8 @@ struct ScheduleView {
 }
 
 impl ScheduleView {
-    fn of(s: &Schedule, owner_blocked: bool) -> Self {
+    /// `None` for a task (ADR 0151), which has no one timetable: the application keeps it out of these routes.
+    fn of(s: &Schedule, owner_blocked: bool) -> Option<Self> {
         let timetable = match &s.spec.timetable {
             Timetable::Cron { expr, zone, .. } => TimetableBody {
                 kind: "cron".to_owned(),
@@ -151,8 +152,9 @@ impl ScheduleView {
                 zone: None,
                 at: Some(at.to_string()),
             },
+            Timetable::Triggers(_) => return None,
         };
-        ScheduleView {
+        Some(ScheduleView {
             id: s.id.to_string(),
             source: s.source.as_str(),
             agent: s.spec.agent.to_string(),
@@ -178,8 +180,12 @@ impl ScheduleView {
             last_refusal: s.last_refusal.map(|r| r.reason.as_str()),
             last_refusal_at: s.last_refusal.map(|r| r.at.to_string()),
             paused_by_block: owner_blocked && s.state.is_active(),
-        }
+        })
     }
+}
+
+fn one(schedule: &Schedule, owner_blocked: bool) -> ApiResult<ScheduleView> {
+    ScheduleView::of(schedule, owner_blocked).ok_or_else(|| orch_app::AppError::NotFound.into())
 }
 
 #[derive(Serialize)]
@@ -212,7 +218,10 @@ pub(crate) async fn list<P: Ports>(
         Json(ListView {
             limit: MAX_SCHEDULES,
             held,
-            items: items.iter().map(|s| ScheduleView::of(s, blocked)).collect(),
+            items: items
+                .iter()
+                .filter_map(|s| ScheduleView::of(s, blocked))
+                .collect(),
         })
         .into_response(),
     ))
@@ -264,11 +273,7 @@ pub(crate) async fn create<P: Ports>(
         )
         .await?;
     Ok(no_store(
-        (
-            StatusCode::CREATED,
-            Json(ScheduleView::of(&schedule, false)),
-        )
-            .into_response(),
+        (StatusCode::CREATED, Json(one(&schedule, false)?)).into_response(),
     ))
 }
 
@@ -280,9 +285,7 @@ pub(crate) async fn get<P: Ports>(
 ) -> ApiResult<Response> {
     let schedule = state.app.get_schedule(&principal, &parse_id(&id)?).await?;
     let blocked = state.app.schedules_paused_by_block(&principal).await;
-    Ok(no_store(
-        Json(ScheduleView::of(&schedule, blocked)).into_response(),
-    ))
+    Ok(no_store(Json(one(&schedule, blocked)?).into_response()))
 }
 
 /// `DELETE /api/schedules/{id}` (`deleteSchedule`): 204; 404 for one that is not the caller's.

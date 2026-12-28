@@ -26,7 +26,7 @@ use crate::projects::read;
 pub(crate) fn key_pledge_problem(refusal: KeyPledgeRefusal) -> (Problem, Option<u64>) {
     use KeyPledgeRefusal as R;
     let (status, retry) = match refusal {
-        R::Off => (StatusCode::NOT_FOUND, None),
+        R::Off | R::TasksOff => (StatusCode::NOT_FOUND, None),
         R::Forbidden | R::Missing => (StatusCode::FORBIDDEN, None),
         R::BadStatement => (StatusCode::UNPROCESSABLE_ENTITY, None),
         R::StaleRevision | R::TooMany | R::Busy => (StatusCode::CONFLICT, None),

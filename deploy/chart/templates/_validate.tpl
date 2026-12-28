@@ -214,8 +214,8 @@ Included from orchestrator-configmap.yaml, which every render contains, so they 
 {{- if not (kindIs "slice" $hookCallers) -}}
 {{- fail (printf "networkPolicy.hookCallers must be a list of { namespace, matchLabels }, got %s" (kindOf $hookCallers)) -}}
 {{- end -}}
-{{- if and $hookCallers (not (has "webhook-github-apps" .Values.orchestrator.surfaces)) -}}
-{{- fail "networkPolicy.hookCallers is set without webhook-github-apps in orchestrator.surfaces: it would open the API port for nothing" -}}
+{{- if and $hookCallers (not (has "webhook-github-apps" .Values.orchestrator.surfaces)) (not (dig "tasks" false (.Values.orchestrator.keyPledges | default dict))) -}}
+{{- fail "networkPolicy.hookCallers is set without webhook-github-apps in orchestrator.surfaces or orchestrator.keyPledges.tasks: it would open the API port for nothing" -}}
 {{- end -}}
 {{- range $i, $c := $hookCallers -}}
 {{- if not (and (kindIs "map" $c) (regexMatch "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$" (toString (default "" $c.namespace))) (kindIs "map" $c.matchLabels) $c.matchLabels) -}}
@@ -834,7 +834,7 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (and (kindIs "string" $kp.gateway.url) (regexMatch "^https?://[^/@?#\\s]+(/[^?#\\s]*)?$" $kp.gateway.url)) -}}
 {{- fail "orchestrator.keyPledges.gateway.url must be an http:// or https:// URL with a host" -}}
 {{- end -}}
-{{- range $k := list "schedules" "githubEvents" -}}
+{{- range $k := list "schedules" "githubEvents" "tasks" -}}
 {{- if and (hasKey $kp $k) (not (kindIs "bool" (index $kp $k))) -}}
 {{- fail (printf "orchestrator.keyPledges.%s must be true or false" $k) -}}
 {{- end -}}

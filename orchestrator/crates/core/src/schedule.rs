@@ -39,6 +39,7 @@ use uuid::Uuid;
 
 use crate::error::{Classify, ErrorClass};
 use crate::ids::{AgentId, ThreadId, UserId};
+use crate::task_plan::{RunSettings, Trigger, TriggerId, Triggers};
 
 /// The most schedules one person holds.
 pub const MAX_SCHEDULES: usize = 50;
@@ -193,6 +194,28 @@ pub enum ScheduleRefusal {
     /// agent's own clock carries no statement. Nothing was written.
     #[error("a schedule with a signed limit is kept by the orchestrator, not by the agent")]
     AgentSchedulesUnsigned,
+    /// A task with nothing that starts it.
+    #[error("a task has at least one trigger")]
+    NoTrigger,
+    /// More than [`MAX_TRIGGERS`](crate::MAX_TRIGGERS).
+    #[error("a task has at most {} triggers", crate::MAX_TRIGGERS)]
+    TooManyTriggers,
+    /// Two triggers are the same, or have one id.
+    #[error("two triggers of the task are the same")]
+    RepeatedTrigger,
+    /// The name of the task or of a caller is longer than [`MAX_TASK_NAME_CHARS`](crate::MAX_TASK_NAME_CHARS) or
+    /// [`MAX_CALL_NAME_CHARS`](crate::MAX_CALL_NAME_CHARS).
+    #[error("the name is too long")]
+    NameTooLong,
+    /// The public key of a call is no key this build can check a signature with.
+    #[error("the public key is not an Ed25519 or P-256 key in PEM")]
+    BadCallKey,
+    /// A GitHub trigger names no repository.
+    #[error("a repository is written as owner/name")]
+    BadRepository,
+    /// A GitHub trigger, where no App's events arrive.
+    #[error("events of GitHub do not arrive here")]
+    GithubOff,
 }
 
 impl ScheduleRefusal {
@@ -214,6 +237,13 @@ impl ScheduleRefusal {
             ScheduleRefusal::AgentSchedulesNotForKeys => "agent_schedules_not_for_keys",
             ScheduleRefusal::StatementRequired => "statement_required",
             ScheduleRefusal::AgentSchedulesUnsigned => "agent_schedules_unsigned",
+            ScheduleRefusal::NoTrigger => "no_trigger",
+            ScheduleRefusal::TooManyTriggers => "too_many_triggers",
+            ScheduleRefusal::RepeatedTrigger => "repeated_trigger",
+            ScheduleRefusal::NameTooLong => "name_too_long",
+            ScheduleRefusal::BadCallKey => "bad_call_key",
+            ScheduleRefusal::BadRepository => "bad_repository",
+            ScheduleRefusal::GithubOff => "github_off",
         }
     }
 
@@ -234,6 +264,13 @@ impl ScheduleRefusal {
             ScheduleRefusal::AgentRefused
             | ScheduleRefusal::ScheduleOutlivesKey
             | ScheduleRefusal::StatementRequired => "timetable",
+            ScheduleRefusal::NoTrigger
+            | ScheduleRefusal::TooManyTriggers
+            | ScheduleRefusal::RepeatedTrigger
+            | ScheduleRefusal::BadCallKey
+            | ScheduleRefusal::BadRepository
+            | ScheduleRefusal::GithubOff => "triggers",
+            ScheduleRefusal::NameTooLong => "name",
         }
     }
 }
@@ -507,11 +544,21 @@ pub enum Timetable {
     },
     /// One instant.
     At(Timestamp),
+    /// Whatever starts a task (ADR 0151): its crons arm the clock, the earliest first.
+    Triggers(Triggers),
 }
 
 /// A parsed cron expression, opaque to everything but [`Timetable`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CronHandle(Cron);
+
+impl CronHandle {
+    /// The first due time in `zone` strictly after `after`.
+    pub(crate) fn next_due(&self, zone: &str, after: Timestamp) -> Option<Timestamp> {
+        let tz = zone_of(zone).ok()?;
+        self.0.next_after(&tz, after)
+    }
+}
 
 impl Timetable {
     /// A cron timetable.
@@ -556,10 +603,8 @@ impl Timetable {
     pub fn next_due(&self, after: Timestamp) -> Option<Timestamp> {
         match self {
             Timetable::At(at) => (*at > after).then_some(*at),
-            Timetable::Cron { parsed, zone, .. } => {
-                let tz = zone_of(zone).ok()?;
-                parsed.0.next_after(&tz, after)
-            }
+            Timetable::Cron { parsed, zone, .. } => parsed.next_due(zone, after),
+            Timetable::Triggers(triggers) => triggers.next_due(after),
         }
     }
 
@@ -644,19 +689,34 @@ pub struct ScheduleSpec {
     pub prompt: String,
     /// When.
     pub timetable: Timetable,
+    /// How each run is set up.
+    pub settings: RunSettings,
 }
 
 impl ScheduleSpec {
+    /// Whether it is a task (ADR 0151): made of triggers, not of one timetable.
+    pub const fn is_task(&self) -> bool {
+        matches!(self.timetable, Timetable::Triggers(_))
+    }
+
+    /// The trigger `id` of a task.
+    pub fn trigger(&self, id: &TriggerId) -> Option<&Trigger> {
+        match &self.timetable {
+            Timetable::Triggers(triggers) => triggers.get(id),
+            Timetable::Cron { .. } | Timetable::At(_) => None,
+        }
+    }
+
     /// Checks what the core can: the prompt is not empty. The agent, the size of the prompt and
     /// the person's rights are the application's.
     ///
     /// # Errors
-    /// [`ScheduleRefusal::EmptyPrompt`].
+    /// [`ScheduleRefusal::EmptyPrompt`] or [`ScheduleRefusal::NameTooLong`].
     pub fn check(&self) -> Result<(), ScheduleRefusal> {
         if self.prompt.trim().is_empty() {
             return Err(ScheduleRefusal::EmptyPrompt);
         }
-        Ok(())
+        self.settings.check()
     }
 }
 

@@ -209,8 +209,8 @@ pub use entitlement::{Entitlement, EntitlementError, EntitlementSource};
 pub use github_apps::{
     Counts, Decision, GITHUB_APP_SOURCE, GithubAppDirectory, GithubAppEntry, GithubAppRecord,
     GithubAppRegistry, GithubAppsError, GithubDeliveryLedger, GithubEvent, GithubLimits,
-    GithubTarget, GithubTargets, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery, RowFor, UntrustedText,
-    effective,
+    GithubTarget, GithubTargets, Happened, Ingested, MAX_UNTRUSTED_BYTES, NewDelivery, RowFor,
+    UntrustedText, effective,
 };
 pub use inbox::{
     InboxFinal, InboxId, InboxItem, InboxLease, InboxPayload, InboxStatus, NewInbox, NewTimer,
@@ -298,7 +298,10 @@ pub use registry::{
 };
 pub use route::ByTransport;
 pub use safety_stops::{MAX_SAFETY_STOPS_LISTED, SAFETY_STOP_KEEP_DAYS, SafetyStop};
-pub use schedules::{FIRING_LEASE, FiringId, ScheduleStore, ScheduleStoreError};
+pub use schedules::{
+    CALL_WINDOW, CallNoted, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS, ScheduleStore,
+    ScheduleStoreError,
+};
 pub use search::{
     MatchedMessage, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,
     SearchRows, ThreadSearch,

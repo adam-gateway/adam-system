@@ -39,3 +39,4 @@ import "../shared/files.cstack"
 import "common.cstack"
 
 part "projects/projects.cstack"
+part "projects/tasks.cstack"

@@ -37,6 +37,7 @@ flowchart TB
     a2amap["<b>orch-a2a-mapping</b><br/>A2A values to envelopes<br/>and idempotency keys"]
     token["<b>orch-thread-token</b><br/>the thread-tools token: HS256 JWS,<br/>claims, keys, issuer, vectors"]
     statement["<b>orch-prompt-envelope</b><br/>the person's prompt envelope: p recomputed from the request,<br/>iat window, the binding; no cryptography (ADR 0087)"]
+    signedcall["<b>orch-signed-call</b><br/>the public key a person uploads for a task, and the check of<br/>a request signed with its private half: RFC 9421 (ADR 0151)"]
     signed["<b>orch-signed-request</b><br/>the signed requests to a tool server: a COSE_Sign1 claim object,<br/>Ed25519, bound to the request, its thread and its owner (ADR 0080)"]
     leaf["<b>orch-leaf</b><br/>the orchestrator's own signing leaf (ADR 0126): the holder that renews it, readiness,<br/>and one call signed on the compact signed wire; the key stays in memory"]
     config["<b>orch-config</b><br/>the configuration file: types, JSON Schema,<br/>three-pass validation, secrets by reference"]
@@ -56,7 +57,7 @@ flowchart TB
   end
   subgraph G_SURF["Interaction surfaces: mounted by ORCH_SURFACES"]
     surfagui["<b>orch-surface-agui</b><br/>handlers of runAgent, connectThread,<br/>getAgentCapabilities, history;<br/>served as procedures by orch-rpc"]
-    surfwh["<b>orch-surface-webhook</b><br/>POST /webhooks/ci, /webhooks/github<br/>machine routes, HMAC guard"]
+    surfwh["<b>orch-surface-webhook</b><br/>POST /webhooks/ci, /webhooks/github<br/>machine routes, HMAC guard; /webhooks/tasks, signed calls"]
     surfmcp["<b>orch-surface-mcp</b><br/>/mcp, streamable HTTP, stateless<br/>machine route, bearer tokens"]
     surftt["<b>orch-surface-thread-tools</b><br/>/thread-tools/{id}/mcp, streamable HTTP, stateless<br/>machine route, HMAC token, get_ui_catalog, turn_output,<br/>ask_agent (AskTools), the relay of attached MCP servers' tools,<br/>the thread owner's own among them (ADR 0046)"]
   end

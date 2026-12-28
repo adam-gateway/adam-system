@@ -171,7 +171,7 @@ impl<P: Ports> App<P> {
     /// (which the startup refuses while people's servers are on) is still its own with them off.
     /// A person's server has no list of agents: the restriction a deployment puts on one of its
     /// servers does not apply to it.
-    pub(super) async fn checked_tools(
+    pub(crate) async fn checked_tools(
         &self,
         who: &impl Requester,
         owner: &UserId,

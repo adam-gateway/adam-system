@@ -96,8 +96,16 @@ pub(crate) fn routes<P: Ports, S: Clone + Send + Sync + 'static>(state: ApiState
 
 /// A small JSON body, read whole.
 pub(crate) async fn read<T: DeserializeOwned>(request: Request) -> ApiResult<T> {
+    read_up_to(request, MAX_BODY_BYTES).await
+}
+
+/// [`read`] of a body of at most `limit` bytes.
+pub(crate) async fn read_up_to<T: DeserializeOwned>(
+    request: Request,
+    limit: usize,
+) -> ApiResult<T> {
     require_json(&request)?;
-    let bytes = axum::body::to_bytes(request.into_body(), MAX_BODY_BYTES)
+    let bytes = axum::body::to_bytes(request.into_body(), limit)
         .await
         .map_err(|_| bad_request("the request is too large or could not be read"))?;
     serde_json::from_slice(&bytes)

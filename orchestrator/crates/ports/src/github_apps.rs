@@ -195,6 +195,18 @@ pub struct GithubEvent {
     /// The Kombi the App is for; `None` for a person's App.
     #[serde(default)]
     pub kombi: Option<String>,
+    /// What starts the person's tasks (ADR 0151); `None` when nobody who may start work did it.
+    #[serde(default)]
+    pub happened: Option<Happened>,
+}
+
+/// A happening on GitHub that somebody who may start work brought about.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Happened {
+    /// What happened.
+    pub happening: orch_core::GithubHappening,
+    /// Which one: the same for every delivery of it, to whichever App.
+    pub identity: String,
 }
 
 /// The limits per App, counted over the last hour.

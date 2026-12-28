@@ -190,6 +190,7 @@ fn event(owner: &UserId) -> GithubEvent {
         head_sha: None,
         label: None,
         kombi: Some(KOMBI.to_owned()),
+        happened: None,
     }
 }
 
