@@ -605,6 +605,9 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             if let Err(e) = self.app.settle_projects().await {
                 tracing::warn!(error = %report(&e), "the chats of shared projects could not be settled");
             }
+            if let Err(e) = self.app.go_on_in_accounts().await {
+                tracing::warn!(error = %report(&e), "the runs that an account's limit stopped could not be read");
+            }
         }
     }
 

@@ -4778,6 +4778,7 @@ name = "orch-auth-edge"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "jiff 0.2.37",
  "orch-api",
  "orch-app",
  "orch-auth-header",

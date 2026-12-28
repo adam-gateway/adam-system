@@ -329,6 +329,8 @@ impl Serialize for ThreadRecord {
             main: bool,
             #[serde(skip_serializing_if = "Option::is_none")]
             hook: Option<&'a HookOrigin>,
+            #[serde(skip_serializing_if = "Option::is_none")]
+            stopped: Option<crate::ProjectStop>,
             last_seq: i64,
             created_at: Timestamp,
             updated_at: Timestamp,
@@ -383,6 +385,7 @@ impl Serialize for ThreadRecord {
             temporary: self.temporary,
             main: self.main,
             hook: self.hook.as_ref(),
+            stopped: self.job.stopped.as_ref().map(|run| run.why),
             last_seq: self.last_seq,
             created_at: self.created_at,
             updated_at: self.updated_at,

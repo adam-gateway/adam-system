@@ -1046,6 +1046,7 @@ pub(crate) async fn start_child_session<P: Ports>(
                 msg: msg.as_str(),
                 content: &content,
                 forwarded_props: None,
+                account: orch_core::AccountMember::account_of(&principal.user),
             }),
         },
     )?;
@@ -1369,6 +1370,7 @@ pub(crate) async fn fork_thread<P: Ports>(
                     msg: msg.as_str(),
                     content: &content,
                     forwarded_props: props.as_ref(),
+                    account: orch_core::AccountMember::account_of(&principal.user),
                 }),
                 _ => None,
             };

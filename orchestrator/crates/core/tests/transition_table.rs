@@ -524,6 +524,10 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
                 // a limit's hold and stop belong to the finished job; the allowance belongs to the person
                 deferred_until: Some("2026-12-31T00:00:00Z".parse().unwrap()),
                 limit_stopped: true,
+                // the wait of the job before is over with it (ADR 0147)
+                stopped: Some(orch_core::StoppedRun::new(
+                    orch_core::ProjectStop::MemberLimit,
+                )),
                 rests_idle: true,
                 sandbox_caps: None,
                 unproven: None,

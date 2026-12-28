@@ -1075,6 +1075,7 @@ impl ThreadStore for RacyStore {
             -> Result<(), StoreError>;
         forget_purge_owner(owner: &orch_core::UserId) -> Result<(), StoreError>;
         redact_events(thread: orch_core::ThreadId, events: &[(i64, orch_core::EventBody)]) -> Result<(), StoreError>;
+        stopped_account_threads(after: Option<orch_core::ThreadId>, limit: u32) -> Result<Vec<orch_core::ThreadId>, StoreError>;
         unsettled_project_threads(after: Option<orch_core::ThreadId>, limit: u32) -> Result<Vec<orch_core::ThreadId>, StoreError>;
         finish_purge(thread: ThreadId) -> Result<(), StoreError>;
         purges_pending() -> Result<u64, StoreError>;
