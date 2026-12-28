@@ -401,6 +401,10 @@ impl From<TransitionError> for AppError {
                 "session_closed",
                 "this helper session is closed and takes no more messages",
             ),
+            TransitionError::SessionAgentOnly => AppError::blocked(
+                "session_agent_only",
+                "only the agent that started this helper session writes to it",
+            ),
             TransitionError::SessionClosesOnStop => AppError::arrangement("session_closes_on_stop"),
             TransitionError::ChildMentions => AppError::arrangement("child_mentions"),
             TransitionError::NotAChild => AppError::arrangement("not_child_thread"),
@@ -596,6 +600,7 @@ mod tests {
     fn what_the_core_refuses_with_a_code_keeps_the_code_a_client_acts_on() {
         for (refusal, code) in [
             (TransitionError::SessionClosed, "session_closed"),
+            (TransitionError::SessionAgentOnly, "session_agent_only"),
             (TransitionError::StopPending, "stop_pending"),
             (
                 TransitionError::SessionClosesOnStop,

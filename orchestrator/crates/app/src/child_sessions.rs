@@ -497,6 +497,7 @@ impl<P: Ports> App<P> {
                 .collect(),
             keep_open: ledger.keep_open,
             by: observed.by,
+            agent_only: Some(ledger.agent_only),
             state: ledger.state,
             closing: ledger.closing,
             round: Some(RoundReport {

@@ -1370,6 +1370,10 @@ pub enum TransitionError {
     /// The session this thread is closed and takes nothing more (ADR 0072, S3). Nothing was written.
     #[error("this helper session is closed and takes no more messages")]
     SessionClosed,
+    /// A person's message to a session only the agent that started it writes to, which waits for no answer of
+    /// theirs. Nothing was written.
+    #[error("only the agent that started this helper session writes to it")]
+    SessionAgentOnly,
     /// Stop & send on a session that closes when its round ends: stopping the round is its end
     /// (ADR 0072, S3). Nothing was written.
     #[error("a session that closes when done closes when its round is stopped")]
@@ -1455,7 +1459,9 @@ impl Classify for TransitionError {
             | TransitionError::ApprovalOfHelper
             | TransitionError::ApprovalInvalid(_)
             | TransitionError::NotAChild => ErrorClass::Invalid,
-            TransitionError::SessionClosed => ErrorClass::Rejected,
+            TransitionError::SessionClosed | TransitionError::SessionAgentOnly => {
+                ErrorClass::Rejected
+            }
             TransitionError::ChildSessionRefused(why) => match why {
                 SessionRefusal::LedgerFull | SessionRefusal::TooManyStarts => ErrorClass::Rejected,
                 SessionRefusal::Malformed | SessionRefusal::ChildThread => ErrorClass::Invalid,
@@ -2549,7 +2555,12 @@ fn decide(
             }
             _ => false,
         };
-        child_sessions::admits_message(job, matches!(input, Input::StopAndSend { .. }), mentions)?;
+        child_sessions::admits_message(
+            state,
+            job,
+            matches!(input, Input::StopAndSend { .. }),
+            mentions,
+        )?;
     }
     // Text is never read as an approval once the client showed the ask as one (ADR 0135): while
     // the job holds a call for the person's yes, a message, a steer and a Stop & send are refused.
@@ -4658,6 +4669,7 @@ mod tests {
             TransitionError::ChildSessionRefused(SessionRefusal::TooManyStarts),
             TransitionError::ChildSessionRefused(SessionRefusal::ChildThread),
             TransitionError::SessionClosed,
+            TransitionError::SessionAgentOnly,
             TransitionError::SessionClosesOnStop,
             TransitionError::ChildMentions,
             TransitionError::NotAChild,
@@ -4691,7 +4703,9 @@ mod tests {
                 | TransitionError::ApprovalInvalid(_)
                 | TransitionError::ApprovalOfHelper
                 | TransitionError::NotAChild => ErrorClass::Invalid,
-                TransitionError::SessionClosed => ErrorClass::Rejected,
+                TransitionError::SessionClosed | TransitionError::SessionAgentOnly => {
+                    ErrorClass::Rejected
+                }
                 TransitionError::AskRefused(AskRefusal::TaskOver) => ErrorClass::Rejected,
                 TransitionError::AskRefused(_) => ErrorClass::Invalid,
                 TransitionError::ChildSessionRefused(

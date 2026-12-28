@@ -122,6 +122,7 @@ mod pick;
 mod prompt_statement;
 mod releases;
 mod schedules;
+mod stream_item;
 mod thread_tools;
 mod trusted;
 mod uploads;

@@ -399,6 +399,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
         session: "s0".into(),
         agent: "planner".into(),
         keep_open: true,
+        agent_only: false,
         state: orch_core::SessionState::Idle,
         closing: false,
         followed: 1,

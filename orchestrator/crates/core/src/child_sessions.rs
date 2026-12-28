@@ -370,6 +370,10 @@ pub struct SessionReport {
     /// Who started it, when the report says.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<SessionBy>,
+    /// Whether only the agent that started the session writes to it, so a person cannot; `None` when the report
+    /// does not say (an agent of before the session's `mode`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent_only: Option<bool>,
     /// The session's state now.
     pub state: SessionState,
     /// A close waits for the open round to end.
@@ -544,6 +548,10 @@ pub struct ChildLedger {
     pub agent: String,
     /// Whether the session goes idle after a round.
     pub keep_open: bool,
+    /// Only the agent that started the session writes to it: a person's message is refused, except the answer to
+    /// a round that waits for one. As last said by a report; `false` until one says it.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub agent_only: bool,
     /// The session's state as last reported.
     pub state: SessionState,
     /// A close waits for the open round to end.
@@ -938,6 +946,7 @@ pub fn start_child_for(
             session: report.session.clone(),
             agent: report.agent.clone(),
             keep_open: report.keep_open,
+            agent_only: report.agent_only.unwrap_or(false),
             state: report.state,
             closing: report.closing,
             followed: round.as_ref().map_or(0, |(n, _)| *n),
@@ -1049,6 +1058,9 @@ pub(crate) fn said(
         }
     }
     child.keep_open = report.keep_open;
+    if let Some(agent_only) = report.agent_only {
+        child.agent_only = agent_only;
+    }
     if !report.agent.is_empty() {
         child.agent.clone_from(&report.agent);
     }
@@ -1128,14 +1140,23 @@ pub(crate) fn said(
 
 /// What a person's message to a session's thread is allowed by the session (`UserMessage`,
 /// `StopAndSend`, `UiAction`): a closed session takes none, and a session that closes when its
-/// round ends cannot be stopped to send (`stop`), because the stop is its end. A helper cannot ask
-/// other agents, so a message that `mentions` any is refused (decision 5).
-pub(crate) fn admits_message(job: &Job, stop: bool, mentions: bool) -> Result<(), TransitionError> {
+/// round ends cannot be stopped to send (`stop`), because the stop is its end. A session only its agent
+/// writes to takes a person's message only as the answer to a round that waits for them (`Blocked`). A helper
+/// cannot ask other agents, so a message that `mentions` any is refused (decision 5).
+pub(crate) fn admits_message(
+    state: ThreadState,
+    job: &Job,
+    stop: bool,
+    mentions: bool,
+) -> Result<(), TransitionError> {
     let Some(child) = &job.child else {
         return Ok(());
     };
     if child.state == SessionState::Closed {
         return Err(TransitionError::SessionClosed);
+    }
+    if child.agent_only && state != ThreadState::Blocked {
+        return Err(TransitionError::SessionAgentOnly);
     }
     if mentions {
         return Err(TransitionError::ChildMentions);

@@ -285,6 +285,7 @@ fn an_answer_on_a_helper_sessions_thread_is_refused() {
         session: "s-1".into(),
         agent: "planner".into(),
         keep_open: true,
+        agent_only: false,
         state: SessionState::Idle,
         closing: false,
         followed: 1,
