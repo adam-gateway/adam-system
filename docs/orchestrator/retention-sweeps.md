@@ -2,7 +2,7 @@
 
 Back to [the orchestrator](../orchestrator.md). The `worker` role runs the sweeps (ADR 0094); `control-plane` runs none.
 
-- **Orphan sweep:** unnamed objects older than `retention.orphanFilesDays`.
+- **Orphan sweep:** unnamed objects older than `retention.orphanFilesDays`, and [person files](../api/files.md) that old whose thread does not exist (a device's own chat, a draft nobody sent).
 - **File age sweep:** files of a thread idle past `retention.filesDays`, when a store is set and `retention.files` is not `bucket`. With `bucket` it needs an enabled bucket lifecycle rule, or refuses to start. It removes only files kept over an hour before it marks the thread, so a resumed thread keeps what it writes.
 - **Journal sweep** (`agent-local` only): finished runs older than `retention.agentJournalDays`.
 - **Agent copy sweep** (`retention.agentCopies` only): has agents erase [their copies of deleted threads](../api/config/data/retention-agent-copies.md).
@@ -18,7 +18,7 @@ One counter on `/metrics`: `retention_removed_total{class}`. `class` is its only
 | `inbox`, `watches` | finished inbox rows; watches of idle threads | `retention.inboxDays` |
 | `agent_journal` | finished local-agent runs | `retention.agentJournalDays` |
 | `files_by_age` | objects of idle threads | `retention.filesDays` |
-| `orphan_files` | unnamed objects | `retention.orphanFilesDays` |
+| `orphan_files` | unnamed objects; person files of no thread | `retention.orphanFilesDays` |
 | `answer_reports` | [reports on an answer](../api/answer-reports.md), after 90 days | fixed |
 | `safety_stops` | records of [safety stops](../api/safety-stops.md), after 90 days | fixed |
 
