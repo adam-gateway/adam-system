@@ -125,6 +125,8 @@ pub async fn require_agent_signature(
         request_signature: Some(signature),
         stream_header: None,
         content_type: None,
+        // Only the short form of a signed body signs it, and no such body is taken here.
+        contract: None,
         has_body: true,
         content_length,
     };

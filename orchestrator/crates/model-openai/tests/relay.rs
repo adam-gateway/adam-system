@@ -49,6 +49,10 @@ fn unsign(headers: &HeaderMap, body: &[u8]) -> Option<Vec<u8>> {
     let max = 16 << 20;
     let expect = Expect {
         media_type: "application/vnd.another.cose+cbor-seq; v=1",
+        // Signed by the short form only, which nothing here sends.
+        audience: "",
+        query: None,
+        contract: None,
         method: "POST",
         path: PATH,
         now: jiff::Timestamp::now().as_second(),

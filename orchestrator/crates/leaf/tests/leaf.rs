@@ -15,6 +15,10 @@ const URL: &str = "http://gateway.test/openai/v1/responses?ignored=1";
 fn expect<'a>() -> Expect<'a> {
     Expect {
         media_type: MEDIA,
+        // Signed by the short form only, which nothing here sends.
+        audience: "",
+        query: None,
+        contract: None,
         method: "POST",
         path: "/openai/v1/responses",
         now: jiff::Timestamp::now().as_second(),
