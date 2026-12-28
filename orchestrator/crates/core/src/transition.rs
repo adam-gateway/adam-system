@@ -2145,11 +2145,8 @@ pub fn transition(
             ..
         }
     );
-    if state != ThreadState::Blocked
-        && !says_why
-        && let Some(chat) = &mut job.project
-    {
-        chat.stopped = None;
+    if state != ThreadState::Blocked && !says_why {
+        job.forget_stopped();
     }
     // A hold explains a `blocked` thread; a thread that is anything else has none.
     match state {
@@ -3804,6 +3801,8 @@ fn agent_input(
         AgentUpdate::ProjectStopped { why } => {
             if let Some(chat) = &mut job.project {
                 chat.stopped = Some(crate::StoppedRun::new(*why));
+            } else if why.is_an_accounts() {
+                job.stopped = Some(crate::StoppedRun::new(*why));
             }
             Ok((state, vec![]))
         }

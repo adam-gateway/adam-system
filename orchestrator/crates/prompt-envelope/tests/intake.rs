@@ -60,6 +60,7 @@ fn received(content: &serde_json::Value) -> Received<'_> {
         msg: "m-1",
         content,
         forwarded_props: None,
+        account: None,
     }
 }
 

@@ -3,6 +3,8 @@
 //! The array is deterministic CBOR (shortest heads, definite lengths): `agent`, `msg` and `thread`
 //! are text strings, the two hashes are 32-byte byte strings, in that order. Each hash is the
 //! SHA-256 of the RFC 8785 form of the request's JSON as it arrived ([`crate::hash_of`]). The CBOR
+//! A prompt that an account of several members pays for names it as a sixth item (ADR-AG-0014): a reader that knows five
+//! refuses it, so nothing is charged to the person by mistake. The
 //! array is the **preimage**: the orchestrator recomputes `p` from the request, compares it with the
 //! envelope's attached payload, and forwards the preimage (the *binding*) so that the gateway can
 //! check `SHA-256(binding) == p` and read the thread and message out of it.
@@ -26,6 +28,9 @@ pub struct Received<'a> {
     pub content: &'a Value,
     /// The run's `forwardedProps`; `None` or JSON `null` when it has none.
     pub forwarded_props: Option<&'a Value>,
+    /// The account of several members that pays (ADR 0147): who the request came for, as the edge checked it, and never what
+    /// the request says. `None` for a person's own.
+    pub account: Option<&'a str>,
 }
 
 /// The CBOR preimage of `p`.
@@ -69,12 +74,15 @@ impl Binding {
     /// The preimage of the request.
     pub fn of(received: &Received<'_>) -> Self {
         let mut out = Vec::with_capacity(160);
-        head(&mut out, 4, 5);
+        head(&mut out, 4, if received.account.is_some() { 6 } else { 5 });
         text(&mut out, received.agent);
         hash(&mut out, &hash_of(received.content));
         text(&mut out, received.msg);
         hash(&mut out, &props_hash(received.forwarded_props));
         text(&mut out, received.thread);
+        if let Some(account) = received.account {
+            text(&mut out, account);
+        }
         Self(out)
     }
 

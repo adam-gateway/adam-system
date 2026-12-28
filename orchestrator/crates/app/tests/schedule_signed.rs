@@ -187,6 +187,7 @@ async fn each_firing_carries_the_statement_bound_to_its_own_message() {
             msg: &message.expect("the message has the id the binding names"),
             content: &json!(PROMPT),
             forwarded_props: None,
+            account: None,
         });
         let binding = signed.binding.unwrap();
         assert_eq!(binding.as_str(), expected.to_b64u());

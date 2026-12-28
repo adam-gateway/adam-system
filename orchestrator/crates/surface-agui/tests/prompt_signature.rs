@@ -246,6 +246,7 @@ async fn a_binding_over_1_kib_is_refused_with_400_before_anything_is_written() {
         msg: &long,
         content: &body["resume"][0]["payload"],
         forwarded_props: None,
+        account: None,
     });
     let envelope = cose(now(), over.p());
     let sends = h.agent.sends().len();
@@ -395,6 +396,7 @@ async fn a_signing_clients_resolved_resume_is_checked_over_its_payload_and_inter
         msg: "int-3",
         content: &body["resume"][0]["payload"],
         forwarded_props: None,
+        account: None,
     });
     // an envelope over the transcript's message is not over the answer
     let wrong = envelope_for("plain", &body, now());
@@ -441,6 +443,7 @@ async fn the_first_resolved_answer_with_text_is_signed_whatever_its_interrupt_st
             msg,
             content: &body["resume"][index]["payload"],
             forwarded_props: None,
+            account: None,
         })
     };
     // the open answer's own hash is not the one the client signs
@@ -533,6 +536,7 @@ async fn a_helper_start_is_checked_over_the_parent_the_helper_the_id_and_the_tex
         msg: HELPER_REQUEST_ID,
         content: &text,
         forwarded_props: None,
+        account: None,
     });
     let envelope = cose(now(), preimage.p());
     let r = start_helper(&h, &parent, Some(&envelope)).await;

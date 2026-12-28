@@ -12,6 +12,11 @@
 //! - `x-edge-verified` other than `1`, a missing, blank or oversized `x-edge-sub`, one with a control
 //!   character, an `x-account-id` that is not the same value: [`AuthError::Invalid`].
 //!
+//! **An account of several members** ([`EdgeAuth::with_accounts`], off by default, ADR 0147). The edge stamps it as
+//! `x-account-id` after it checked that the person is a member. `user` is then the key of that member
+//! ([`AccountMember::owner`]) and `subject` stays the person's. It holds for a minute, so an open stream ends and the next
+//! request is checked again. An API key never acts for an account.
+//!
 //! **An API key** ([`EdgeAuth::with_keys`], off by default, ADR 0141). The edge stamps `x-edge-kind: key`, the key's id as
 //! `x-api-key-id` and its scopes as `x-edge-scope`, and no device. The principal is then the person **cut** to what the
 //! key's scopes about chats need, with [`Principal::edge_key`]. A stamp that names a key in part, or a key with no such
@@ -24,7 +29,8 @@
 //! of another shape, is absent; this is the only authenticator that sets it), and `roles` are the ones of `x-edge-roles` when
 //! the edge stamps it (it does not yet), else empty, so the deployment's `auth.defaultRole` applies. It never runs out; the lifetime of a stream bounds it.
 
-use orch_core::{EdgeClient, EdgeKey, EdgeKeyId, EdgeKeyScope, UserId};
+use jiff::{SignedDuration, Timestamp};
+use orch_core::{AccountMember, EdgeClient, EdgeKey, EdgeKeyId, EdgeKeyScope, UserId};
 use orch_ports::{AuthError, Authenticator, Credentials, EdgeCredentials, Principal, Role};
 
 /// The longest subject taken: the identity provider's `sub` is at most 255 bytes (OIDC Core 2.).
@@ -37,7 +43,12 @@ const MAX_KIND_BYTES: usize = 64;
 #[derive(Debug, Clone, Copy, Default)]
 pub struct EdgeAuth {
     keys: bool,
+    accounts: bool,
 }
+
+/// How long a request made for an account of several members may stay open. The edge checked the membership when the
+/// request came, and nobody checks it while a stream runs: so the stream ends, and the next one is checked again.
+const MEMBER_FOR: SignedDuration = SignedDuration::from_secs(60);
 
 /// The kind the edge stamps on a request made with an API key.
 const KEY_KIND: &str = "key";
@@ -51,7 +62,13 @@ impl EdgeAuth {
     /// Whether a request the edge admitted by an API key is let in.
     #[must_use]
     pub fn with_keys(self, keys: bool) -> Self {
-        EdgeAuth { keys }
+        EdgeAuth { keys, ..self }
+    }
+
+    /// Whether a person may act for an account of several members (ADR 0147).
+    #[must_use]
+    pub fn with_accounts(self, accounts: bool) -> Self {
+        EdgeAuth { accounts, ..self }
     }
 }
 
@@ -115,7 +132,30 @@ fn key(stamp: &EdgeCredentials<'_>, accepted: bool) -> Result<Option<EdgeKey>, A
     Ok(Some(EdgeKey { id, scopes }))
 }
 
-fn check(stamp: &EdgeCredentials<'_>, keys: bool) -> Result<Principal, AuthError> {
+/// Who the request is for: the person, or the person in the account the edge says they act for.
+fn user(stamp: &EdgeCredentials<'_>, sub: &str, accounts: bool) -> Result<UserId, AuthError> {
+    let person = UserId::new(sub);
+    if AccountMember::is_key(&person) {
+        return Err(AuthError::invalid_edge(
+            "the edge identity names no usable subject",
+        ));
+    }
+    let Some(account) = stamp.account_id.map(str::trim).filter(|id| *id != sub) else {
+        return Ok(person);
+    };
+    // Own models rely on this too (ADR 0137): the gateway cannot tell an organisation's account from a person's, and a key
+    // of a member owns no model key.
+    if !accounts || stamp.kind == Some(KEY_KIND) || stamp.api_key.is_some() {
+        return Err(AuthError::invalid_edge(
+            "the edge identity names two different subjects",
+        ));
+    }
+    AccountMember::new(account, &person)
+        .map(|member| member.owner())
+        .ok_or_else(|| AuthError::invalid_edge("the edge identity names no usable account"))
+}
+
+fn check(stamp: &EdgeCredentials<'_>, keys: bool, accounts: bool) -> Result<Principal, AuthError> {
     if !stamp.is_stamped() {
         return Err(AuthError::invalid_edge(
             "the request carries no edge identity",
@@ -130,16 +170,8 @@ fn check(stamp: &EdgeCredentials<'_>, keys: bool) -> Result<Principal, AuthError
         .sub
         .and_then(|sub| clean(sub, MAX_SUB_BYTES))
         .ok_or_else(|| AuthError::invalid_edge("the edge identity names no usable subject"))?;
-    // A person acts as themselves and as no other account. Own models rely on this (ADR 0137): the gateway cannot tell an
-    // organisation's account from a person's, so whoever lets organisations in here must first refuse own picks for them
-    // in `resolve_pick` (`orch-app`).
-    if let Some(account) = stamp.account_id
-        && account.trim() != sub
-    {
-        return Err(AuthError::invalid_edge(
-            "the edge identity names two different subjects",
-        ));
-    }
+    let user = user(stamp, sub, accounts)?;
+    let for_an_account = AccountMember::is_key(&user);
     // Roles the edge stamped, when it does; none otherwise, and the deployment's `auth.defaultRole`
     // applies. A stamp is never read as more than it says: a roles header that is malformed is a 401.
     let roles = match stamp.roles {
@@ -164,13 +196,16 @@ fn check(stamp: &EdgeCredentials<'_>, keys: bool) -> Result<Principal, AuthError
         }),
         key_id: None,
         edge_key,
-        ..Principal::of(UserId::new(sub))
+        expires_at: for_an_account
+            .then(|| Timestamp::now().saturating_add(MEMBER_FOR).ok())
+            .flatten(),
+        ..Principal::of(user)
     })
 }
 
 impl Authenticator for EdgeAuth {
     async fn authenticate(&self, credentials: &Credentials<'_>) -> Result<Principal, AuthError> {
-        check(&credentials.edge, self.keys)
+        check(&credentials.edge, self.keys, self.accounts)
     }
 }
 
@@ -341,6 +376,57 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_member_of_an_account_is_the_person_there_and_only_for_a_minute() {
+        let auth = auth().with_accounts(true);
+        let run = async |edge: EdgeCredentials<'static>| {
+            auth.authenticate(&Credentials {
+                edge,
+                ..Credentials::default()
+            })
+            .await
+        };
+        let member = run(EdgeCredentials {
+            account_id: Some("team-1"),
+            ..stamp("4F2A-Sub")
+        })
+        .await
+        .unwrap();
+        assert_eq!(member.user.as_str(), "account:team-1:4f2a-sub");
+        assert_eq!(member.subject.as_deref(), Some("4F2A-Sub"));
+        let left = member.expires_at.unwrap().duration_since(Timestamp::now());
+        assert!(left > SignedDuration::from_secs(50) && left <= MEMBER_FOR);
+
+        // one's own account is as it was
+        let own = run(stamp("s")).await.unwrap();
+        assert_eq!(own.user.as_str(), "s");
+        assert!(own.expires_at.is_none());
+
+        for bad in [
+            EdgeCredentials {
+                account_id: Some(""),
+                ..stamp("s")
+            },
+            EdgeCredentials {
+                account_id: Some("Team"),
+                ..stamp("s")
+            },
+            EdgeCredentials {
+                account_id: Some("a:b"),
+                ..stamp("s")
+            },
+            // a key never acts for an account
+            EdgeCredentials {
+                account_id: Some("team-1"),
+                ..key_stamp(Some("key_a1"), Some("chats:read"))
+            },
+            // nobody signs in under the key of a member
+            stamp("account:team-1:s"),
+        ] {
+            assert!(run(bad).await.is_err(), "{bad:?}");
+        }
+    }
+
+    #[tokio::test]
     async fn a_kind_the_stamp_does_not_say_is_the_no_client_sentinel() {
         for kind in [None, Some(""), Some("a b"), Some("ph\none")] {
             let principal = run(EdgeCredentials { kind, ..stamp("s") }).await.unwrap();
@@ -412,7 +498,7 @@ mod tests {
     #[tokio::test]
     async fn a_key_is_the_person_cut_to_the_keys_scopes() {
         let edge = key_stamp(Some("key_a1"), Some("models chats:read chats:delete"));
-        let principal = check(&edge, true).unwrap();
+        let principal = check(&edge, true, false).unwrap();
         assert_eq!(principal.user.as_str(), "s");
         let key = principal.edge_key.unwrap();
         assert_eq!(key.id.as_str(), "key_a1");
@@ -439,7 +525,7 @@ mod tests {
             scope: Some("chats:read"),
             ..stamp("s")
         };
-        let person = check(&person, true).unwrap();
+        let person = check(&person, true, false).unwrap();
         assert!(person.edge_key.is_none() && person.key_scopes.is_none());
     }
 
@@ -447,7 +533,7 @@ mod tests {
     async fn a_key_is_refused_while_they_are_off_and_when_it_is_not_whole() {
         let good = key_stamp(Some("key_a1"), Some("chats:read"));
         assert!(run(good).await.is_err(), "off by default");
-        assert!(check(&good, true).is_ok());
+        assert!(check(&good, true, false).is_ok());
         for bad in [
             key_stamp(None, Some("chats:read")),
             key_stamp(Some(""), Some("chats:read")),
@@ -461,8 +547,8 @@ mod tests {
             },
             EdgeCredentials { kind: None, ..good },
         ] {
-            assert!(check(&bad, true).is_err(), "{bad:?}");
-            assert!(check(&bad, false).is_err(), "{bad:?}");
+            assert!(check(&bad, true, false).is_err(), "{bad:?}");
+            assert!(check(&bad, false, false).is_err(), "{bad:?}");
         }
     }
 

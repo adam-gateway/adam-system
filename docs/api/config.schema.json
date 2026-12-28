@@ -287,6 +287,10 @@
       "additionalProperties": false,
       "description": "Authentication and what a person may do (ADR 0033).",
       "properties": {
+        "accounts": {
+          "description": "Whether a person may act for an account of several members (ADR 0147): the edge checks the membership and stamps the account as `x-account-id`. What a person does there is kept apart from their own, and the account pays for it. Off by default: such a request is then a 401. Only with a mode that reads the edge's stamp.",
+          "type": "boolean"
+        },
         "browser": {
           "$ref": "#/$defs/AuthBrowser",
           "description": "How the web signs a person in by itself (ADR 0054): its public client of the issuer, served at `GET /api/public/auth` so that the web needs no configuration of its own. Absent (the default), that route is a 404 and the web keeps the edge's cookie. Needs a mode that reads tokens and `dpop`, since the web's tokens are bound to its key."

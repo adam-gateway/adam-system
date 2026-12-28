@@ -27,6 +27,7 @@
 //! let content = json!("Run the tests again.");
 //! let received = Received {
 //!     thread: "thread-1", agent: "adam", msg: "msg-1", content: &content, forwarded_props: None,
+//!     account: None,
 //! };
 //! let binding = Binding::of(&received);
 //! assert_eq!(binding.p(), Binding::of(&received).p());

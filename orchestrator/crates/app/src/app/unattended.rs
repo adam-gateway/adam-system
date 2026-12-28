@@ -101,6 +101,7 @@ impl<P: Ports> App<P> {
             thread,
             &spec.agent,
             &spec.prompt,
+            owner,
         )))
     }
 
@@ -130,7 +131,7 @@ impl<P: Ports> App<P> {
         let statement = self
             .unattended_statement(owner, &key, self.ports().clock().now())
             .await?;
-        Ok(statement.map(|statement| self.unsigned(statement, thread, agent, text)))
+        Ok(statement.map(|statement| self.unsigned(statement, thread, agent, text, owner)))
     }
 
     fn unsigned(
@@ -139,6 +140,7 @@ impl<P: Ports> App<P> {
         thread: ThreadId,
         agent: &AgentId,
         text: &str,
+        owner: &UserId,
     ) -> Unsigned {
         let message_id = self.ports().ids().new_id().to_string();
         let content = serde_json::Value::from(text);
@@ -148,6 +150,8 @@ impl<P: Ports> App<P> {
             msg: &message_id,
             content: &content,
             forwarded_props: None,
+            // no statement can name an account yet (ADR 0147), so the gateway refuses the run: the person never pays for it
+            account: orch_core::AccountMember::account_of(owner),
         });
         Unsigned {
             message_id,

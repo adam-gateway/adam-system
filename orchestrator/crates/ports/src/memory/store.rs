@@ -1928,6 +1928,30 @@ impl ThreadStore for MemoryStore {
         })
     }
 
+    async fn stopped_account_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        self.inner.with(|inner| {
+            let mut found: Vec<ThreadId> = inner
+                .threads
+                .values()
+                .map(|t| &t.record)
+                .filter(|r| {
+                    orch_core::AccountMember::is_key(&r.owner)
+                        && after.is_none_or(|after| r.id > after)
+                        && r.state == orch_core::ThreadState::Blocked
+                        && r.job.stopped.is_some()
+                })
+                .map(|r| r.id)
+                .collect();
+            found.sort();
+            found.truncate(limit as usize);
+            Ok(found)
+        })
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         self.inner
             .with(|state| state.purges.retain(|p| p.thread != thread));
