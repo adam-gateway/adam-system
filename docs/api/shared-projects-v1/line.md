@@ -15,7 +15,7 @@ The agent of a line gets two [thread tools](../thread-tools-v1/the-tools-team.md
 
 `project_chats` puts first the chats whose title or description shares words with the query. The newest others fill what is left. It compares the 1,000 newest chats the person can read. A chat whose agent left the project is not listed.
 
-`next` tells the agent to call `project_propose` now, when the person needs something done, and to answer from the list when they only asked what is there. A small model that has the list tends to describe a place in words, and then the person has no card to tap.
+When the person needs something done, `next` tells the agent to call `project_propose` now. When they only asked what is there, it tells it to answer from the list. A small model that has the list tends to describe a place in words, and then the person has no card to tap.
 
 ## What a trick in a title cannot do
 
