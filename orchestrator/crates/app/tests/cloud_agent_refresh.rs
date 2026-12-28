@@ -40,6 +40,7 @@ fn rig() -> Rig {
         kinds: [CloudAgentKind::Folder].into(),
         models: ["m1".to_owned()].into(),
         tool_servers: ["websearch".to_owned()].into(),
+        github: Default::default(),
         per_agent_tool_servers: Default::default(),
         skills: SkillLimits::default(),
     };

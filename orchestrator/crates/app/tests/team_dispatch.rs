@@ -478,6 +478,7 @@ mod own_model {
                 skills: Vec::new(),
                 role: None,
                 tool_bindings: None,
+                github: None,
                 removed_github_call: orch_core::IgnoredKey,
             },
             at(),

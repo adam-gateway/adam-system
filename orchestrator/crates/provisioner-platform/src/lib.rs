@@ -37,7 +37,8 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
 use orch_core::{
-    AccountId, BoxError, CloudAgentForm, CloudAgentId, CloudAgentKind, CloudAgentState,
+    AccountId, BoxError, CloudAgentForm, CloudAgentGithub, CloudAgentId, CloudAgentKind,
+    CloudAgentState,
 };
 use orch_ports::{
     AgentKind, AgentOwner, AgentProvisioner, AgentState, BlockedReason, Clock, CloudAgentRecord,
@@ -874,6 +875,31 @@ fn cloud_error(e: ProvisionError) -> CloudAgentsError {
     }
 }
 
+/// Writes what the person lets the agent do on GitHub over what the deployment's form says. A deployment that gives the kind
+/// no GitHub gives none here either, whatever the person's form asks.
+fn github_of(agent: &mut serde_json::Map<String, Value>, form: &CloudAgentForm) {
+    let Some(level) = form.github else {
+        return;
+    };
+    match form.kind {
+        CloudAgentKind::Folder => {
+            if !agent.contains_key("githubAccess") {
+                return;
+            }
+            if level == CloudAgentGithub::Off {
+                agent.remove("githubAccess");
+            } else {
+                agent.insert("githubAccess".into(), json!(level.as_str()));
+            }
+        }
+        CloudAgentKind::Coder => {
+            if level == CloudAgentGithub::Off {
+                agent.insert("githubAccount".into(), json!("none"));
+            }
+        }
+    }
+}
+
 /// The slug of a problem body (`urn:vymalo:agents:problem:<slug>`).
 fn slug_of(body: &Value) -> Option<&str> {
     body.get("type")?
@@ -941,6 +967,7 @@ impl PlatformProvisioner {
             .as_object_mut()
             .ok_or(CloudAgentsError::Invalid)?;
         agent.insert("kind".into(), json!(form.kind.as_str()));
+        github_of(agent, form);
         let files = agent
             .entry("files")
             .or_insert_with(|| json!({}))

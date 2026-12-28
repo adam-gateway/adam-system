@@ -125,6 +125,57 @@ impl CloudAgentRole {
     }
 }
 
+/// What a cloud agent may do with the GitHub of its person, lowest first. Closed (ADR 0004). No level merges, deletes or
+/// changes the settings of a repository, and only the person's own messages use it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CloudAgentGithub {
+    /// No GitHub.
+    Off,
+    /// Read repositories, issues and pull requests.
+    Read,
+    /// Also change them, each change after the person's yes.
+    Ask,
+    /// The same with no question.
+    Write,
+}
+
+impl CloudAgentGithub {
+    /// Every level.
+    pub const ALL: [CloudAgentGithub; 4] = [
+        CloudAgentGithub::Off,
+        CloudAgentGithub::Read,
+        CloudAgentGithub::Ask,
+        CloudAgentGithub::Write,
+    ];
+
+    /// The wire spelling.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            CloudAgentGithub::Off => "off",
+            CloudAgentGithub::Read => "read",
+            CloudAgentGithub::Ask => "ask",
+            CloudAgentGithub::Write => "write",
+        }
+    }
+
+    /// The level `name` spells exactly.
+    pub fn parse(name: &str) -> Option<CloudAgentGithub> {
+        CloudAgentGithub::ALL
+            .into_iter()
+            .find(|l| l.as_str() == name)
+    }
+
+    /// The levels an agent of `kind` can be held to. A coder pushes from its own computer and never asks, so it has its
+    /// person's GitHub or none.
+    pub const fn levels(kind: CloudAgentKind) -> &'static [CloudAgentGithub] {
+        match kind {
+            CloudAgentKind::Folder => &CloudAgentGithub::ALL,
+            CloudAgentKind::Coder => &[CloudAgentGithub::Off, CloudAgentGithub::Write],
+        }
+    }
+}
+
 /// A key of a form that release 0.52.0 wrote and later releases ignore. It reads from a stored row or a request and
 /// is never written back, so a row that holds it, or a client that still sends it, keeps working.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -246,6 +297,10 @@ pub struct CloudAgentForm {
     /// on an edit: what the agent has is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tool_bindings: Option<BTreeMap<String, String>>,
+    /// What it may do with its person's GitHub. Absent: what the deployment's form of the kind says, now and after a change
+    /// of it. Absent on an edit: what the agent has is kept. Where the deployment offers no GitHub it has no effect.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub github: Option<CloudAgentGithub>,
     /// The setting `githubCall` of release 0.52.0, removed: every call from GitHub is a GitHub run now. A form that
     /// names it is read and the word is dropped; it is never written.
     #[serde(default, rename = "githubCall", skip_serializing)]
@@ -278,6 +333,7 @@ impl CloudAgentForm {
     pub fn over(mut self, current: &CloudAgentForm) -> Self {
         self.role = self.role.or(current.role);
         self.tool_bindings = self.tool_bindings.or_else(|| current.tool_bindings.clone());
+        self.github = self.github.or(current.github);
         self
     }
 
@@ -425,6 +481,20 @@ impl Default for SkillLimits {
     }
 }
 
+impl CloudAgentOffer {
+    /// What an agent of `kind` whose form says `asked` may do with its person's GitHub; `None` when the deployment gives
+    /// the kind no GitHub.
+    pub fn github_of(
+        &self,
+        kind: CloudAgentKind,
+        asked: Option<CloudAgentGithub>,
+    ) -> Option<CloudAgentGithub> {
+        self.github
+            .get(&kind)
+            .map(|initial| asked.unwrap_or(*initial))
+    }
+}
+
 /// What the deployment offers a form: the kinds it makes, its models and its tool servers, by id.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct CloudAgentOffer {
@@ -437,6 +507,8 @@ pub struct CloudAgentOffer {
     /// Those of [`tool_servers`](Self::tool_servers) that have one address per agent, for which a form may
     /// hold a binding.
     pub per_agent_tool_servers: BTreeSet<String>,
+    /// The kinds whose deployment's form gives an agent its person's GitHub, and what one that says nothing may do there.
+    pub github: BTreeMap<CloudAgentKind, CloudAgentGithub>,
     /// The limits of a form's skills.
     pub skills: SkillLimits,
 }
@@ -568,6 +640,12 @@ pub fn check_form(form: &CloudAgentForm, offer: &CloudAgentOffer) -> Result<(), 
             continue;
         };
         issues.push(FormIssue::new(format!("toolBindings[{id}]"), rule));
+    }
+    if form
+        .github
+        .is_some_and(|level| !CloudAgentGithub::levels(form.kind).contains(&level))
+    {
+        issues.push(FormIssue::new("github", FormRule::NotOffered));
     }
     check_skills(&form.skills, &offer.skills, &mut issues);
     if issues.is_empty() {
@@ -943,6 +1021,7 @@ mod tests {
             models: ["m1".to_owned()].into(),
             tool_servers: ["websearch".to_owned()].into(),
             per_agent_tool_servers: Default::default(),
+            github: BTreeMap::from([(CloudAgentKind::Folder, CloudAgentGithub::Write)]),
             skills: SkillLimits::default(),
         }
     }
@@ -958,6 +1037,7 @@ mod tests {
             skills: Vec::new(),
             role: None,
             tool_bindings: None,
+            github: None,
             removed_github_call: IgnoredKey,
         }
     }
@@ -1520,5 +1600,48 @@ mod tests {
                 .files
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn the_github_setting_is_kept_by_an_edit_that_leaves_it_out_and_written_only_when_set() {
+        let mut current = form();
+        assert!(!serde_json::to_string(&current).unwrap().contains("github"));
+        current.github = Some(CloudAgentGithub::Read);
+        assert_eq!(form().over(&current).github, Some(CloudAgentGithub::Read));
+        let mut edit = form();
+        edit.github = Some(CloudAgentGithub::Off);
+        assert_eq!(edit.over(&current).github, Some(CloudAgentGithub::Off));
+    }
+
+    #[test]
+    fn a_coder_has_its_persons_github_or_none_and_a_folder_every_level() {
+        let mut offer = offer();
+        offer.kinds.insert(CloudAgentKind::Coder);
+        for (kind, refused) in [
+            (CloudAgentKind::Folder, &[][..]),
+            (
+                CloudAgentKind::Coder,
+                &[CloudAgentGithub::Read, CloudAgentGithub::Ask][..],
+            ),
+        ] {
+            for level in CloudAgentGithub::ALL {
+                let mut f = form();
+                f.kind = kind;
+                f.github = Some(level);
+                let told = check_form(&f, &offer).err().unwrap_or_default();
+                let expected: Vec<FormIssue> = refused
+                    .contains(&level)
+                    .then(|| FormIssue::new("github", FormRule::NotOffered))
+                    .into_iter()
+                    .collect();
+                assert_eq!(told, expected, "{kind} {level:?}");
+            }
+        }
+        // what the person set, else what the deployment says, and nothing where it gives none
+        let folder = CloudAgentKind::Folder;
+        assert_eq!(offer.github_of(folder, None), Some(CloudAgentGithub::Write));
+        let off = Some(CloudAgentGithub::Off);
+        assert_eq!(offer.github_of(folder, off), off);
+        assert_eq!(offer.github_of(CloudAgentKind::Coder, off), None);
     }
 }

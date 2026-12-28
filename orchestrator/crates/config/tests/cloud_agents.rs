@@ -578,3 +578,27 @@ fn a_signed_server_of_the_agents_is_theirs_alone() {
         "{errors:?}"
     );
 }
+
+#[test]
+fn a_folder_form_gives_github_with_one_of_three_levels() {
+    let with_access = |level: &str| {
+        let form = CODER.replace(
+            "kind: folder,",
+            &format!("kind: folder, githubAccess: {level},"),
+        );
+        load(&with(JWT_SUB, &form), &env())
+    };
+    for level in ["read", "ask", "write"] {
+        with_access(level).unwrap();
+    }
+    for level in ["'off'", "true", "merge"] {
+        let got = lines(with_access(level));
+        assert!(
+            got.iter().any(
+                |l| l.contains("cloudAgents.forms.folder.agent.githubAccess")
+                    && l.contains("read, ask or write")
+            ),
+            "{level}: {got:#?}"
+        );
+    }
+}

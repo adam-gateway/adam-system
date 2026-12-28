@@ -32,7 +32,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{CloudAgentOfferView, CloudAgentView};
-use orch_core::CloudAgentForm;
+use orch_core::{CloudAgentForm, CloudAgentGithub};
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
@@ -110,6 +110,8 @@ struct AgentView<'a> {
     skills: Vec<SkillView<'a>>,
     role: &'static str,
     state: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    github: Option<&'static str>,
 }
 
 impl<'a> AgentView<'a> {
@@ -135,6 +137,7 @@ impl<'a> AgentView<'a> {
                 .collect(),
             role: record.role.as_str(),
             state: record.state.as_str(),
+            github: record.github.map(CloudAgentGithub::as_str),
         }
     }
 }
@@ -147,6 +150,15 @@ struct OfferView<'a> {
     models: Vec<ModelView<'a>>,
     tool_servers: Vec<ToolServerView<'a>>,
     skills: SkillLimitsView,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    github: BTreeMap<&'static str, GithubView>,
+}
+
+/// What an agent of one kind may be allowed on its person's GitHub.
+#[derive(Serialize)]
+struct GithubView {
+    levels: Vec<&'static str>,
+    initial: &'static str,
 }
 
 /// What a form's skills may weigh.
@@ -199,6 +211,18 @@ impl<'a> OfferView<'a> {
                 max_skill_bytes: offer.skills.max_skill_bytes,
                 max_total_bytes: offer.skills.max_total_bytes,
             },
+            github: offer
+                .github
+                .iter()
+                .map(|(kind, initial)| {
+                    let levels = CloudAgentGithub::levels(*kind);
+                    let view = GithubView {
+                        levels: levels.iter().map(|l| l.as_str()).collect(),
+                        initial: initial.as_str(),
+                    };
+                    (kind.as_str(), view)
+                })
+                .collect(),
         }
     }
 }
