@@ -89,6 +89,41 @@ fn a_changed_request_is_a_mismatch() {
     );
 }
 
+/// In a chat of an account the person chooses who pays. What goes on to the model gateway is the binding they signed, so nobody on the
+/// way turns one into the other.
+#[test]
+fn a_person_in_an_account_signs_for_it_or_for_themselves() {
+    let content = json!("hello");
+    let in_team = Received {
+        account: Some("team-1"),
+        ..received(&content)
+    };
+    for account in [Some("team-1"), None] {
+        let signed = Binding::of(&Received { account, ..in_team });
+        let e = envelope(NOW, signed.p());
+        let checked = check_presence(Some(&e), &in_team, NOW).unwrap();
+        assert_eq!(checked.binding, signed, "{account:?}");
+    }
+    let mismatch = |signed_for, sent_in| {
+        let signed = Received {
+            account: signed_for,
+            ..in_team
+        };
+        let sent = Received {
+            account: sent_in,
+            ..in_team
+        };
+        let e = envelope(NOW, Binding::of(&signed).p());
+        check_presence(Some(&e), &sent, NOW).unwrap_err()
+    };
+    // Another account's, and an account's outside of it.
+    assert_eq!(
+        mismatch(Some("team-2"), Some("team-1")),
+        PresenceError::Mismatch
+    );
+    assert_eq!(mismatch(Some("team-1"), None), PresenceError::Mismatch);
+}
+
 #[test]
 fn the_window_is_300_seconds_back_and_60_ahead() {
     let content = json!("hello");
