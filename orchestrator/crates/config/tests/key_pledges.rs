@@ -64,12 +64,14 @@ fn limits_for_unattended_work_are_off_until_each_is_switched_on() {
     let json = serde_json::to_value(off.effective()).unwrap();
     assert_eq!(json["keyPledges"].as_object().unwrap().len(), 1);
     for (more, expected) in [
-        ("", (false, false)),
-        ("schedules: true, ", (true, false)),
-        ("githubEvents: true, ", (false, true)),
+        ("", (false, false, false)),
+        ("schedules: true, ", (true, false, false)),
+        ("githubEvents: true, ", (false, true, false)),
+        ("tasks: true, ", (false, false, true)),
     ] {
         let section = of(more).key_pledges.unwrap();
-        assert_eq!((section.schedules, section.github_events), expected);
+        let on = (section.schedules, section.github_events, section.tasks);
+        assert_eq!(on, expected);
     }
 }
 

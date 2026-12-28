@@ -111,6 +111,7 @@ pub struct KeyPledgeSettings {
     payer: Arc<dyn Payer>,
     pub(super) schedules: bool,
     pub(super) github_events: bool,
+    pub(super) tasks: bool,
 }
 
 impl KeyPledgeSettings {
@@ -121,6 +122,7 @@ impl KeyPledgeSettings {
             payer: Arc::new(payer),
             schedules: false,
             github_events: false,
+            tasks: false,
         }
     }
 
@@ -139,6 +141,14 @@ impl KeyPledgeSettings {
         self
     }
 
+    /// Whether people make tasks (ADR 0151), each with a signed limit of its own. Off by default. An older build cannot read
+    /// a task, so every replica runs one that can before this is on.
+    #[must_use]
+    pub fn with_tasks(mut self, on: bool) -> Self {
+        self.tasks = on;
+        self
+    }
+
     /// Whether `key` may be signed for here, until `pledge` says: any API key, and what starts work unattended where that
     /// is switched on, for so long and no longer.
     fn check_unattended(&self, pledge: &KeptKeyPledge) -> Result<(), KeyPledgeRefusal> {
@@ -146,6 +156,7 @@ impl KeyPledgeSettings {
             None => return Ok(()),
             Some(Unattended::Schedule) => self.schedules,
             Some(Unattended::Github) => self.github_events,
+            Some(Unattended::Task) => self.tasks,
         };
         if !on {
             return Err(KeyPledgeRefusal::Off);

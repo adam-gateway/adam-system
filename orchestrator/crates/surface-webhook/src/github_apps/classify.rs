@@ -187,10 +187,7 @@ pub(crate) fn classify(event: &str, v: &Value, ctx: &Ctx<'_>) -> Class {
                 // A bot that labelled is not: it only notifies.
                 Some("labeled") => {
                     let signal = s(v, "/label/name").is_some_and(label_signal);
-                    if !signal {
-                        return Class::Ignored("a label that is not the start signal");
-                    }
-                    let wanted = if sender_is_bot {
+                    let wanted = if sender_is_bot || !signal {
                         Decision::Notify
                     } else {
                         Decision::Start
@@ -248,7 +245,10 @@ pub(crate) fn classify(event: &str, v: &Value, ctx: &Ctx<'_>) -> Class {
             )
         }
         "pull_request" => {
-            if !matches!(action, Some("closed" | "reopened" | "synchronize")) {
+            if !matches!(
+                action,
+                Some("opened" | "labeled" | "closed" | "reopened" | "synchronize")
+            ) {
                 return Class::Ignored("a pull request action nobody acts on");
             }
             let Some(n) = v.pointer("/pull_request/number").and_then(Value::as_u64) else {
@@ -264,7 +264,11 @@ pub(crate) fn classify(event: &str, v: &Value, ctx: &Ctx<'_>) -> Class {
                 s(v, "/pull_request/author_association"),
                 s(v, "/pull_request/html_url"),
                 s(v, "/pull_request/updated_at"),
-                None,
+                action.filter(|a| *a == "opened").and_then(|_| {
+                    let title = s(v, "/pull_request/title").unwrap_or_default();
+                    let body = s(v, "/pull_request/body").unwrap_or_default();
+                    untrusted("pull_request", Some(&format!("{title}\n\n{body}")))
+                }),
             )
         }
         "pull_request_review" | "pull_request_review_comment" => {
@@ -326,7 +330,7 @@ pub(crate) fn classify(event: &str, v: &Value, ctx: &Ctx<'_>) -> Class {
                 format!("gh-branch:{repo}:{ref}"),
                 None,
                 None,
-                None,
+                s(v, "/compare"),
                 s(v, "/head_commit/timestamp"),
                 None,
             )

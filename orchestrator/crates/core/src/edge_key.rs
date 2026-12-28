@@ -166,6 +166,9 @@ pub enum KeyPledgeRefusal {
     /// The deployment did not switch it on (`keyPledges`).
     #[error("this deployment takes no API keys for chats")]
     Off,
+    /// The deployment did not switch tasks on (`keyPledges.tasks`).
+    #[error("this deployment has no tasks")]
+    TasksOff,
     /// No API key may do it: what a key may use is not a key's to decide, and a key only writes plain messages.
     #[error("an API key cannot do this")]
     Forbidden,
@@ -195,6 +198,7 @@ impl KeyPledgeRefusal {
     pub const fn code(self) -> &'static str {
         match self {
             KeyPledgeRefusal::Off => "key_pledges_off",
+            KeyPledgeRefusal::TasksOff => "tasks_off",
             KeyPledgeRefusal::Forbidden => "key_forbidden",
             KeyPledgeRefusal::BadStatement => "bad_statement",
             KeyPledgeRefusal::StaleRevision => "stale_revision",
@@ -208,7 +212,7 @@ impl KeyPledgeRefusal {
     /// The class a caller decides from.
     pub const fn class(self) -> ErrorClass {
         match self {
-            KeyPledgeRefusal::Off => ErrorClass::Unsupported,
+            KeyPledgeRefusal::Off | KeyPledgeRefusal::TasksOff => ErrorClass::Unsupported,
             KeyPledgeRefusal::Forbidden | KeyPledgeRefusal::Missing => ErrorClass::Forbidden,
             KeyPledgeRefusal::BadStatement => ErrorClass::Invalid,
             KeyPledgeRefusal::StaleRevision | KeyPledgeRefusal::Busy => ErrorClass::Conflict,

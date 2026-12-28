@@ -1,5 +1,5 @@
-//! Work that starts while its person is away: a schedule of theirs, or an event of their GitHub App (ADR 0145). **Off unless
-//! `keyPledges.schedules` or `keyPledges.githubEvents` is on.**
+//! Work that starts while its person is away: a schedule or a task of theirs, or an event of their GitHub App (ADR 0145). **Off unless
+//! `keyPledges.schedules`, `keyPledges.githubEvents` or `keyPledges.tasks` is on.**
 //!
 //! Nobody is there to sign the prompt, so the person signs beforehand how much the work may use a month, for at most 90
 //! days. The statement is a key's ([`key_pledges`](super::key_pledges)), kept under an id that is a digest of the work
@@ -9,10 +9,13 @@
 
 use orch_core::{
     AgentId, EdgeKeyId, KeyPledgeRefusal, Schedule, ScheduleSpec, SignedPrompt, ThreadId,
-    Timestamp, Timetable, UserId,
+    Timestamp, Timetable, TriggerKind, Triggers, UserId,
 };
 use orch_ports::{Clock as _, IdGen as _, Ports, ScheduleStore as _};
-use orch_prompt_envelope::{Binding, Received, When, github_pledge_id, schedule_pledge_id};
+use orch_prompt_envelope::{
+    Binding, Received, TaskTrigger, TaskWork, When, github_pledge_id, schedule_pledge_id,
+    task_pledge_id,
+};
 
 use super::App;
 use super::key_pledges::store_refusal;
@@ -31,8 +34,51 @@ fn schedule_key(spec: &ScheduleSpec) -> Result<EdgeKeyId, AppError> {
     let when = match &spec.timetable {
         Timetable::Cron { expr, zone, .. } => When::Cron { expr, zone },
         Timetable::At(at) => When::At(at.as_second()),
+        Timetable::Triggers(triggers) => return task_key(spec, triggers),
     };
     key_of(&schedule_pledge_id(spec.agent.as_str(), &spec.prompt, when))
+}
+
+/// The id the owner of a schedule or a task of `spec` signs its limit for.
+///
+/// # Errors
+/// [`AppError::Internal`] never happens: the digest is a key's id.
+pub fn limit_key_of(spec: &ScheduleSpec) -> Result<String, AppError> {
+    Ok(schedule_key(spec)?.as_str().to_owned())
+}
+
+fn signed_trigger(kind: &TriggerKind) -> TaskTrigger<'_> {
+    match kind {
+        TriggerKind::Cron { expr, zone, .. } => TaskTrigger::Cron { expr, zone },
+        TriggerKind::Call { key, .. } => TaskTrigger::Call { key: key.to_text() },
+        TriggerKind::Github {
+            repository,
+            happening,
+        } => TaskTrigger::Github {
+            repository: repository.to_lowercase(),
+            event: match happening.label() {
+                Some(label) => format!("{}:{}", happening.as_str(), label.to_lowercase()),
+                None => happening.as_str().to_owned(),
+            },
+        },
+    }
+}
+
+fn task_key(spec: &ScheduleSpec, triggers: &Triggers) -> Result<EdgeKeyId, AppError> {
+    let pick = &spec.settings.pick;
+    key_of(&task_pledge_id(&TaskWork {
+        agent: spec.agent.as_str(),
+        prompt: &spec.prompt,
+        model: pick.model.as_ref().map_or("", |model| model.as_str()),
+        effort: pick.reasoning_effort.map_or("", |effort| effort.as_str()),
+        one_chat: spec.settings.one_chat,
+        tools: spec.settings.tools.iter().map(String::as_str).collect(),
+        triggers: triggers
+            .as_slice()
+            .iter()
+            .map(|t| signed_trigger(&t.kind))
+            .collect(),
+    }))
 }
 
 fn key_of(id: &str) -> Result<EdgeKeyId, AppError> {
@@ -40,9 +86,14 @@ fn key_of(id: &str) -> Result<EdgeKeyId, AppError> {
 }
 
 impl<P: Ports> App<P> {
-    /// Whether a schedule needs a signed limit of its own.
-    pub(crate) fn schedules_are_signed(&self) -> bool {
-        self.cfg.key_pledges.as_ref().is_some_and(|s| s.schedules)
+    /// Whether people make tasks here, and their tasks run.
+    pub(crate) fn tasks_on(&self) -> bool {
+        self.cfg.key_pledges.as_ref().is_some_and(|s| s.tasks)
+    }
+
+    /// Whether a schedule of `spec` needs a signed limit of its own: a task always does.
+    pub(crate) fn is_signed_for(&self, spec: &ScheduleSpec) -> bool {
+        spec.is_task() || self.cfg.key_pledges.as_ref().is_some_and(|s| s.schedules)
     }
 
     /// What `owner` signed for `key`, if it holds at `now`.
@@ -79,7 +130,7 @@ impl<P: Ports> App<P> {
             .await
     }
 
-    /// The message a firing of `spec` writes to `thread`, with its statement; `None` where none is asked for.
+    /// The message `text` that a firing of `spec` writes to `thread`, with its statement; `None` where none is asked for.
     ///
     /// # Errors
     /// [`KeyPledgeRefusal::Missing`] when none holds.
@@ -88,8 +139,9 @@ impl<P: Ports> App<P> {
         owner: &UserId,
         spec: &ScheduleSpec,
         thread: ThreadId,
+        text: &str,
     ) -> Result<Option<Unsigned>, AppError> {
-        if !self.schedules_are_signed() {
+        if !self.is_signed_for(spec) {
             return Ok(None);
         }
         let statement = self
@@ -100,7 +152,7 @@ impl<P: Ports> App<P> {
             statement,
             thread,
             &spec.agent,
-            &spec.prompt,
+            text,
             owner,
         )))
     }

@@ -85,9 +85,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use orch_core::report;
 use orch_core::schedule::{Due, due, too_late_to_fire};
 use orch_core::{
-    AgentId, AgentTarget, FiringRefusal, Input, KeyPledgeRefusal, KnownExtension, Origin, Schedule,
-    ScheduleCredential, ScheduleId, ScheduleRefusal, ScheduleSource, ScheduleSpec, StoppedReason,
-    ThreadId, Timestamp, UserId,
+    AgentId, AgentTarget, FiringRefusal, Input, KeyPledgeRefusal, KnownExtension, Origin, RunCause,
+    Schedule, ScheduleCredential, ScheduleId, ScheduleRefusal, ScheduleSource, ScheduleSpec,
+    StoppedReason, TaskRun, ThreadId, Timestamp, UserId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentRegistry, AgentScheduleError, ApiKeyId, Block, Clock, IdGen,
@@ -119,7 +119,14 @@ impl From<ScheduleError> for AppError {
     }
 }
 
-fn store_err(e: ScheduleStoreError) -> AppError {
+/// The roles `who` holds now, kept with what they schedule: a firing never has more.
+pub(crate) fn ceiling_of(who: &impl Requester) -> Vec<String> {
+    let mut roles: Vec<String> = who.roles().iter().map(|r| r.as_str().to_owned()).collect();
+    roles.sort();
+    roles
+}
+
+pub(crate) fn store_err(e: ScheduleStoreError) -> AppError {
     schedule_store_error(e).into()
 }
 
@@ -143,6 +150,42 @@ pub struct ScheduleStats {
     pub held: [(FiringRefusal, u64); FiringRefusal::ALL.len()],
     /// Firings whose message was accepted (`schedules_fired_total`).
     pub fired: u64,
+}
+
+/// One run: what it sends, and why it began.
+pub(crate) struct Run {
+    /// The whole message: the prompt, and what a call brought.
+    pub(crate) text: String,
+    pub(crate) cause: RunCause,
+    /// The name of the caller.
+    pub(crate) label: Option<String>,
+}
+
+impl Run {
+    fn at_its_time(schedule: &Schedule) -> Self {
+        Run {
+            text: schedule.spec.prompt.clone(),
+            cause: RunCause::Cron,
+            label: None,
+        }
+    }
+}
+
+/// Why a run that no clock began did not.
+#[derive(Debug, thiserror::Error)]
+pub enum RunRefusal {
+    /// The task is stopped, or was just now.
+    #[error("the task is stopped")]
+    Stopped,
+    /// Something holds it that passes by: the reason a firing would be held for.
+    #[error("the task waits: {}", .0.as_str())]
+    Held(FiringRefusal),
+    /// A store cannot answer now.
+    #[error("this cannot be read now")]
+    Unavailable,
+    /// The message was refused as one of the person's would be.
+    #[error(transparent)]
+    Refused(Box<AppError>),
 }
 
 /// What a firing finds before it claims the schedule.
@@ -217,7 +260,7 @@ impl<P: Ports> ScheduleHost for App<P> {
     }
 
     async fn signed(&self, owner: &UserId, spec: &ScheduleSpec) -> Result<Signed, ScheduleError> {
-        if !self.schedules_are_signed() {
+        if !self.is_signed_for(spec) {
             return Ok(Signed::NotAsked);
         }
         match self.schedule_statement(owner, spec, self.clock_now()).await {
@@ -229,6 +272,43 @@ impl<P: Ports> ScheduleHost for App<P> {
 }
 
 impl<P: Ports> App<P> {
+    /// Whether `who` may have `prompt` sent to `agent` while they are away: what sending it now would need. Answers the
+    /// agent's own id and where it is reached.
+    ///
+    /// # Errors
+    /// [`AppError::Forbidden`]; [`AppError::Schedule`] (the words, the agent unknown to the person).
+    pub(crate) async fn may_schedule(
+        &self,
+        who: &impl Requester,
+        agent: &AgentId,
+        prompt: &str,
+    ) -> Result<(AgentId, AgentEndpoint), AppError> {
+        let access = self.access(who);
+        access
+            .check(Permission::ThreadWrite, &Resource::Anything)
+            .map_err(|_| AppError::missing_permission(Permission::ThreadWrite))?;
+        let agent = self.canonical_agent(agent);
+        // the agent is checked as a message to it would be; what the person may not use looks
+        // like what does not exist
+        if access.check_scope(Permission::AgentInvoke, &agent).is_err() {
+            return Err(ScheduleRefusal::UnknownAgent.into());
+        }
+        let Some(entry) = self
+            .visible_agent(&access, Permission::AgentInvoke, &agent)
+            .await?
+        else {
+            return Err(ScheduleRefusal::UnknownAgent.into());
+        };
+        match validate_text(prompt) {
+            Ok(()) => {}
+            Err(_) if prompt.trim().is_empty() => {
+                return Err(ScheduleRefusal::EmptyPrompt.into());
+            }
+            Err(_) => return Err(ScheduleRefusal::PromptTooLong.into()),
+        }
+        Ok((agent, entry.endpoint))
+    }
+
     /// Makes a schedule of the person's own.
     ///
     /// The order of the checks: the person's right to write and to invoke the agent, the prompt, the
@@ -242,37 +322,10 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         req: NewSchedule,
     ) -> Result<Schedule, AppError> {
-        let access = self.access(who);
-        access
-            .check(Permission::ThreadWrite, &Resource::Anything)
-            .map_err(|_| AppError::missing_permission(Permission::ThreadWrite))?;
-        let agent = self.canonical_agent(&req.agent);
-        // the agent is checked as a message to it would be; what the person may not use looks
-        // like what does not exist
-        if access.check_scope(Permission::AgentInvoke, &agent).is_err() {
-            return Err(ScheduleRefusal::UnknownAgent.into());
-        }
-        let Some(entry) = self
-            .visible_agent(&access, Permission::AgentInvoke, &agent)
-            .await?
-        else {
-            return Err(ScheduleRefusal::UnknownAgent.into());
-        };
-        match validate_text(&req.prompt) {
-            Ok(()) => {}
-            Err(_) if req.prompt.trim().is_empty() => {
-                return Err(ScheduleRefusal::EmptyPrompt.into());
-            }
-            Err(_) => return Err(ScheduleRefusal::PromptTooLong.into()),
-        }
+        let (agent, endpoint) = self.may_schedule(who, &req.agent, &req.prompt).await?;
         // The credential: a key is recorded by its id and holds the roles itself, so the schedule keeps none.
         let (credential, key_expires_at, roles) = match who.key_id() {
-            None => {
-                let mut roles: Vec<String> =
-                    who.roles().iter().map(|r| r.as_str().to_owned()).collect();
-                roles.sort();
-                (ScheduleCredential::Person, None, roles)
-            }
+            None => (ScheduleCredential::Person, None, ceiling_of(who)),
             Some(id) => {
                 let grant = self
                     .good_api_key(id)
@@ -296,22 +349,24 @@ impl<P: Ports> App<P> {
                 credential,
                 key_expires_at,
                 roles,
-                &entry.endpoint,
+                &endpoint,
                 req,
             )
             .await?)
     }
 
-    /// The person's schedules, optionally those of one agent.
+    /// The person's schedules, optionally those of one agent. A task of theirs is not among them: [`list_tasks`](Self::list_tasks).
     pub async fn list_schedules(
         &self,
         who: &impl Requester,
         agent: Option<&AgentId>,
     ) -> Result<Vec<Schedule>, AppError> {
         let agent = agent.map(|a| self.canonical_agent(a));
-        Ok(ScheduleService::new(self)
+        let mut rows = ScheduleService::new(self)
             .list(who.user(), agent.as_ref())
-            .await?)
+            .await?;
+        rows.retain(|s| !s.spec.is_task());
+        Ok(rows)
     }
 
     /// The person's schedule `id`.
@@ -320,7 +375,11 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         id: &ScheduleId,
     ) -> Result<Schedule, AppError> {
-        Ok(ScheduleService::new(self).get(who.user(), id).await?)
+        let found = ScheduleService::new(self).get(who.user(), id).await?;
+        if found.spec.is_task() {
+            return Err(AppError::NotFound);
+        }
+        Ok(found)
     }
 
     /// Deletes the person's schedule. Its thread and the firings in it stay: they are a conversation.
@@ -445,7 +504,8 @@ impl<P: Ports> App<P> {
                 }
             };
             let key = format!("schedule:{}:{}", claimed.id, armed.as_second());
-            let outcome = self.fire_as(&who, &claimed, &key).await;
+            let run = Run::at_its_time(&claimed);
+            let outcome = self.fire_as(&who, &claimed, &key, run).await;
             // The claim marked the firing in flight: it ends here, whatever the outcome. A firing that succeeded clears
             // `lastRefusal`. A store that fails leaves the mark to run out (the lease).
             if let Err(e) = self
@@ -457,7 +517,7 @@ impl<P: Ports> App<P> {
                 tracing::warn!(schedule = %claimed.id, error = %report(&e), "the end of a firing could not be noted");
             }
             match outcome {
-                Ok(()) => {
+                Ok(_) => {
                     fired += 1;
                     self.schedule_counters.fired.fetch_add(1, Ordering::Relaxed);
                 }
@@ -551,7 +611,11 @@ impl<P: Ports> App<P> {
                 if self.principal_is_blocked(&who, seen).await {
                     return Gate::Hold(FiringRefusal::Blocked);
                 }
-                if !self.schedules_are_signed() {
+                // a task made before the switch was turned off waits: nothing pays for it
+                if schedule.spec.is_task() && !self.tasks_on() {
+                    return Gate::Hold(FiringRefusal::Other);
+                }
+                if !self.is_signed_for(&schedule.spec) {
                     return Gate::Go(who);
                 }
                 match self
@@ -872,72 +936,136 @@ impl<P: Ports> App<P> {
     /// that is gone).
     pub async fn fire_into_thread(&self, schedule: &Schedule, key: &str) -> Result<(), AppError> {
         let who = self.schedule_principal(schedule).await?;
-        self.fire_as(&who, schedule, key).await
+        let run = Run::at_its_time(schedule);
+        self.fire_as(&who, schedule, key, run).await.map(|_| ())
     }
 
-    /// [`fire_into_thread`](Self::fire_into_thread) for a person already read.
-    async fn fire_as(
+    /// [`fire_into_thread`](Self::fire_into_thread) for a person already read, whatever began the run. Answers its chat.
+    pub(crate) async fn fire_as(
         &self,
         who: &Principal,
         schedule: &Schedule,
         key: &str,
-    ) -> Result<(), AppError> {
-        let text = schedule.spec.prompt.clone();
+        run: Run,
+    ) -> Result<ThreadId, AppError> {
+        let settings = &schedule.spec.settings;
         // a schedule with no thread yet of an agent that works in one chat only goes on in that chat
-        let only = match schedule.thread {
+        let bound = schedule.thread.filter(|_| settings.one_chat);
+        let only = match bound {
             None => {
                 let agent = self.canonical_agent(&schedule.spec.agent);
                 self.only_chat_of(&schedule.owner, &agent).await?
             }
             Some(_) => None,
         };
-        match schedule.thread.or(only) {
+        let pick = settings.pick.clone().into_option();
+        let (thread, bind) = match bound.or(only) {
             Some(thread) => {
                 let signed = self
-                    .sign_firing(&schedule.owner, &schedule.spec, thread)
+                    .sign_firing(&schedule.owner, &schedule.spec, thread, &run.text)
                     .await?;
-                self.post_scheduled(who, thread, text, signed, key).await?;
-                if only.is_some() {
-                    self.ports()
-                        .store()
-                        .bind_schedule_thread(&schedule.id, thread)
-                        .await
-                        .map_err(store_err)?;
-                }
-                Ok(())
+                self.post_scheduled(who, thread, run.text, pick, signed, key)
+                    .await?;
+                (thread, only.is_some())
             }
             None => {
                 let id = ThreadId(self.ports().ids().new_id());
                 let signed = self
-                    .sign_firing(&schedule.owner, &schedule.spec, id)
+                    .sign_firing(&schedule.owner, &schedule.spec, id, &run.text)
                     .await?;
                 let (message_id, signed_prompt) = signed.map(|s| (s.message_id, s.prompt)).unzip();
                 let req = NewThread {
-                    title: None,
+                    title: settings.name.clone(),
                     target: AgentTarget {
                         agent_id: schedule.spec.agent.clone(),
                         release: None,
                     },
-                    text,
+                    text: run.text,
                 };
                 let inbound = Inbound {
                     origin: Origin::Schedule,
                     key: Some(key.to_owned()),
                     message_id,
                     signed_prompt,
+                    pick,
+                    tools: settings.tools.clone(),
                     ..Inbound::default()
                 };
-                match self.create_thread_as(who, id, req, inbound).await? {
-                    Creation::Created { .. } => {
-                        self.ports()
-                            .store()
-                            .bind_schedule_thread(&schedule.id, id)
-                            .await
-                            .map_err(store_err)?;
-                        Ok(())
-                    }
-                    Creation::Exists => Ok(()),
+                let made = self.create_thread_as(who, id, req, inbound).await?;
+                (id, matches!(made, Creation::Created { .. }))
+            }
+        };
+        if bind && settings.one_chat {
+            self.ports()
+                .store()
+                .bind_schedule_thread(&schedule.id, thread)
+                .await
+                .map_err(store_err)?;
+        }
+        let noted = TaskRun {
+            at: self.ports().clock().now(),
+            cause: run.cause,
+            label: run.label,
+            thread,
+        };
+        // the run has begun: one that is missing from the list is no reason to call it refused
+        match self.ports().store().note_run(&schedule.id, &noted).await {
+            Ok(_) | Err(ScheduleStoreError::Unsupported) => {}
+            Err(e) => {
+                tracing::warn!(schedule = %schedule.id, error = %report(&e), "a run could not be noted");
+            }
+        }
+        Ok(thread)
+    }
+
+    /// A run that no clock began: a call, or the person's own wish. It passes what a firing passes (the credential, the kill
+    /// switch, the statement), is marked in flight like one, and leaves the times of the task alone.
+    pub(crate) async fn run_now(
+        &self,
+        schedule: &Schedule,
+        key: &str,
+        run: Run,
+    ) -> Result<ThreadId, RunRefusal> {
+        let now = self.ports().clock().now();
+        let who = match self
+            .firing_standing(schedule, now, &mut HashMap::new())
+            .await
+        {
+            Gate::Go(who) => who,
+            Gate::Stop(reason) => {
+                self.stop_schedule_for(schedule, reason, now).await;
+                return Err(RunRefusal::Stopped);
+            }
+            Gate::Hold(reason) => return Err(RunRefusal::Held(reason)),
+            Gate::Skip => return Err(RunRefusal::Unavailable),
+        };
+        let store = self.ports().store();
+        let firing = match store.begin_firing(&schedule.id, now).await {
+            Ok(Some(firing)) => firing,
+            Ok(None) => return Err(RunRefusal::Stopped),
+            Err(e) => {
+                tracing::warn!(error = %report(&e), "a run could not be marked in flight");
+                return Err(RunRefusal::Unavailable);
+            }
+        };
+        let outcome = self.fire_as(&who, schedule, key, run).await;
+        if let Err(e) = store
+            .end_firing(&schedule.id, &firing, outcome.is_ok())
+            .await
+        {
+            tracing::warn!(schedule = %schedule.id, error = %report(&e), "the end of a run could not be noted");
+        }
+        match outcome {
+            Ok(thread) => {
+                self.schedule_counters.fired.fetch_add(1, Ordering::Relaxed);
+                Ok(thread)
+            }
+            Err(e) => {
+                tracing::warn!(schedule = %schedule.id, error = %report(&e), "a run was refused");
+                if let Refused::Stop(reason) = refusal_of(&e) {
+                    self.stop_schedule_for(schedule, reason, now).await;
                 }
+                Err(RunRefusal::Refused(Box::new(e)))
             }
         }
     }

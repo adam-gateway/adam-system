@@ -4,11 +4,14 @@ use std::collections::BTreeMap;
 
 use orch_core::{
     AgentId, FiringRefusal, LastRefusal, MAX_SCHEDULES, Schedule, ScheduleCredential, ScheduleId,
-    ScheduleSource, ScheduleState, StoppedReason, ThreadId, Timestamp, UserId,
+    ScheduleSource, ScheduleState, StoppedReason, TaskRun, ThreadId, Timestamp, UserId,
 };
 
 use super::MemoryStore;
-use crate::{FIRING_LEASE, FiringId, ScheduleStore, ScheduleStoreError};
+use crate::{
+    CALL_WINDOW, CallNoted, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS, ScheduleStore,
+    ScheduleStoreError,
+};
 
 /// Every person's schedules, ordered by id.
 #[derive(Debug, Default)]
@@ -18,6 +21,10 @@ pub(super) struct ScheduleShelf {
     reaped: std::collections::BTreeSet<ScheduleId>,
     /// The firings not yet ended: the schedule and the instant the lease runs out.
     in_flight: BTreeMap<FiringId, (ScheduleId, Timestamp)>,
+    /// The calls noted: the task, the digest and the instant.
+    calls: Vec<(ScheduleId, [u8; 32], Timestamp)>,
+    /// The runs noted, the oldest first.
+    runs: Vec<(ScheduleId, TaskRun)>,
 }
 
 impl ScheduleStore for MemoryStore {
@@ -49,6 +56,16 @@ impl ScheduleStore for MemoryStore {
         Ok(self
             .schedules
             .with(|shelf| shelf.rows.get(id).filter(|s| &s.owner == owner).cloned()))
+    }
+
+    async fn find_active_schedule(
+        &self,
+        id: &ScheduleId,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let found = shelf.rows.get(id);
+            found.filter(|s| s.state.is_active()).cloned()
+        }))
     }
 
     async fn list_schedules(
@@ -329,6 +346,89 @@ impl ScheduleStore for MemoryStore {
                 .filter(|s| s.source == ScheduleSource::Agent)
                 .take(usize::try_from(limit).unwrap_or(usize::MAX))
                 .cloned()
+                .collect()
+        }))
+    }
+
+    async fn replace_schedule(
+        &self,
+        schedule: &Schedule,
+        keep_thread: bool,
+    ) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let theirs = shelf.rows.get_mut(&schedule.id).filter(|row| {
+                row.owner == schedule.owner && row.source == ScheduleSource::Orchestrator
+            });
+            let Some(row) = theirs else {
+                return false;
+            };
+            *row = Schedule {
+                created_at: row.created_at,
+                last_fired: row.last_fired,
+                thread: row.thread.filter(|_| keep_thread),
+                state: ScheduleState::Active,
+                last_refusal: None,
+                ..schedule.clone()
+            };
+            true
+        }))
+    }
+
+    async fn note_call(
+        &self,
+        id: &ScheduleId,
+        call: &[u8; 32],
+        now: Timestamp,
+    ) -> Result<CallNoted, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            if !shelf.rows.get(id).is_some_and(|row| row.state.is_active()) {
+                return CallNoted::Gone;
+            }
+            shelf
+                .calls
+                .retain(|(task, _, at)| task != id || now.duration_since(*at) < CALL_WINDOW);
+            let mut held = 0;
+            for (_, noted, _) in shelf.calls.iter().filter(|(task, ..)| task == id) {
+                if noted == call {
+                    return CallNoted::Repeated;
+                }
+                held += 1;
+            }
+            if held >= MAX_CALLS {
+                return CallNoted::TooMany;
+            }
+            shelf.calls.push((id.clone(), *call, now));
+            CallNoted::New
+        }))
+    }
+
+    async fn note_run(&self, id: &ScheduleId, run: &TaskRun) -> Result<bool, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            if !shelf.rows.contains_key(id) {
+                return false;
+            }
+            shelf.runs.push((id.clone(), run.clone()));
+            let held = shelf.runs.iter().filter(|(task, _)| task == id).count();
+            let most = usize::try_from(MAX_RUNS).unwrap_or(usize::MAX);
+            if held > most
+                && let Some(oldest) = shelf.runs.iter().position(|(task, _)| task == id)
+            {
+                shelf.runs.remove(oldest);
+            }
+            true
+        }))
+    }
+
+    async fn task_runs(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> Result<Vec<TaskRun>, ScheduleStoreError> {
+        Ok(self.schedules.with(|shelf| {
+            let theirs = shelf.rows.get(id).is_some_and(|row| &row.owner == owner);
+            let runs = shelf.runs.iter().rev();
+            runs.filter(|(task, _)| theirs && task == id)
+                .map(|(_, run)| run.clone())
                 .collect()
         }))
     }

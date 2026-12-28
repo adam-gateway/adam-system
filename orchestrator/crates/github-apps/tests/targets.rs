@@ -27,6 +27,7 @@ fn event(kombi: Option<&str>, label: Option<&str>) -> GithubEvent {
         head_sha: None,
         label: label.map(str::to_owned),
         kombi: kombi.map(str::to_owned),
+        happened: None,
     }
 }
 

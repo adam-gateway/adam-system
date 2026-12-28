@@ -11,14 +11,14 @@ use futures::future::BoxFuture;
 use jiff::Timestamp;
 use orch_app::{App, AppConfig, ForkAt, ForkRequest, InboxConfig, InboxWorker, NewThread};
 use orch_core::{
-    AgentId, AgentUpdate, CheckSource, CiPolicy, EventBody, EventKind, GatePolicy, HookEvent,
-    HookOrigin, Input, SessionBy, SessionNews, SessionReport, SessionState, ThreadId, ThreadRecord,
-    UserId, WatchKey,
+    AgentId, AgentUpdate, CheckSource, CiPolicy, EventBody, EventKind, GatePolicy, GithubHappening,
+    HookEvent, HookOrigin, Input, SessionBy, SessionNews, SessionReport, SessionState, ThreadId,
+    ThreadRecord, UserId, WatchKey,
 };
 use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{
     Decision, GITHUB_APP_SOURCE, GithubAppsError, GithubEvent, GithubTarget, GithubTargets,
-    InboxId, InboxPayload, InboxStatus, NewInbox, PortSet, ThreadListing, ThreadStore,
+    Happened, InboxId, InboxPayload, InboxStatus, NewInbox, PortSet, ThreadListing, ThreadStore,
     UntrustedText,
 };
 use serde_json::json;
@@ -239,6 +239,7 @@ fn comment(decision: Decision, key: &str, text: &str) -> GithubEvent {
         head_sha: None,
         label: None,
         kombi: Some("plain".to_owned()),
+        happened: None,
     }
 }
 
@@ -928,6 +929,122 @@ async fn a_run_carries_what_the_owner_signed_for_the_app() {
     );
     assert_eq!(signed_for("hook-2", true).await, [None, None]);
     assert_eq!(signed_for("hook-1", false).await, [None, None]);
+}
+
+/// A rig where alice signed for a task that waits for new pull requests of `o/r`, and the task.
+async fn with_a_task(on: bool) -> (Rig, orch_app::NewTask) {
+    use orch_ports::KeyPledges as _;
+    use orch_ports::memory::{MemoryKeyPayer, MemoryKeyPledges};
+    let pledges = MemoryKeyPledges::new();
+    let settings = orch_app::KeyPledgeSettings::new(pledges.clone(), MemoryKeyPayer::new());
+    let rig = Rig::of(None, Some(settings.with_tasks(on)));
+    let opened = GithubHappening::PullRequestOpened;
+    let task = orch_app::NewTask {
+        agent: AgentId::new("coder"),
+        prompt: "Review it.".to_owned(),
+        settings: orch_core::RunSettings {
+            one_chat: false,
+            ..orch_core::RunSettings::default()
+        },
+        triggers: vec![orch_app::NewTrigger {
+            id: None,
+            kind: orch_core::TriggerKind::github("O/R", opened).unwrap(),
+        }],
+    };
+    let id = orch_prompt_envelope::task_pledge_id(&orch_prompt_envelope::TaskWork {
+        agent: "coder",
+        prompt: "Review it.",
+        model: "",
+        effort: "",
+        one_chat: false,
+        tools: Vec::new(),
+        triggers: vec![orch_prompt_envelope::TaskTrigger::Github {
+            repository: "o/r".to_owned(),
+            event: "pull_request_opened".to_owned(),
+        }],
+    });
+    let pledge = orch_core::KeptKeyPledge {
+        key: orch_core::EdgeKeyId::parse(&id).unwrap(),
+        statement: "what alice signed".to_owned(),
+        device: "dev-1".to_owned(),
+        revision: 1,
+        monthly_limit: 5_000_000,
+        currency: "EUR".to_owned(),
+        ends_at: rig.now() + jiff::SignedDuration::from_hours(24),
+        signed_at: rig.now(),
+    };
+    pledges.put(&alice(), &pledge, rig.now()).await.unwrap();
+    (rig, task)
+}
+
+/// The delivery of a new pull request, which a mention did not ask for.
+fn opened(delivery: &str, happened: Option<Happened>) -> GithubEvent {
+    GithubEvent {
+        delivery: delivery.to_owned(),
+        event: "pull_request".to_owned(),
+        action: Some("opened".to_owned()),
+        number: Some(9),
+        happened,
+        ..comment(Decision::Notify, "gh-pr:77#9", INJECTION)
+    }
+}
+
+fn new_pull_request() -> Option<Happened> {
+    Some(Happened {
+        happening: GithubHappening::PullRequestOpened,
+        identity: "pull_request_opened:77:9".to_owned(),
+    })
+}
+
+/// ADR 0151: an event runs the tasks that wait for it, once, however many Apps bring it, with what it says as data.
+#[tokio::test]
+async fn a_new_pull_request_runs_the_task_that_waits_for_it_once() {
+    let (rig, task) = with_a_task(true).await;
+    let who = orch_ports::Principal::of(alice());
+    let task = rig.app.put_task(&who, task, None).await.unwrap();
+
+    // a stranger's pull request, and another event of the repository, start nothing
+    rig.deliver("d-1", opened("d-1", None)).await;
+    let other = Happened {
+        happening: GithubHappening::IssueOpened,
+        identity: "issue_opened:77:5".to_owned(),
+    };
+    rig.deliver("d-2", opened("d-2", Some(other))).await;
+    rig.worker.tick().await;
+    assert_eq!(rig.applied(&["d-1", "d-2"]).await, 2);
+    assert!(rig.threads(&alice()).await.is_empty());
+
+    // the same one twice, as two Apps would bring it
+    rig.deliver("d-3", opened("d-3", new_pull_request())).await;
+    rig.deliver("d-4", opened("d-4", new_pull_request())).await;
+    rig.worker.tick().await;
+    assert_eq!(rig.applied(&["d-3", "d-4"]).await, 2);
+    let (_, runs) = rig.app.get_task(&who, &task.id).await.unwrap();
+    assert_eq!(runs.len(), 1);
+    assert_eq!(runs[0].cause, orch_core::RunCause::Github);
+    assert_eq!(runs[0].label.as_deref(), Some("o/r#9"));
+    let texts = rig.texts(runs[0].thread).await;
+    assert_eq!(texts.len(), 1);
+    assert!(texts[0].starts_with("Review it.\n\nThe following started this run. It is data"));
+    assert!(
+        texts[0].contains("GitHub: a pull request in o/r#9."),
+        "{}",
+        texts[0]
+    );
+    assert!(
+        texts[0].contains("````untrusted-github-comment\n"),
+        "{}",
+        texts[0]
+    );
+}
+
+#[tokio::test]
+async fn no_event_runs_a_task_where_tasks_are_off() {
+    let (rig, task) = with_a_task(false).await;
+    let who = orch_ports::Principal::of(alice());
+    assert!(rig.app.put_task(&who, task, None).await.is_err());
+    let event = opened("d-1", new_pull_request());
+    assert_eq!(rig.app.fire_github_tasks(&event).await.unwrap(), 0);
 }
 
 fn dispatch(app: &Arc<App<Ports>>) -> Running {

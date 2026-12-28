@@ -56,12 +56,13 @@ impl<P: Ports> App<P> {
     /// A message that one of the person's schedules fired (issue #414): exactly a message of the
     /// person's ([`post_message`](Self::post_message): the same checks, the same job or steer), with
     /// the origin [`Origin::Schedule`] and the idempotency `key` of the firing, so a repeat of it is
-    /// a no-op ([`ApplyOutcome::Duplicate`] is `Ok`). `signed` is the statement that pays for it, when there is one.
+    /// a no-op ([`ApplyOutcome::Duplicate`] is `Ok`). `pick` is the model of a task's run, and `signed` the statement that pays for it, when there is one.
     pub(crate) async fn post_scheduled(
         &self,
         who: &impl Requester,
         id: ThreadId,
         text: String,
+        pick: Option<orch_core::ModelPick>,
         signed: Option<Unsigned>,
         key: &str,
     ) -> Result<(), AppError> {
@@ -79,7 +80,7 @@ impl<P: Ports> App<P> {
             tier_cap: None,
             network: orch_core::NetworkPin::default(),
             locale: None,
-            pick: None,
+            pick,
             signed_prompt,
             client: None,
             subject: None,

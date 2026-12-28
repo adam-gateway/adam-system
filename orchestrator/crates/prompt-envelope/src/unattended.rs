@@ -10,6 +10,7 @@
 //! key_schedule + hex(SHA-256(CBOR["schedule/v1", agent, prompt, "cron", expression, zone])[0..20])
 //! key_schedule + hex(SHA-256(CBOR["schedule/v1", agent, prompt, "at", whole seconds since the Unix epoch, ""])[0..20])
 //! key_github   + hex(SHA-256(CBOR["github-app/v1", hook])[0..20])
+//! key_task     + hex(SHA-256(CBOR["task/v1", agent, prompt, model, effort, chat, count of tools, ...tools, ...triggers])[0..20])
 //! ```
 //!
 //! Every member is a text string. The identity provider gives no key an id of either shape: its own are shorter.
@@ -26,6 +27,7 @@ pub const MAX_UNATTENDED_LIFE_SECS: u64 = 91 * 86_400;
 const DIGEST_LEN: usize = 20;
 const SCHEDULE: &str = "key_schedule";
 const GITHUB: &str = "key_github";
+const TASK: &str = "key_task";
 
 /// When a schedule fires, as its owner wrote it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -63,6 +65,78 @@ pub fn github_pledge_id(hook: &str) -> String {
     id(GITHUB, &["github-app/v1", hook])
 }
 
+/// A task (ADR 0151), as its owner signs for it. Its name and the names of its callers are not signed for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TaskWork<'a> {
+    /// The agent's own id, never an alias.
+    pub agent: &'a str,
+    /// The words.
+    pub prompt: &'a str,
+    /// The model picked; empty for the agent's own.
+    pub model: &'a str,
+    /// The thinking picked; empty for the model's own.
+    pub effort: &'a str,
+    /// Whether every run goes on in one chat.
+    pub one_chat: bool,
+    /// The ids of the tool servers, in any order.
+    pub tools: Vec<&'a str>,
+    /// What starts it, in the person's order.
+    pub triggers: Vec<TaskTrigger<'a>>,
+}
+
+/// One trigger of a task.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TaskTrigger<'a> {
+    /// A cron expression, its fields joined by one space, and its zone.
+    Cron {
+        /// The expression.
+        expr: &'a str,
+        /// The zone's name.
+        zone: &'a str,
+    },
+    /// A signed call: the public key as `<kind>:<lower-case hex>`.
+    Call {
+        /// The key.
+        key: String,
+    },
+    /// An event on GitHub.
+    Github {
+        /// `owner/name`, in lower case.
+        repository: String,
+        /// The event's word, and after a colon the label in lower case where it is one.
+        event: String,
+    },
+}
+
+/// The id the pledge of a task is signed for: whoever changes what it sends, to whom, with which model and tools, or what
+/// starts it, has no pledge.
+#[must_use]
+pub fn task_pledge_id(work: &TaskWork<'_>) -> String {
+    let mut tools = work.tools.clone();
+    tools.sort_unstable();
+    tools.dedup();
+    let count = tools.len().to_string();
+    let chat = if work.one_chat { "one" } else { "new" };
+    let mut members = vec![
+        "task/v1",
+        work.agent,
+        work.prompt,
+        work.model,
+        work.effort,
+        chat,
+        &count,
+    ];
+    members.extend(tools);
+    for trigger in &work.triggers {
+        members.extend(match trigger {
+            TaskTrigger::Cron { expr, zone } => ["cron", expr, zone],
+            TaskTrigger::Call { key } => ["call", key, ""],
+            TaskTrigger::Github { repository, event } => ["github", repository, event],
+        });
+    }
+    id(TASK, &members)
+}
+
 /// What starts work that nobody is there to sign for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Unattended {
@@ -70,16 +144,22 @@ pub enum Unattended {
     Schedule,
     /// The events of a GitHub App of the person's.
     Github,
+    /// A task of the person's.
+    Task,
 }
 
 impl Unattended {
     /// What `key` is the pledge id of; `None` for the id of an API key.
     #[must_use]
     pub fn of_key(key: &str) -> Option<Self> {
-        [(SCHEDULE, Self::Schedule), (GITHUB, Self::Github)]
-            .into_iter()
-            .find(|(prefix, _)| key.strip_prefix(prefix).is_some_and(is_digest))
-            .map(|(_, kind)| kind)
+        [
+            (SCHEDULE, Self::Schedule),
+            (GITHUB, Self::Github),
+            (TASK, Self::Task),
+        ]
+        .into_iter()
+        .find(|(prefix, _)| key.strip_prefix(prefix).is_some_and(is_digest))
+        .map(|(_, kind)| kind)
     }
 }
 
@@ -125,6 +205,19 @@ mod tests {
             github_pledge_id("hk_1"),
             "key_github4efa09e7e253646eb6685ee1d90925138ae3b71b"
         );
+        assert_eq!(
+            task_pledge_id(&task()),
+            "key_task61f0b9c9ef2885ff98602c3cb7ea1e38791546ab"
+        );
+        let mut on_github = task();
+        on_github.triggers.push(TaskTrigger::Github {
+            repository: "acme/shop".to_owned(),
+            event: "label:bug".to_owned(),
+        });
+        assert_eq!(
+            task_pledge_id(&on_github),
+            "key_task4d015251e6ad4f4b5240f8c5fcd567a971fb3d21"
+        );
     }
 
     #[test]
@@ -148,6 +241,68 @@ mod tests {
             assert_ne!(other, signed);
         }
         assert_ne!(github_pledge_id("a"), github_pledge_id("b"));
+    }
+
+    fn task() -> TaskWork<'static> {
+        TaskWork {
+            agent: "chat",
+            prompt: "Read me the news.",
+            model: "fast",
+            effort: "low",
+            one_chat: false,
+            tools: vec!["search", "u-1"],
+            triggers: vec![
+                TaskTrigger::Cron {
+                    expr: "0 9 * * *",
+                    zone: "Europe/Berlin",
+                },
+                TaskTrigger::Call {
+                    key: format!("ed25519:{}", "ab".repeat(32)),
+                },
+            ],
+        }
+    }
+
+    #[test]
+    fn whatever_changes_a_task_changes_its_id() {
+        let signed = task_pledge_id(&task());
+        assert_eq!(Unattended::of_key(&signed), Some(Unattended::Task));
+        let turned = TaskWork {
+            tools: vec!["u-1", "search", "u-1"],
+            ..task()
+        };
+        assert_eq!(task_pledge_id(&turned), signed);
+        let mut fewer = task();
+        fewer.triggers.pop();
+        for other in [
+            TaskWork {
+                agent: "coder",
+                ..task()
+            },
+            TaskWork {
+                prompt: "Delete my files.",
+                ..task()
+            },
+            TaskWork {
+                model: "",
+                ..task()
+            },
+            TaskWork {
+                effort: "",
+                ..task()
+            },
+            TaskWork {
+                one_chat: true,
+                ..task()
+            },
+            TaskWork {
+                tools: vec!["search"],
+                ..task()
+            },
+            fewer,
+        ] {
+            assert_ne!(task_pledge_id(&other), signed, "{other:?}");
+        }
     }
 
     #[test]

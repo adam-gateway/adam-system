@@ -15,14 +15,20 @@
 
 use crate::codec::to_db;
 use crate::error::{DbFailure, SqlError, is_unique_violation};
+use crate::schedule_tasks::{
+    settings_of_json, settings_to_json, triggers_of_json, triggers_to_json,
+};
 use crate::sql::{FromRow, Row as DbRow, query, query_as, query_scalar};
 use crate::store::PgStore;
 use orch_core::{
-    AgentId, ErrorClass, FiringRefusal, LastRefusal, MAX_SCHEDULES, Schedule, ScheduleCredential,
-    ScheduleId, ScheduleSource, ScheduleSpec, ScheduleState, StoppedReason, ThreadId, Timestamp,
-    Timetable, UserId,
+    AgentId, ErrorClass, FiringRefusal, LastRefusal, MAX_SCHEDULES, RunCause, Schedule,
+    ScheduleCredential, ScheduleId, ScheduleSource, ScheduleSpec, ScheduleState, StoppedReason,
+    TaskRun, ThreadId, Timestamp, Timetable, UserId,
 };
-use orch_ports::{FIRING_LEASE, FiringId, ScheduleStore, ScheduleStoreError};
+use orch_ports::{
+    CALL_WINDOW, CallNoted, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS, ScheduleStore,
+    ScheduleStoreError,
+};
 
 /// The `classid` of the owner's advisory lock: `schd`.
 pub const SCHEDULE_OWNER_LOCK_CLASS: i32 = 0x7363_6864;
@@ -31,7 +37,7 @@ const PRIMARY_KEY: &str = "schedules_pk";
 
 const COLUMNS: &str = "id, owner, source, agent, prompt, kind, cron_expr, zone, at_instant, \
      created_at, next_due, last_fired, thread, roles, remote_id, credential_kind, credential_id, \
-     state, stopped_reason, stopped_at, last_refusal, last_refusal_at";
+     state, stopped_reason, stopped_at, last_refusal, last_refusal_at, triggers, settings";
 
 struct ScheduleRow {
     id: String,
@@ -56,6 +62,8 @@ struct ScheduleRow {
     stopped_at: Option<jiff::Timestamp>,
     last_refusal: Option<String>,
     last_refusal_at: Option<jiff::Timestamp>,
+    triggers: Option<serde_json::Value>,
+    settings: Option<serde_json::Value>,
 }
 
 impl FromRow for ScheduleRow {
@@ -83,6 +91,8 @@ impl FromRow for ScheduleRow {
             stopped_at: row.try_get(19)?,
             last_refusal: row.try_get(20)?,
             last_refusal_at: row.try_get(21)?,
+            triggers: row.try_get(22)?,
+            settings: row.try_get(23)?,
         })
     }
 }
@@ -93,11 +103,15 @@ fn corrupt() -> ScheduleStoreError {
 
 fn schedule_of(row: ScheduleRow) -> Result<Schedule, ScheduleStoreError> {
     let source = ScheduleSource::parse(&row.source).ok_or_else(corrupt)?;
-    let timetable = match (row.kind.as_str(), row.cron_expr, row.zone, row.at_instant) {
-        ("cron", Some(expr), Some(zone), None) => {
+    let when = (row.cron_expr, row.zone, row.at_instant, row.triggers);
+    let timetable = match (row.kind.as_str(), when) {
+        ("cron", (Some(expr), Some(zone), None, None)) => {
             Timetable::cron(&expr, &zone).map_err(|_| corrupt())?
         }
-        ("at", None, None, Some(at)) => Timetable::at_instant(at),
+        ("at", (None, None, Some(at), None)) => Timetable::at_instant(at),
+        ("triggers", (None, None, None, Some(triggers))) => {
+            Timetable::Triggers(triggers_of_json(triggers).ok_or_else(corrupt)?)
+        }
         _ => return Err(corrupt()),
     };
     // an agent's schedule has the agent's id, and no other does: a row that says otherwise is not one
@@ -112,6 +126,7 @@ fn schedule_of(row: ScheduleRow) -> Result<Schedule, ScheduleStoreError> {
             agent: AgentId::new(row.agent),
             prompt: row.prompt,
             timetable,
+            settings: settings_of_json(row.settings).ok_or_else(corrupt)?,
         },
         created_at: row.created_at,
         next_due: row.next_due,
@@ -170,6 +185,20 @@ impl ScheduleStore for PgStore {
         ))
         .bind(id.as_str())
         .bind(owner.as_str())
+        .fetch_optional(self.pool())
+        .await
+        .map_err(db_err)?;
+        found.map(schedule_of).transpose()
+    }
+
+    async fn find_active_schedule(
+        &self,
+        id: &ScheduleId,
+    ) -> Result<Option<Schedule>, ScheduleStoreError> {
+        let found: Option<ScheduleRow> = query_as(format!(
+            "SELECT {COLUMNS} FROM schedules WHERE id = $1 AND state = 'active'"
+        ))
+        .bind(id.as_str())
         .fetch_optional(self.pool())
         .await
         .map_err(db_err)?;
@@ -479,6 +508,116 @@ impl ScheduleStore for PgStore {
         rows.into_iter().map(schedule_of).collect()
     }
 
+    async fn replace_schedule(
+        &self,
+        schedule: &Schedule,
+        keep_thread: bool,
+    ) -> Result<bool, ScheduleStoreError> {
+        let when = WhenColumns::of(&schedule.spec.timetable)?;
+        let done = query(
+            "UPDATE schedules SET agent = $3, prompt = $4, kind = $5, cron_expr = $6, zone = $7, \
+             at_instant = $8, triggers = $9, settings = $10, next_due = $11, roles = $12, \
+             credential_kind = $13, credential_id = $14, \
+             thread = CASE WHEN $15 THEN thread ELSE NULL END, \
+             state = 'active', stopped_reason = NULL, stopped_at = NULL, \
+             last_refusal = NULL, last_refusal_at = NULL \
+             WHERE id = $1 AND owner = $2 AND source = 'orchestrator'",
+        )
+        .bind(schedule.id.as_str())
+        .bind(schedule.owner.as_str())
+        .bind(schedule.spec.agent.as_str())
+        .bind(schedule.spec.prompt.as_str())
+        .bind(when.kind)
+        .bind(when.expr)
+        .bind(when.zone)
+        .bind(when.at)
+        .bind(when.triggers)
+        .bind(settings_to_json(&schedule.spec.settings).map_err(|_| corrupt())?)
+        .bind(schedule.next_due.map(to_db))
+        .bind(&schedule.roles)
+        .bind(schedule.credential.kind())
+        .bind(schedule.credential.key_id())
+        .bind(keep_thread)
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn note_call(
+        &self,
+        id: &ScheduleId,
+        call: &[u8; 32],
+        now: Timestamp,
+    ) -> Result<CallNoted, ScheduleStoreError> {
+        let mut tx = self
+            .pool()
+            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+            .await
+            .map_err(db_err)?;
+        let noted = note_call(&mut tx, id, call, now).await;
+        match noted {
+            Ok(noted) => {
+                tx.commit().await.map_err(db_err)?;
+                Ok(noted)
+            }
+            Err(e) => {
+                // a failed rollback is a connection that is gone, and the locks went with it
+                let _ = tx.rollback().await;
+                Err(e)
+            }
+        }
+    }
+
+    async fn note_run(&self, id: &ScheduleId, run: &TaskRun) -> Result<bool, ScheduleStoreError> {
+        // the rows of a statement are those before it: the new run is the one more that `OFFSET` leaves room for
+        let done = query(
+            "WITH old AS (DELETE FROM schedule_runs WHERE id IN (SELECT id FROM schedule_runs \
+                 WHERE schedule_id = $1 ORDER BY id DESC OFFSET $6)) \
+             INSERT INTO schedule_runs (schedule_id, began_at, cause, label, thread) \
+             SELECT id, $2, $3, $4, $5 FROM schedules WHERE id = $1",
+        )
+        .bind(id.as_str())
+        .bind(to_db(run.at))
+        .bind(run.cause.as_str())
+        .bind(run.label.as_deref())
+        .bind(run.thread.0)
+        .bind(i64::from(MAX_RUNS) - 1)
+        .execute(self.pool())
+        .await
+        .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
+    async fn task_runs(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> Result<Vec<TaskRun>, ScheduleStoreError> {
+        type Row = (jiff::Timestamp, String, Option<String>, uuid::Uuid);
+        let rows: Vec<Row> = query_as(
+            "SELECT r.began_at, r.cause, r.label, r.thread FROM schedule_runs r \
+             JOIN schedules s ON s.id = r.schedule_id \
+             WHERE r.schedule_id = $1 AND s.owner = $2 ORDER BY r.id DESC LIMIT $3",
+        )
+        .bind(id.as_str())
+        .bind(owner.as_str())
+        .bind(i64::from(MAX_RUNS))
+        .fetch_all(self.pool())
+        .await
+        .map_err(db_err)?;
+        rows.into_iter()
+            .map(|(at, cause, label, thread)| {
+                Ok(TaskRun {
+                    at,
+                    cause: RunCause::parse(&cause).ok_or_else(corrupt)?,
+                    label,
+                    thread: ThreadId(thread),
+                })
+            })
+            .collect()
+    }
+
     async fn bind_schedule_thread(
         &self,
         id: &ScheduleId,
@@ -491,6 +630,45 @@ impl ScheduleStore for PgStore {
             .await
             .map_err(db_err)?;
         Ok(done.rows_affected() > 0)
+    }
+}
+
+/// A timetable as its columns.
+struct WhenColumns<'a> {
+    kind: &'static str,
+    expr: Option<&'a str>,
+    zone: Option<&'a str>,
+    at: Option<jiff::Timestamp>,
+    triggers: Option<serde_json::Value>,
+}
+
+impl<'a> WhenColumns<'a> {
+    fn of(timetable: &'a Timetable) -> Result<Self, ScheduleStoreError> {
+        let none = WhenColumns {
+            kind: "",
+            expr: None,
+            zone: None,
+            at: None,
+            triggers: None,
+        };
+        Ok(match timetable {
+            Timetable::Cron { expr, zone, .. } => WhenColumns {
+                kind: "cron",
+                expr: Some(expr),
+                zone: Some(zone),
+                ..none
+            },
+            Timetable::At(at) => WhenColumns {
+                kind: "at",
+                at: Some(to_db(*at)),
+                ..none
+            },
+            Timetable::Triggers(triggers) => WhenColumns {
+                kind: "triggers",
+                triggers: Some(triggers_to_json(triggers).map_err(|_| corrupt())?),
+                ..none
+            },
+        })
     }
 }
 
@@ -519,28 +697,24 @@ async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), Sche
             limit: MAX_SCHEDULES,
         });
     }
-    let (kind, expr, zone, at_instant) = match &schedule.spec.timetable {
-        Timetable::Cron { expr, zone, .. } => {
-            ("cron", Some(expr.as_str()), Some(zone.as_str()), None)
-        }
-        Timetable::At(at) => ("at", None, None, Some(to_db(*at))),
-    };
+    let when = WhenColumns::of(&schedule.spec.timetable)?;
     let inserted = query(
         "INSERT INTO schedules (id, owner, source, agent, prompt, kind, cron_expr, zone, \
             at_instant, created_at, next_due, last_fired, thread, roles, remote_id, credential_kind, \
-            credential_id, state, stopped_reason, stopped_at, last_refusal, last_refusal_at) \
+            credential_id, state, stopped_reason, stopped_at, last_refusal, last_refusal_at, \
+            triggers, settings) \
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, \
-            $18, $19, $20, $21, $22)",
+            $18, $19, $20, $21, $22, $23, $24)",
     )
     .bind(schedule.id.as_str())
     .bind(schedule.owner.as_str())
     .bind(schedule.source.as_str())
     .bind(schedule.spec.agent.as_str())
     .bind(schedule.spec.prompt.as_str())
-    .bind(kind)
-    .bind(expr)
-    .bind(zone)
-    .bind(at_instant)
+    .bind(when.kind)
+    .bind(when.expr)
+    .bind(when.zone)
+    .bind(when.at)
     .bind(to_db(schedule.created_at))
     .bind(schedule.next_due.map(to_db))
     .bind(schedule.last_fired.map(to_db))
@@ -560,6 +734,8 @@ async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), Sche
     })
     .bind(schedule.last_refusal.map(|r| r.reason.as_str()))
     .bind(schedule.last_refusal.map(|r| to_db(r.at)))
+    .bind(when.triggers)
+    .bind(settings_to_json(&schedule.spec.settings).map_err(|_| corrupt())?)
     .execute(&mut **tx)
     .await;
     match inserted {
@@ -567,4 +743,56 @@ async fn insert(tx: &mut crate::sql::Tx, schedule: &Schedule) -> Result<(), Sche
         Err(err) if is_unique_violation(&err, Some(PRIMARY_KEY)) => Err(ScheduleStoreError::Exists),
         Err(err) => Err(db_err(err)),
     }
+}
+
+/// Under the lock of the task's row, so that calls to one task take turns.
+async fn note_call(
+    tx: &mut crate::sql::Tx,
+    id: &ScheduleId,
+    call: &[u8; 32],
+    now: Timestamp,
+) -> Result<CallNoted, ScheduleStoreError> {
+    let task: Option<String> = query_scalar(
+        "SELECT id FROM schedules WHERE id = $1 AND state = 'active' FOR NO KEY UPDATE",
+    )
+    .bind(id.as_str())
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(db_err)?;
+    if task.is_none() {
+        return Ok(CallNoted::Gone);
+    }
+    query("DELETE FROM schedule_calls WHERE schedule_id = $1 AND noted_at <= $2")
+        .bind(id.as_str())
+        .bind(to_db(now.checked_sub(CALL_WINDOW).unwrap_or(now)))
+        .execute(&mut **tx)
+        .await
+        .map_err(db_err)?;
+    let repeated: bool = query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM schedule_calls WHERE schedule_id = $1 AND call = $2)",
+    )
+    .bind(id.as_str())
+    .bind(&call[..])
+    .fetch_one(&mut **tx)
+    .await
+    .map_err(db_err)?;
+    if repeated {
+        return Ok(CallNoted::Repeated);
+    }
+    let held: i64 = query_scalar("SELECT count(*) FROM schedule_calls WHERE schedule_id = $1")
+        .bind(id.as_str())
+        .fetch_one(&mut **tx)
+        .await
+        .map_err(db_err)?;
+    if held >= i64::from(MAX_CALLS) {
+        return Ok(CallNoted::TooMany);
+    }
+    query("INSERT INTO schedule_calls (schedule_id, call, noted_at) VALUES ($1, $2, $3)")
+        .bind(id.as_str())
+        .bind(&call[..])
+        .bind(to_db(now))
+        .execute(&mut **tx)
+        .await
+        .map_err(db_err)?;
+    Ok(CallNoted::New)
 }

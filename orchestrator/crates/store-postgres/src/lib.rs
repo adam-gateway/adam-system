@@ -64,6 +64,7 @@ mod projects;
 mod prompts;
 mod rate_limit;
 mod run_leases;
+mod schedule_tasks;
 mod schedules;
 mod search;
 mod signup;

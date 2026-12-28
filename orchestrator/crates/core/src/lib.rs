@@ -65,6 +65,7 @@ mod step;
 mod step_artifacts;
 mod suggestions;
 mod task;
+mod task_plan;
 mod team;
 mod thread;
 mod thread_tools;
@@ -141,8 +142,8 @@ pub use error::{BoxError, Classify, ErrorClass, report};
 pub use event::{
     Actor, ActorType, AgentMessageData, AgentStatus, AgentStatusData, AnswerVia, ArtifactData,
     Delivery, ErrorData, Event, EventBody, EventKind, FileRef, GITHUB_APP_KEY_PREFIX, JobRound,
-    JobStartedData, MessageKind, MessagePurpose, MessageSource, Origin, Preview, ThreadStateData,
-    UserMessageData,
+    JobStartedData, MessageKind, MessagePurpose, MessageSource, Origin, Preview,
+    TASK_CALL_KEY_PREFIX, ThreadStateData, UserMessageData, is_key_of_outside_words,
 };
 pub use extension::{
     APPROVALS_EXTENSION, CONTEXT_ERASE_EXTENSION, FILE_REFS_EXTENSION, KnownExtension,
@@ -306,6 +307,10 @@ pub use suggestions::{
 pub use task::{
     DESCRIPTION_MESSAGES, LanguageRule, MAX_GUIDANCE_BYTES, TaskKind, TaskLanguageError,
     TaskPrompt, check_task_language, conversation_language, task_prompt,
+};
+pub use task_plan::{
+    CallKey, GithubHappening, MAX_CALL_NAME_CHARS, MAX_TASK_NAME_CHARS, MAX_TRIGGERS, RunCause,
+    RunSettings, TaskRun, Trigger, TriggerId, TriggerKind, Triggers,
 };
 pub use team::{
     BYTES_PER_TOKEN as PUSH_BYTES_PER_TOKEN, LINE_CHARS as PUSH_LINE_CHARS,

@@ -40,7 +40,9 @@ The inbox worker routes each stored event to the owner of the App, and to nobody
 |---|---|
 | `start` | Puts the message in the owner's run for the issue or pull request, or starts one on the Kombi the App is for: the App's own, else the owner's Kombi `kombi:<name>` names, else the owner's first Kombi that runs commands, else `webhooks.githubApps.defaultAgent`. |
 | `continue` | Wakes the run that pushed the pull request: the run whose gate watches the CI of the review's head commit. No such run: nothing starts. |
-| `notify`, `ci`, `ignored` | Starts nothing. |
+| `notify`, `ci`, `ignored` | Starts nothing of its own. |
+
+Before that, an event starts each [task of the owner](../tasks-v1/github.md) that waits for it.
 
 `<name>` is a Kombi's id, or its title in lower case with `-` between the words: `kombi:release-notes` is "Release notes". A name that is no Kombi of the owner is taken as an agent's id, under the rules any chat has.
 

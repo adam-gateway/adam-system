@@ -400,8 +400,16 @@ async fn the_label_starts_a_run_and_a_named_label_too_and_another_label_does_not
         .await;
     let mut all: Vec<GithubEvent> = rows(&rig).await.iter().map(event_of).collect();
     all.sort_by_key(|e| e.number);
-    assert_eq!(all.len(), 2, "the `bug` label is not a signal: {all:?}");
-    assert!(all.iter().all(|e| e.decision == Decision::Start));
+    let decisions: Vec<Decision> = all.iter().map(|e| e.decision).collect();
+    let (start, notify) = (Decision::Start, Decision::Notify);
+    assert_eq!(
+        decisions,
+        [start, start, notify],
+        "the `bug` label is not a signal"
+    );
+    // it may start a task, which the inbox finds out (ADR 0151)
+    let happened = all[2].happened.as_ref().expect("a label by a person");
+    assert_eq!(happened.happening.label(), Some("bug"));
     assert_eq!(all[1].key, "gh-issue:77#6");
 }
 
@@ -415,11 +423,13 @@ async fn the_label_is_a_value() {
     Send::new(&rig, "issues", "d-1", &labeled(5, "kombi", "alice"))
         .status()
         .await;
-    assert!(rows(&rig).await.is_empty());
+    assert_eq!(only_event(&rig).await.decision, Decision::Notify);
     Send::new(&rig, "issues", "d-2", &labeled(5, "robot", "alice"))
         .status()
         .await;
-    assert_eq!(only_event(&rig).await.decision, Decision::Start);
+    let all: Vec<GithubEvent> = rows(&rig).await.iter().map(event_of).collect();
+    let starts = all.iter().filter(|e| e.decision == Decision::Start);
+    assert_eq!(starts.count(), 1);
 }
 
 #[tokio::test]
@@ -650,6 +660,26 @@ async fn pull_request_and_issue_lifecycle_events_notify_and_the_rest_are_acknowl
     let all: Vec<GithubEvent> = rows(&rig).await.iter().map(event_of).collect();
     assert_eq!(all.len(), 4);
     assert!(all.iter().all(|e| e.decision == Decision::Notify));
+}
+
+#[tokio::test]
+async fn a_new_pull_request_is_stored_with_its_words_and_starts_tasks_only_of_a_trusted_person() {
+    let rig = start().await;
+    for (n, association) in [(9, "MEMBER"), (10, "NONE")] {
+        let pr = json!({"action": "opened",
+            "pull_request": {"number": n, "html_url": "https://github.com/Acme/Widgets/pull/9", "title": "Fix it",
+                             "body": "Please.", "updated_at": "2026-09-30T11:00:00Z", "author_association": association},
+            "repository": repo(), "sender": {"login": "bob", "type": "User"}});
+        let sent = Send::new(&rig, "pull_request", &format!("pr-{n}"), &pr);
+        assert_eq!(sent.status().await, 202);
+    }
+    let mut all: Vec<GithubEvent> = rows(&rig).await.iter().map(event_of).collect();
+    all.sort_by_key(|e| e.number);
+    assert_eq!(all[0].untrusted.as_ref().unwrap().text, "Fix it\n\nPlease.");
+    assert_eq!(all[0].decision, Decision::Notify);
+    let identity = &all[0].happened.as_ref().unwrap().identity;
+    assert_eq!(identity, "pull_request_opened:77:9");
+    assert_eq!(all[1].happened, None);
 }
 
 #[tokio::test]

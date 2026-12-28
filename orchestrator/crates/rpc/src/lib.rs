@@ -138,7 +138,7 @@ pub mod identity {
     pub use cratestack_schema::*;
 }
 
-/// The `projects` module of the signed-in schema: shared projects, their people, chats, agents and pledge.
+/// The `projects` module of the signed-in schema: shared projects, their people, chats, agents and pledge; and people's tasks.
 pub mod projects {
     #![allow(missing_docs, clippy::all)]
 

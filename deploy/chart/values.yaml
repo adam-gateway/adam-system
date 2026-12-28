@@ -825,6 +825,7 @@ orchestrator:
   # jwt_or_edge. A `caFile` is mounted from `provisioner.caBundles`.
   #   gateway: { url: "https://gateway.example:8443", audience: "gateway.example", caFile: /etc/orchestrator-ca/gateway/ca.crt }  # audience: the gateway's identity.signedAgents.audience
   #   schedules: true     # a schedule needs a signed monthly limit, which pays for its runs
+  #   tasks: true         # people make tasks, which a signed call may start; only when every replica runs an image that knows them
   #   githubEvents: true  # a signed monthly limit for a person's GitHub App pays for what its events start
   keyPledges: {}
   # A person's memory (`memory` of the configuration, docs/api/memory-v1.md; memory.md): their notes, and the list of what agents learned. OFF by

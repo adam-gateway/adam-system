@@ -186,6 +186,7 @@ fn event(owner: &UserId, kombi: &str, delivery: &str, key: &str) -> GithubEvent 
         head_sha: None,
         label: None,
         kombi: Some(kombi.to_owned()),
+        happened: None,
     }
 }
 

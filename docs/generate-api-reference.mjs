@@ -39,6 +39,7 @@ const TOPICS = [
   ["api-keys-for-chats", "API keys for chats", null, ["chat/key_pledges.cstack"]],
   ["model-keys", "Model keys", null, ["chat/model_keys.cstack"]],
   ["schedules", "Schedules", null, ["chat/schedules.cstack"]],
+  ["tasks", "Tasks", "Work with a list of triggers: [the contract](../tasks-v1.md).", ["chat/tasks.cstack"]],
   ["teams", "Teams", null, ["chat/teams.cstack"]],
   ["comments", "Comments", null, ["chat/comments.cstack"]],
   ["prompts", "Prompts", null, ["chat/prompts.cstack"]],
@@ -175,6 +176,12 @@ const WHAT = {
   createSchedule: "Makes a schedule: a prompt sent to an agent at chosen times.",
   getSchedule: "Reads one schedule.",
   deleteSchedule: "Deletes one schedule.",
+  listTasks: "Lists the person's tasks, and the schedules made before there were tasks.",
+  createTask: "Makes a task, once the person signed a limit for exactly it.",
+  getTask: "Reads one task and its last 50 runs.",
+  updateTask: "Puts another task in the place of one, once the person signed a limit for it.",
+  deleteTask: "Deletes one task. Its chats stay.",
+  runTask: "Starts a run now, and answers its chat.",
   listTeams: "Lists the person's saved teams.",
   createTeam: "Saves a new team.",
   getTeam: "Reads one team.",
@@ -263,6 +270,7 @@ const GROUPS = {
   "chat/key_pledges.cstack": ["API keys for chats", "What a person signs so that a key of the edge may write to their chats. Off unless the deployment sets `keyPledges`; see [what a key may do](config/people/key-pledges.md)."],
   "chat/model_keys.cstack": ["Model keys", "A person's own model key for their Kombis and their own chats, at their own cost. Off unless the deployment sets `ownKeys` ([the configuration page](config/platform/own-keys.md)): every call answers `model_keys_off` without it. The key is write only: it is in the request that sets it and in no answer."],
   "chat/schedules.cstack": ["Schedules", "A person's schedules: a prompt sent to an agent at chosen times."],
+  "chat/tasks.cstack": ["Tasks", "A person's tasks: work with a list of triggers. Off unless the deployment sets `keyPledges.tasks`; see [tasks](tasks-v1.md)."],
   "chat/comments.cstack": ["Comments and pins", "Notes on a thread's messages, and the messages it keeps pinned."],
   "chat/projects.cstack": ["Shared projects", "Chats, agents and documents several people use. Not built: every procedure answers 404 `projects_off`."],
   "chat/teams.cstack": ["Teams", "A person's saved teams, and the answers to a team's hand-off and checkpoint."],
@@ -393,7 +401,7 @@ title: Chat API reference
 
 ${NOTE}
 
-The chat API is ${all.length} CrateStack procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). The schemas [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and \`public.cstack\` hold every type; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. [How a call works](reference/how-a-call-works.md).
+The chat API is ${all.length} procedures ([ADR 0125](../architecture/09-architecture-decisions.md)). [\`chat.cstack\`](../../orchestrator/schema/chat.cstack) and \`public.cstack\` hold types; [\`orch-rpc\`](../../orchestrator/crates/rpc/README.md) serves them. [How a call works](reference/how-a-call-works.md).
 
 ${list}
 `;

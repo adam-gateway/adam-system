@@ -396,6 +396,15 @@ impl Delivery {
 /// The start of the idempotency key of every message a GitHub App delivery writes: `github-app:<hook>:<delivery>`.
 pub const GITHUB_APP_KEY_PREFIX: &str = "github-app:";
 
+/// The start of the idempotency key of every message a signed call to a task writes: `task-call:<task>:<call>` (ADR 0151).
+/// Such a message holds words that are not the person's.
+pub const TASK_CALL_KEY_PREFIX: &str = "task-call:";
+
+/// Whether the message written under `key` holds words that are not its thread's owner's: a GitHub delivery's, or a call's.
+pub fn is_key_of_outside_words(key: &str) -> bool {
+    key.starts_with(GITHUB_APP_KEY_PREFIX) || key.starts_with(TASK_CALL_KEY_PREFIX)
+}
+
 /// What a message of a thread is to the person reading it. Closed.
 ///
 /// A message a person typed is [`MessageKind::User`]. Every other message is [`MessageKind::Background`], and its

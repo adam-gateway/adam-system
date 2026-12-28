@@ -1,0 +1,269 @@
+[
+  {
+    "procedure": "listTasks",
+    "method": "GET",
+    "path": "/api/tasks",
+    "status": 200,
+    "answer": {
+      "limit": 50,
+      "items": [
+        {
+          "id": "s-abcdefghijkl",
+          "name": "News",
+          "agent": "chat",
+          "prompt": "Read me the news.",
+          "model": "fast",
+          "effort": "low",
+          "tools": [
+            "search"
+          ],
+          "newChat": true,
+          "triggers": [
+            {
+              "id": "k3m9x2pq7rst",
+              "kind": "cron",
+              "cron": "0 9 * * *",
+              "zone": "Europe/Berlin"
+            },
+            {
+              "id": "b7n4v1zc8wxy",
+              "kind": "call",
+              "name": "Build server",
+              "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJrQLj5P/89iXES9+vFgrIy29clF9CC/oPPsw3c5D0bs=\n-----END PUBLIC KEY-----\n",
+              "path": "/webhooks/tasks/s-abcdefghijkl/b7n4v1zc8wxy"
+            },
+            {
+              "id": "h2j5l8qe3dfg",
+              "kind": "github",
+              "repository": "acme/shop",
+              "event": "label",
+              "label": "bug"
+            }
+          ],
+          "limitKey": "key_task61f0b9c9ef2885ff98602c3cb7ea1e38791546ab",
+          "createdAt": "2027-01-15T08:00:00Z",
+          "nextDue": "2027-01-16T08:00:00Z",
+          "state": "active"
+        }
+      ]
+    }
+  },
+  {
+    "procedure": "createTask",
+    "method": "POST",
+    "path": "/api/tasks",
+    "body": {
+      "name": "News",
+      "agent": "chat",
+      "prompt": "Read me the news.",
+      "model": "fast",
+      "effort": "low",
+      "tools": [
+        "search"
+      ],
+      "newChat": true,
+      "triggers": [
+        {
+          "kind": "cron",
+          "cron": "0 9 * * *",
+          "zone": "Europe/Berlin"
+        },
+        {
+          "kind": "call",
+          "name": "Build server",
+          "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJrQLj5P/89iXES9+vFgrIy29clF9CC/oPPsw3c5D0bs=\n-----END PUBLIC KEY-----\n"
+        },
+        {
+          "kind": "github",
+          "repository": "acme/shop",
+          "event": "label",
+          "label": "bug"
+        }
+      ]
+    },
+    "status": 201,
+    "answer": {
+      "id": "s-abcdefghijkl",
+      "name": "News",
+      "agent": "chat",
+      "prompt": "Read me the news.",
+      "model": "fast",
+      "effort": "low",
+      "tools": [
+        "search"
+      ],
+      "newChat": true,
+      "triggers": [
+        {
+          "id": "k3m9x2pq7rst",
+          "kind": "cron",
+          "cron": "0 9 * * *",
+          "zone": "Europe/Berlin"
+        },
+        {
+          "id": "b7n4v1zc8wxy",
+          "kind": "call",
+          "name": "Build server",
+          "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJrQLj5P/89iXES9+vFgrIy29clF9CC/oPPsw3c5D0bs=\n-----END PUBLIC KEY-----\n",
+          "path": "/webhooks/tasks/s-abcdefghijkl/b7n4v1zc8wxy"
+        },
+        {
+          "id": "h2j5l8qe3dfg",
+          "kind": "github",
+          "repository": "acme/shop",
+          "event": "label",
+          "label": "bug"
+        }
+      ],
+      "limitKey": "key_task61f0b9c9ef2885ff98602c3cb7ea1e38791546ab",
+      "createdAt": "2027-01-15T08:00:00Z",
+      "nextDue": "2027-01-16T08:00:00Z",
+      "state": "active"
+    }
+  },
+  {
+    "procedure": "getTask",
+    "method": "GET",
+    "path": "/api/tasks/s-abcdefghijkl",
+    "status": 200,
+    "answer": {
+      "task": {
+        "id": "s-abcdefghijkl",
+        "name": "News",
+        "agent": "chat",
+        "prompt": "Read me the news.",
+        "model": "fast",
+        "effort": "low",
+        "tools": [
+          "search"
+        ],
+        "newChat": true,
+        "triggers": [
+          {
+            "id": "k3m9x2pq7rst",
+            "kind": "cron",
+            "cron": "0 9 * * *",
+            "zone": "Europe/Berlin"
+          },
+          {
+            "id": "b7n4v1zc8wxy",
+            "kind": "call",
+            "name": "Build server",
+            "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJrQLj5P/89iXES9+vFgrIy29clF9CC/oPPsw3c5D0bs=\n-----END PUBLIC KEY-----\n",
+            "path": "/webhooks/tasks/s-abcdefghijkl/b7n4v1zc8wxy"
+          },
+          {
+            "id": "h2j5l8qe3dfg",
+            "kind": "github",
+            "repository": "acme/shop",
+            "event": "label",
+            "label": "bug"
+          }
+        ],
+        "limitKey": "key_task61f0b9c9ef2885ff98602c3cb7ea1e38791546ab",
+        "createdAt": "2027-01-15T08:00:00Z",
+        "nextDue": "2027-01-16T08:00:00Z",
+        "state": "active"
+      },
+      "runs": [
+        {
+          "at": "2027-01-15T08:00:03Z",
+          "cause": "github",
+          "label": "acme/shop#12",
+          "threadId": "018f0000-0000-7000-8000-000000000001"
+        }
+      ]
+    }
+  },
+  {
+    "procedure": "updateTask",
+    "method": "PUT",
+    "path": "/api/tasks/s-abcdefghijkl",
+    "body": {
+      "name": "News",
+      "agent": "chat",
+      "prompt": "Read me the news.",
+      "model": "fast",
+      "effort": "low",
+      "tools": [
+        "search"
+      ],
+      "newChat": true,
+      "triggers": [
+        {
+          "id": "k3m9x2pq7rst",
+          "kind": "cron",
+          "cron": "0 9 * * *",
+          "zone": "Europe/Berlin"
+        },
+        {
+          "id": "b7n4v1zc8wxy",
+          "kind": "call",
+          "name": "Build server",
+          "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJrQLj5P/89iXES9+vFgrIy29clF9CC/oPPsw3c5D0bs=\n-----END PUBLIC KEY-----\n"
+        },
+        {
+          "id": "h2j5l8qe3dfg",
+          "kind": "github",
+          "repository": "acme/shop",
+          "event": "label",
+          "label": "bug"
+        }
+      ]
+    },
+    "status": 200,
+    "answer": {
+      "id": "s-abcdefghijkl",
+      "name": "News",
+      "agent": "chat",
+      "prompt": "Read me the news.",
+      "model": "fast",
+      "effort": "low",
+      "tools": [
+        "search"
+      ],
+      "newChat": true,
+      "triggers": [
+        {
+          "id": "k3m9x2pq7rst",
+          "kind": "cron",
+          "cron": "0 9 * * *",
+          "zone": "Europe/Berlin"
+        },
+        {
+          "id": "b7n4v1zc8wxy",
+          "kind": "call",
+          "name": "Build server",
+          "publicKey": "-----BEGIN PUBLIC KEY-----\nMCowBQYDK2VwAyEAJrQLj5P/89iXES9+vFgrIy29clF9CC/oPPsw3c5D0bs=\n-----END PUBLIC KEY-----\n",
+          "path": "/webhooks/tasks/s-abcdefghijkl/b7n4v1zc8wxy"
+        },
+        {
+          "id": "h2j5l8qe3dfg",
+          "kind": "github",
+          "repository": "acme/shop",
+          "event": "label",
+          "label": "bug"
+        }
+      ],
+      "limitKey": "key_task61f0b9c9ef2885ff98602c3cb7ea1e38791546ab",
+      "createdAt": "2027-01-15T08:00:00Z",
+      "nextDue": "2027-01-16T08:00:00Z",
+      "state": "active"
+    }
+  },
+  {
+    "procedure": "runTask",
+    "method": "POST",
+    "path": "/api/tasks/s-abcdefghijkl/run",
+    "status": 200,
+    "answer": {
+      "threadId": "018f0000-0000-7000-8000-000000000001"
+    }
+  },
+  {
+    "procedure": "deleteTask",
+    "method": "DELETE",
+    "path": "/api/tasks/s-abcdefghijkl",
+    "status": 204
+  }
+]
