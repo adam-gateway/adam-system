@@ -6,7 +6,7 @@ import type { ApiMe, ApiUserToolServer } from "@/lib/api/types";
 
 /*
  * `/tools` (ADR 0046): the person's own MCP servers. The server enforces everything; the page offers Add only to a
- * holder of `tools.user.add` below the limit, says in words what a person without it, a deployment with the feature
+ * holder of `tools.user.add`, says in words what a person without it, a deployment with the feature
  * off and a list that cannot be read are told, and never shows a secret.
  */
 const client = vi.hoisted(() => ({ GET: vi.fn(), POST: vi.fn(), PATCH: vi.fn(), DELETE: vi.fn() }));
@@ -49,7 +49,7 @@ const row = (over: Partial<ApiUserToolServer> = {}): ApiUserToolServer => ({
   ...over,
 });
 const listing = (servers: ApiUserToolServer[], extra: object = {}) => ({
-  data: { servers, limit: 8, kinds: ["none", "bearer", "api_key", "oauth2"], ...extra },
+  data: { servers, limit: 1000, kinds: ["none", "bearer", "api_key", "oauth2"], ...extra },
   response: { status: 200, ok: true, headers: new Headers() },
 });
 const refused = (status: number, error: object = { title: "x", status }) => ({
@@ -69,12 +69,12 @@ afterEach(cleanup);
 const heading = (name: string) => screen.findByRole("heading", { level: 3, name });
 
 describe("MyServersPage", () => {
-  it("lists the person's servers with how many of how many, and a button to add another", async () => {
+  it("lists the person's servers with how many, and a button to add another", async () => {
     render(<MyServersPage />);
     expect(screen.getByRole("heading", { level: 1, name: "My tool servers" })).toBeTruthy();
     expect(await heading("Search")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: /Your servers/ }).textContent).toContain(
-      "1 of 8",
+      "(1)",
     );
     // the form is behind the button once there is a server: the page is the list first
     expect(screen.queryByLabelText("Address")).toBeNull();
@@ -168,16 +168,14 @@ describe("MyServersPage", () => {
     );
   });
 
-  it("stops offering Add at the limit, in words", async () => {
-    const eight = Array.from({ length: 8 }, (_, i) =>
+  it("goes on offering Add, however many there are", async () => {
+    const many = Array.from({ length: 10 }, (_, i) =>
       row({ id: `u-${String(i).repeat(10)}`, name: `Server ${i}` }),
     );
-    client.GET.mockResolvedValue(listing(eight));
+    client.GET.mockResolvedValue(listing(many));
     render(<MyServersPage />);
     await heading("Server 0");
-    expect(screen.getByText(/You have 8 servers, the most one person can have/)).toBeTruthy();
-    expect(screen.queryByRole("button", { name: "Add a server" })).toBeNull();
-    expect(screen.queryByLabelText("Address")).toBeNull();
+    expect(screen.getByRole("button", { name: "Add a server" })).toBeTruthy();
   });
 
   it("says when the deployment has the feature off, when roles grant nothing and when the list cannot be read", async () => {

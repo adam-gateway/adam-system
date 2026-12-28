@@ -201,30 +201,6 @@ test("a stale re-key is refused in words, and the list is read again", async ({ 
   expect(await page.content()).not.toContain(NEW_SECRET);
 });
 
-test("the ninth is refused, in words, and the form goes away at the limit", async ({
-  page,
-  mine,
-}) => {
-  for (let i = 0; i < 7; i++) await mine.seed(bearer(`Server ${i}`, `s${i}.example.com`));
-  await page.goto("/tools");
-  await expect(page.getByRole("heading", { level: 2, name: /Your servers/ })).toContainText(
-    "7 of 8",
-  );
-  // another tab adds the eighth while this page still has room
-  await mine.seed(bearer("Server 7", "s7.example.com"));
-  await page.getByRole("button", { name: "Add a server" }).click();
-  await fillAdd(page, { name: "Ninth", url: "https://ninth.example.com/mcp", kind: "none" });
-  await page.getByRole("button", { name: "Add server" }).click();
-  // the server refused the ninth (409 `too_many_servers`), and the list is read again: eight, and no way to add another
-  await expect(page.getByRole("heading", { level: 2, name: /Your servers/ })).toContainText(
-    "8 of 8",
-  );
-  await expect(page.getByText(/You have 8 servers, the most one person can have/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Add a server" })).toHaveCount(0);
-  await expect(page.getByLabel("Address")).toHaveCount(0);
-  await expect(rowOf(page, "Ninth")).toHaveCount(0);
-});
-
 test("a refused add leaves the secret nowhere: not in the page, not in any field, not in storage, not in the console", async ({
   page,
   mine,
@@ -276,11 +252,6 @@ test("a refused add leaves the secret nowhere: not in the page, not in any field
   await expect(errorLine(page)).toContainText("could not be kept or removed");
   await nowhere("after a 503");
   await page.unroute("**/rpc/procedure.createUserToolServer");
-  // a 409 (another tab took the last place)
-  await mine.seed(bearer("S7", "s7.example.com"));
-  await add(SECRET);
-  await expect(page.getByText(/You have 8 servers/)).toBeVisible();
-  await nowhere("after a 409");
   expect(console_.join("\n")).not.toContain(SECRET);
 });
 

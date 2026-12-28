@@ -125,9 +125,7 @@ export function MyServersPage() {
           <section aria-labelledby="my-servers-list" className="flex flex-col gap-3">
             <h2 id="my-servers-list" className="text-sm font-medium">
               Your servers{" "}
-              <span className="font-normal text-muted-foreground">
-                ({state.servers.length} of {state.limit})
-              </span>
+              <span className="font-normal text-muted-foreground">({state.servers.length})</span>
             </h2>
             {state.servers.length === 0 ? (
               <p className="text-sm text-muted-foreground">You have not added a server yet.</p>
@@ -150,12 +148,7 @@ export function MyServersPage() {
               <h2 id="my-servers-add" className="text-sm font-medium">
                 Add a server
               </h2>
-              {state.servers.length >= state.limit ? (
-                <p className="text-sm text-muted-foreground">
-                  You have {state.limit} servers, the most one person can have. Delete one to add
-                  another.
-                </p>
-              ) : adding || state.servers.length === 0 ? (
+              {adding || state.servers.length === 0 ? (
                 <div className="rounded-xl border bg-card px-4 py-4">
                   <ServerForm
                     mode="add"

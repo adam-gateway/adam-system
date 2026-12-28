@@ -6,13 +6,13 @@ use crate::error::{DbFailure, SqlError};
 use crate::sql::{PgPool, Tx, query, query_as, query_scalar};
 use orch_core::{ErrorClass, UserId};
 use orch_ports::{
-    CredentialRef, MAX_USER_TOOL_SERVERS, ServerRevision, StoredServer, UserAuth, UserToolServer,
-    UserToolServerId, UserToolServerState, UserToolServerStore, UserToolServerStoreError,
+    CredentialRef, ServerRevision, StoredServer, UserAuth, UserToolServer, UserToolServerId,
+    UserToolServerState, UserToolServerStore, UserToolServerStoreError,
 };
 
 use crate::error::is_unique_violation;
 
-/// How long a write waits for a lock, the owner's first and then the row's, before it gives up as
+/// How long a write waits for the lock of a row before it gives up as
 /// [`UserToolServerStoreError::Unavailable`]: two seconds.
 ///
 /// A write holds a pooled connection from the moment it asks for a lock, so without a bound one lock
@@ -20,28 +20,8 @@ use crate::error::is_unique_violation;
 /// would keep every writer of that owner on a connection after its caller has given up, until the
 /// pool is empty and the thread store, which shares the pool, fails for want of one. A write holds a
 /// lock for milliseconds. It is `SET LOCAL lock_timeout` in the write's own transaction, so it bounds
-/// a wait for the owner's lock and for a row that somebody's hand-made transaction holds alike.
+/// a wait for a row that somebody's hand-made transaction holds too.
 pub const LOCK_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// The `classid` of the owner's advisory lock: the first of the two `int4` arguments of
-/// `pg_advisory_xact_lock(int4, int4)`, the second being `hashtext(owner)`.
-///
-/// **A key space of its own.** Postgres keeps the one-`bigint` and the two-`int4` forms apart (the
-/// lock tag differs in its last field, `objsubid` 1 and 2 in `pg_locks`), so this lock can never be
-/// the same lock as one taken with a `bigint` key. Every other advisory lock the orchestrator or
-/// adam-rs takes in this database is one-`bigint`: the watch keys of the thread store
-/// (`hashtextextended('orch:watch:…', 0)`), the secret store's (`orch-secrets-pg`, 64 bits of a
-/// SHA-256), the migrators' (sqlx, `pg_advisory_lock($1)`) and adam-rs's, which shares the database
-/// under the feature `agent-local` and takes `pg_advisory_xact_lock(hashtext($1))` to serialise its
-/// migrations (`crates/adam-store-postgres/src/lib.rs` at the revision the workspace pins: an `int4`
-/// widened to `bigint`, so `objsubid` 1). Among the two-`int4` locks nothing else of either takes
-/// one; this number, `0x7573_7276` (`usrv`), is the class of this store's, and a hash collision
-/// between two owners only makes them take turns.
-///
-/// The hash is the server's (`hashtext`), not the process's: every replica of every build agrees on
-/// the key for an owner, which a hasher of the standard library would not promise across Rust
-/// versions during a rolling update.
-pub const OWNER_LOCK_CLASS: i32 = 0x7573_7276;
 
 /// What a row holds, in the order of [`COLUMNS`].
 type Row = (
@@ -64,12 +44,8 @@ const COLUMNS: &str = "id, name, url, auth, state, credential, last4, revision";
 ///
 /// Cheap to clone: clones share the pool. It holds no secret (a definition has none).
 ///
-/// - **The limit of eight is kept under a lock of the owner**, taken before the count: every
-///   [`insert`](UserToolServerStore::insert) runs in a transaction that takes
-///   `pg_advisory_xact_lock(OWNER_LOCK_CLASS, hashtext(owner))` first, then looks whether the id is
-///   taken, then counts, then inserts, so two writers racing for the last place take turns and the
-///   second counts the first. Nothing else takes the lock: a delete only lowers the count and an
-///   edit does not change it.
+/// - **An id is added once**: the primary key `(owner, id)` decides between two inserts. There is no limit
+///   on how many servers an owner holds.
 /// - **A revision is a number of one sequence** (`user_tool_server_revisions`), drawn by the
 ///   statement that writes it. [`replace`](UserToolServerStore::replace) and
 ///   [`set_state`](UserToolServerStore::set_state) are each one `UPDATE … WHERE owner = $1 AND id =
@@ -145,21 +121,6 @@ impl PgUserToolServers {
         }
         Ok(tx)
     }
-
-    /// Begins a write that holds the owner's lock until it ends.
-    async fn begin_locked(&self, owner: &UserId) -> Result<Tx, UserToolServerStoreError> {
-        let mut tx = self.begin().await?;
-        let taken = query("SELECT pg_advisory_xact_lock($1, hashtext($2))")
-            .bind(OWNER_LOCK_CLASS)
-            .bind(owner.as_str())
-            .execute(&mut *tx)
-            .await;
-        if let Err(err) = taken {
-            let _ = tx.rollback().await;
-            return Err(db_err(err));
-        }
-        Ok(tx)
-    }
 }
 
 impl UserToolServerStore for PgUserToolServers {
@@ -169,34 +130,7 @@ impl UserToolServerStore for PgUserToolServers {
         server: &UserToolServer,
     ) -> Result<ServerRevision, UserToolServerStoreError> {
         let auth = auth_json(server.auth())?;
-        let mut tx = self.begin_locked(owner).await?;
-        // The id first, so that at the limit a definition that is there already is "exists", and
-        // not "too many".
-        let exists: bool = query_scalar(
-            "SELECT EXISTS (SELECT 1 FROM user_tool_servers WHERE owner = $1 AND id = $2)",
-        )
-        .bind(owner.as_str())
-        .bind(server.id().as_str())
-        .fetch_one(&mut *tx)
-        .await
-        .map_err(db_err)?;
-        if exists {
-            abandon(tx).await;
-            return Err(UserToolServerStoreError::Exists);
-        }
-        // The count is taken with the owner's lock held: no other insert of this owner is between
-        // this count and this insert.
-        let held: i64 = query_scalar("SELECT count(*) FROM user_tool_servers WHERE owner = $1")
-            .bind(owner.as_str())
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(db_err)?;
-        if !usize::try_from(held).is_ok_and(|held| held < MAX_USER_TOOL_SERVERS) {
-            abandon(tx).await;
-            return Err(UserToolServerStoreError::TooMany {
-                limit: MAX_USER_TOOL_SERVERS,
-            });
-        }
+        let mut tx = self.begin().await?;
         let inserted: Result<i64, SqlError> = query_scalar(
             "INSERT INTO user_tool_servers (owner, id, name, url, auth, state, credential, last4, revision) \
              VALUES ($1, $2, $3, $4, $5, $6, $7, $8, nextval('user_tool_server_revisions')) \
@@ -214,7 +148,7 @@ impl UserToolServerStore for PgUserToolServers {
         .await;
         let revision = match inserted {
             Ok(revision) => revision,
-            // a writer that did not take the lock (a repair by hand) got there first
+            // the owner has a server with that id
             Err(err) if is_unique_violation(&err, None) => {
                 abandon(tx).await;
                 return Err(UserToolServerStoreError::Exists);

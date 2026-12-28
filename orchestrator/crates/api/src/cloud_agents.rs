@@ -219,7 +219,7 @@ pub(crate) async fn offer<P: Ports>(
     State(state): State<ApiState<P>>,
     Extension(principal): Extension<Principal>,
 ) -> ApiResult<Response> {
-    let offer = state.app.cloud_agent_offer_for(&principal.user).await?;
+    let offer = state.app.cloud_agent_offer_for(&principal).await?;
     Ok(no_store(StatusCode::OK, OfferView::of(&offer)))
 }
 

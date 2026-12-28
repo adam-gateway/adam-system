@@ -78,7 +78,13 @@ use std::fmt;
 use std::sync::Arc;
 use std::time::Duration;
 
+use axum::extract::{Path, State};
+use axum::http::header::CACHE_CONTROL;
+use axum::response::{IntoResponse, Response};
+use axum::routing::get;
+use axum::{Extension, Json, Router};
 use futures::future::join_all;
+use orch_api::ApiError;
 use orch_app::{App, AppError, ApplyOutcome, ProjectRun, ToolBindings, ToolServerInfo};
 use orch_core::{
     Actor, AgentId, Caller, CloudAgentId, MAX_STEP_ID_BYTES, ProjectThreads, StepKind, StepOutput,
@@ -86,8 +92,8 @@ use orch_core::{
 };
 use orch_ports::{
     IdGen, MAX_RESULT_BYTES, MAX_USER_TOOL_SCHEMA_BYTES, MAX_USER_TOOL_TITLE_BYTES, Ports,
-    ThreadStore, ToolCall, ToolCallOutput, ToolDef, ToolServerClient, ToolServerEndpoint,
-    ToolServerError,
+    Principal, ThreadStore, ToolCall, ToolCallOutput, ToolDef, ToolServerClient,
+    ToolServerEndpoint, ToolServerError,
 };
 use rmcp::ErrorData;
 use rmcp::model::{
@@ -1069,6 +1075,29 @@ impl<P: Ports> Drop for CallStep<P> {
         let (app, thread, actor) = (Arc::clone(&self.app), self.thread, self.actor.clone());
         runtime.spawn(async move { record(&app, thread, actor, report).await });
     }
+}
+
+/// Where a person reads the tools of one of their own servers, behind the identity layer.
+pub const OWN_SERVER_TOOLS_ROUTE: &str = "/api/user-tool-servers/{id}/tools";
+
+/// [`OWN_SERVER_TOOLS_ROUTE`] (`listUserToolServerTools`), served by `relay`, for
+/// [`ThreadToolsConfig::with_people_routes`](crate::ThreadToolsConfig::with_people_routes).
+///
+/// 404 for a server that is not the caller's and while the feature is off, 422 `tool_server_needs_auth`,
+/// `tool_server_unavailable` or `tool_server_refused`, 503 `tool_server_unreachable` or `broker_down`.
+pub fn own_server_tools<P: Ports, C: ToolServerClient>(relay: Arc<RelayTools<P, C>>) -> Router {
+    Router::new()
+        .route(OWN_SERVER_TOOLS_ROUTE, get(show_own::<P, C>))
+        .with_state(relay)
+}
+
+async fn show_own<P: Ports, C: ToolServerClient>(
+    State(relay): State<Arc<RelayTools<P, C>>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> Result<Response, ApiError> {
+    let shown = relay.show_own(&principal, &id).await?;
+    Ok(([(CACHE_CONTROL, "no-store")], Json(shown)).into_response())
 }
 
 impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {

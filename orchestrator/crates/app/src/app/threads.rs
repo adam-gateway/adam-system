@@ -1,10 +1,12 @@
 //! Creating, listing and changing threads: the thread-level operations that are not a message, a fork or a
 //! read of the log.
 
+use std::collections::BTreeSet;
+
 use orch_core::{
     Actor, AgentId, Command, DescriptionSource, EventBody, EventDraft, GatePolicy, Input, Job,
-    ModelPick, Snapshot, ThreadId, ThreadRecord, ThreadState, TitleSource, check_description,
-    check_title, start_thread, transition,
+    MAX_ATTACHED_SERVERS, ModelPick, Snapshot, ThreadId, ThreadRecord, ThreadState, TitleSource,
+    check_description, check_title, start_thread, transition,
 };
 use orch_ports::{
     Admission, Arrangement, Clock, CommitOutcome, IdGen, MainThread, NewThreadRecord, Ports,
@@ -149,8 +151,21 @@ impl<P: Ports> App<P> {
                 .filter(|s| s.attached_by_default(&req.target.agent_id))
                 .map(|s| s.id.clone()),
         );
+        // And those the form of a cloud agent names (ADR 0131), as far as there is room for them.
+        let mut of_agent = self
+            .servers_of_the_agent(who, user, &req.target.agent_id, hook.is_none())
+            .await?;
+        let mut all: BTreeSet<String> = wanted.iter().cloned().collect();
+        of_agent.retain(|id| {
+            let fits = all.contains(id) || all.len() < MAX_ATTACHED_SERVERS;
+            if fits {
+                all.insert(id.clone());
+            }
+            fits
+        });
+        wanted.extend(of_agent.iter().cloned());
         let tools = self
-            .checked_tools(who, user, &req.target.agent_id, &[], &wanted)
+            .checked_tools(who, user, &req.target.agent_id, &of_agent, &wanted)
             .await?;
 
         // The first message is a message: over a `messages` rule of the person it is

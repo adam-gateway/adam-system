@@ -11,4 +11,5 @@ The deployment's tool servers and the person's own.
 | `createUserToolServer` | mutation | Adds a tool server of the person's own. | `body`: `CreateUserToolServerRequest` | `UserToolServer` |
 | `updateUserToolServer` | mutation | Changes one of the person's tool servers. | `serverId`: `String`, `body`: `UpdateUserToolServerRequest` | `UserToolServer` |
 | `deleteUserToolServer` | mutation | Removes one of the person's tool servers, if it is still at the revision the client read. | `serverId`: `String`, `revision?`: `String` | `NoContent` (`{}`) |
+| `listUserToolServerTools` | query | Asks one of the person's tool servers for its tools and lists them. | `serverId`: `String` | `UserToolServerTools` |
 | `authorizeUserToolServer` | mutation | Returns the URL where the person signs in to one of their tool servers. | `serverId`: `String` | `UserToolAuthorization` |

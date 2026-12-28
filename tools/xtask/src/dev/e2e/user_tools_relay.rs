@@ -764,11 +764,11 @@ impl Scene<'_> {
         self.sheet.say("== what the model was sent");
         let requests = self.asked_of_the_model()?;
         self.same(
-            "three model requests: the load of the attached tools, the call and then the answer",
+            "two model requests: the call, with no load before it, as the tools of a small server are in every request, and then the answer",
             &jqr("length", &requests)?,
-            "3",
+            "2",
         );
-        let names = offered(&requests, 1)?;
+        let names = offered(&requests, 0)?;
         let has = |tool: &str| names.split(' ').any(|n| n == tool);
         self.sheet.check(
             has(&format!("{own}__web_search")),
@@ -784,7 +784,7 @@ impl Scene<'_> {
             "the model was offered the deployment's websearch__web_search, which this thread does not have attached",
         );
         let result = jqr(
-            r#"[.[2].messages // [] | .[] | select(.role == "tool") | .content] | last // empty"#,
+            r#"[.[1].messages // [] | .[] | select(.role == "tool") | .content] | last // empty"#,
             &requests,
         )?;
         self.sheet.check(

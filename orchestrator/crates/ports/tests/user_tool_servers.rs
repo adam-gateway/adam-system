@@ -5,9 +5,9 @@
 
 use orch_core::{Classify, ErrorClass};
 use orch_ports::{
-    CredentialRef, DefinitionError, EgressPolicy, EgressTarget, MAX_USER_TOOL_SERVERS,
-    ServerRevision, StoredServer, ToolServerStatus, UnavailableReason, UserAuth, UserToolServer,
-    UserToolServerId, UserToolServerState, UserToolServerStoreError, is_reserved_header,
+    CredentialRef, DefinitionError, EgressPolicy, EgressTarget, ServerRevision, StoredServer,
+    ToolServerStatus, UnavailableReason, UserAuth, UserToolServer, UserToolServerId,
+    UserToolServerState, UserToolServerStoreError, is_reserved_header,
 };
 
 /// A URL the guard accepted: the only kind a definition is made from.
@@ -653,20 +653,11 @@ fn the_status_a_person_sees_is_ready_needs_auth_or_unavailable() {
     }
 }
 
-#[test]
-fn the_limit_is_eight_per_person() {
-    assert_eq!(MAX_USER_TOOL_SERVERS, 8);
-}
-
 // ------------------------------------------------------------------------- the store's errors
 
 #[test]
 fn each_store_error_has_the_class_that_says_what_to_do() {
-    let cases: [(UserToolServerStoreError, ErrorClass); 6] = [
-        (
-            UserToolServerStoreError::TooMany { limit: 8 },
-            ErrorClass::Rejected,
-        ),
+    let cases: [(UserToolServerStoreError, ErrorClass); 5] = [
         (UserToolServerStoreError::Exists, ErrorClass::Rejected),
         (UserToolServerStoreError::NotFound, ErrorClass::NotFound),
         // lost a race: read again and decide again

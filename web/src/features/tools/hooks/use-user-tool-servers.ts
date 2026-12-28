@@ -22,8 +22,6 @@ export type UserServersState =
       status: "ready";
       /** Sorted by name, as the API gives them. */
       servers: ApiUserToolServer[];
-      /** The most one person holds (`UserToolServers.limit`). */
-      limit: number;
       /** The kinds of authentication this deployment accepts; the form offers these and no others. */
       kinds: Kind[];
       /** A definition did not read back: the list is empty and the others are not lost (`error.code: unreadable`). */
@@ -76,7 +74,6 @@ export function useUserToolServers(): UserToolServersView {
   const settled = useRef(0);
   const alive = useRef(true);
   const shown = useRef(false);
-  const limit = useRef(8);
   const lastRead = useRef(0);
 
   const load = useCallback(() => {
@@ -98,11 +95,9 @@ export function useUserToolServers(): UserToolServersView {
       .then(({ data, error, response }) => {
         if (data) {
           shown.current = true;
-          limit.current = data.limit;
           apply({
             status: "ready",
             servers: [...data.servers].sort(byName),
-            limit: data.limit,
             kinds: data.kinds as Kind[],
             unreadable: data.error?.code === "unreadable",
             readError: null,
@@ -155,7 +150,7 @@ export function useUserToolServers(): UserToolServersView {
   /** A refused or failed write, in words; the list is read again where the outcome is not what the person asked for. */
   const failed = useCallback(
     (problem: Problem, retryAfter: string | null): { ok: false; failure: Failure } => {
-      const failure = failureOf(problem, { retryAfter, limit: limit.current });
+      const failure = failureOf(problem, { retryAfter });
       if (failure.reread) load();
       return { ok: false, failure };
     },

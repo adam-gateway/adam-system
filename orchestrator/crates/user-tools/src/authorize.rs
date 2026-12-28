@@ -444,8 +444,7 @@ fn pending_failure(error: PendingAuthorizationError) -> UserToolError {
 /// A lock per `(person, server)` for the length of an authorization's two calls (`begin_oauth`, then
 /// keeping the `state`). **In this process only, and not state**: it is made on demand, holds nothing
 /// that is kept and forgets a key when nobody holds or waits for it, so the table is as large as the
-/// authorizations that are running (bounded by the limiter of the route and the eight servers a
-/// person may hold).
+/// authorizations that are running (bounded by the limiter of the route).
 #[derive(Default)]
 pub struct AuthorizeLocks {
     table: Cell<HashMap<LockKey, Arc<tokio::sync::Mutex<()>>>>,

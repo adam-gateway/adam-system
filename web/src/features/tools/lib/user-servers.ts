@@ -276,10 +276,7 @@ type Problem = { status: number; code?: string | undefined; detail?: string | un
  * whose outcome is unknown (a 5xx, a lost connection) says so and asks for the list to be read again: a write
  * runs to its end on the server whether or not the client waits.
  */
-export function failureOf(
-  problem: Problem,
-  context: { retryAfter: string | null; limit: number },
-): Failure {
+export function failureOf(problem: Problem, context: { retryAfter: string | null }): Failure {
   const { status, code, detail } = problem;
   const say = (message: string, reread = false, field?: Failure["field"]): Failure => ({
     message,
@@ -290,11 +287,6 @@ export function failureOf(
     case "stale_revision":
       return say(
         "This server was changed since you opened it, in another tab or by a sign-in that ended. The list was read again: check it, then make your change again.",
-        true,
-      );
-    case "too_many_servers":
-      return say(
-        `You already have ${context.limit} servers, the most one person can have. Delete one to add another.`,
         true,
       );
     case "url_refused":

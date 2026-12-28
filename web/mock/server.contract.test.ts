@@ -5733,9 +5733,13 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     return res.text();
   }
 
-  it("listUserToolServers: empty, the limit and the kinds a deployment accepts, never cached, and readable without the permission", async () => {
+  it("listUserToolServers: empty, no limit and the kinds a deployment accepts, never cached, and readable without the permission", async () => {
     const own = await listing(await session());
-    expect(own).toEqual({ servers: [], limit: 8, kinds: ["none", "bearer", "api_key", "oauth2"] });
+    expect(own).toEqual({
+      servers: [],
+      limit: 1000,
+      kinds: ["none", "bearer", "api_key", "oauth2"],
+    });
     // a deployment that keeps no credentials takes `none` alone
     expect((await listing(await session("tool-maker", { credentials: false }))).kinds).toEqual([
       "none",
@@ -5795,14 +5799,11 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     expect((await listing(who)).servers.map((s) => s.name)).toEqual(["Auth", "Bear", "Key", "Zed"]);
     // another person (session) holds none of them
     expect((await listing(await session())).servers).toEqual([]);
-    // up to eight, and the ninth is refused with its code, nothing written
-    for (let i = 0; i < 4; i++) {
+    // and as many as they like
+    for (let i = 0; i < 6; i++) {
       await add(who, bearer(`More ${i}`, `https://more${i}.example.com/mcp`));
     }
-    const ninth = await send("POST", LIST, who, bearer("Ninth"));
-    const body = await problemOf(LIST, "post", ninth, 409, "too_many_servers");
-    expect(body.detail).toContain("8");
-    expect((await listing(who)).servers).toHaveLength(8);
+    expect((await listing(who)).servers).toHaveLength(10);
   });
 
   it("createUserToolServer refuses before it writes: the permission, the values, the address, a deployment without credentials", async () => {
@@ -6207,13 +6208,7 @@ describe("people's own MCP servers (ADR 0046), as the mock does them", () => {
     expect(answered.length).toBeGreaterThan(15);
     const codes = new Set(answered.map((a) => a.code));
     // the codes the web acts on are all among them
-    for (const code of [
-      "stale_revision",
-      "too_many_servers",
-      "url_refused",
-      "egress_refused",
-      "rate_limited",
-    ]) {
+    for (const code of ["stale_revision", "url_refused", "egress_refused", "rate_limited"]) {
       expect(codes.has(code), code).toBe(true);
     }
     for (const { template, method, code } of answered) {
