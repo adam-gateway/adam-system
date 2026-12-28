@@ -13,7 +13,9 @@ use orch_app::{
     AgentDirectory, AgentEntry, AgentScope, ApiKeySettings, App, AppConfig, KillSwitchSettings,
     Permission, Policy, Projects, RoleGrant,
 };
-use orch_core::{AgentId, DraftPlace, ProjectId, ProjectProposal, ThreadId, UsageMonth, UserId};
+use orch_core::{
+    AccountMember, AgentId, DraftPlace, ProjectId, ProjectProposal, ThreadId, UsageMonth, UserId,
+};
 use orch_ports::memory::{
     MemoryApiKeys, MemoryAuth, MemoryPersonBlocks, MemoryProjectPayer, MemoryProjectStore,
     MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
@@ -70,6 +72,18 @@ async fn start_with(projects: Option<Projects>) -> Api {
                 roles: [Role::new("user")].into_iter().collect(),
                 email: Some(format!("{who}@example.com")),
                 ..Principal::of(UserId::new(&format!("{who}-sub")))
+            },
+        );
+    }
+    // two members of one account, and somebody of another one
+    for (who, account) in [("ana", "org-1"), ("ben", "org-1"), ("eve", "org-2")] {
+        let person = UserId::new(&format!("{who}-sub"));
+        let member = AccountMember::new(account, &person).unwrap();
+        auth.allow(
+            &format!("{who}@{account}"),
+            Principal {
+                roles: [Role::new("user")].into_iter().collect(),
+                ..Principal::of(member.owner())
             },
         );
     }
@@ -1126,4 +1140,83 @@ async fn a_suggestion_is_listed_to_its_person_and_ends_once() {
     let back = api.joins("ben", &path, "member").await;
     assert_eq!(back, ben);
     assert_eq!(api.line("ben", &path).await, bens_line);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_project_of_an_account_is_shared_without_codes() {
+    let api = start(true).await;
+    let body = json!({"name": "Catalogue", "myName": "Ana"});
+    let made = api
+        .ask("ana@org-1", "POST", "/api/projects", Some(body))
+        .await
+        .is(200);
+    assert_eq!(made["openTo"], "chosen");
+    assert_eq!(made.get("paused"), None, "the account pays");
+    let path = format!("/api/projects/{}", made["id"].as_str().unwrap());
+    let share = format!("{path}/share");
+    let enter = || Some(json!({"myName": "Ben"}));
+    let names = |projects: &Value| -> Vec<String> {
+        let projects = projects.as_array().unwrap().iter();
+        projects.map(|p| p["name"].to_string()).collect()
+    };
+
+    // a person's own list and an account's never meet
+    let mine = api.ask("ana", "GET", "/api/projects", None).await.is(200);
+    assert_eq!(mine, json!([]));
+    api.ask("ben@org-1", "GET", &path, None)
+        .await
+        .refused(404, "project_not_found");
+    api.invitation("ana@org-1", &path, "member")
+        .await
+        .refused(409, "project_of_account");
+
+    // everyone of the account, and nobody of another
+    let everyone = json!({"openTo": "everyone", "people": []});
+    let open = api
+        .ask("ana@org-1", "PUT", &share, Some(everyone))
+        .await
+        .is(200);
+    assert_eq!(open["openTo"], "everyone");
+    let entered = api
+        .ask("ben@org-1", "POST", "/api/projects/enter", enter())
+        .await
+        .is(200);
+    assert_eq!(names(&entered), ["\"Catalogue\""]);
+    assert_eq!(entered[0]["role"], "member");
+    for stranger in ["eve@org-2", "ben"] {
+        let none = api
+            .ask(stranger, "POST", "/api/projects/enter", enter())
+            .await
+            .is(200);
+        assert_eq!(none, json!([]), "{stranger}");
+    }
+    let people = api
+        .ask("ben@org-1", "GET", &format!("{path}/people"), None)
+        .await
+        .is(200);
+    assert_eq!(people[0]["userId"], "ana-sub");
+    assert_eq!(people[1]["userId"], "ben-sub");
+
+    // a member decides nothing; the maker takes Ben out, and names them again
+    let nobody = json!({"openTo": "chosen", "people": []});
+    api.ask("ben@org-1", "PUT", &share, Some(nobody.clone()))
+        .await
+        .refused(403, "forbidden");
+    api.ask("ana@org-1", "PUT", &share, Some(nobody))
+        .await
+        .is(200);
+    api.ask("ben@org-1", "GET", &path, None)
+        .await
+        .refused(404, "project_not_found");
+    let ben = json!({"openTo": "chosen", "people": [{"userId": "ben-sub", "name": "Ben"}]});
+    let shared = api.ask("ana@org-1", "PUT", &share, Some(ben)).await.is(200);
+    assert_eq!(shared["people"], 2);
+    api.ask("ben@org-1", "GET", &path, None).await.is(200);
+
+    // a person's own project is not opened that way
+    let (own, _) = api.project().await;
+    let everyone = json!({"openTo": "everyone", "people": []});
+    api.ask("ana", "PUT", &format!("{own}/share"), Some(everyone))
+        .await
+        .refused(409, "project_not_of_account");
 }

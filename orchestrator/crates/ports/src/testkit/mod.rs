@@ -2055,7 +2055,7 @@ macro_rules! project_store_conformance {
             a_project_reads_back_whole a_refused_change_keeps_nothing
             a_person_has_the_projects_they_are_in a_digest_finds_its_project
             a_deleted_project_is_gone one_of_many_takes_an_invitation
-            an_erase_leaves_no_row_of_the_person);
+            an_erase_leaves_no_row_of_the_person a_project_of_an_account_is_found_by_it);
     };
     (@cases $make:path; $($case:ident)*) => {
         $(

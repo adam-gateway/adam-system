@@ -420,6 +420,8 @@ pub mod projects_table {
         ProjectsProcedures, PROJECTS, projects;
         unary list_projects = "listProjects" Get "/api/projects" query [] headers [] body false;
         unary create_project = "createProject" Post "/api/projects" query [] headers [] body true;
+        unary enter_account_projects = "enterAccountProjects" Post "/api/projects/enter" query [] headers [] body true;
+        unary share_project = "shareProject" Put "/api/projects/{projectId}/share" query [] headers [] body true;
         unary get_project = "getProject" Get "/api/projects/{projectId}" query [] headers [] body false;
         unary update_project = "updateProject" Patch "/api/projects/{projectId}" query [] headers [] body true;
         unary delete_project = "deleteProject" Delete "/api/projects/{projectId}" query ["confirm"] headers [] body false;

@@ -37,6 +37,7 @@ trait Rows: Send + Sync {
     fn create<'a>(&'a self, project: &'a Project) -> Answer<'a, ()>;
     fn find(&self, id: ProjectId) -> Answer<'_, Option<Project>>;
     fn of_person<'a>(&'a self, person: &'a UserId, former: bool) -> Answer<'a, Vec<Project>>;
+    fn open_in<'a>(&'a self, account: &'a str) -> Answer<'a, Vec<Project>>;
     fn of_invitation<'a>(&'a self, digest: &'a KeyDigest) -> Answer<'a, Option<ProjectId>>;
     fn change(
         &self,
@@ -56,6 +57,10 @@ impl<S: ProjectStore> Rows for S {
 
     fn of_person<'a>(&'a self, person: &'a UserId, former: bool) -> Answer<'a, Vec<Project>> {
         Box::pin(ProjectStore::of_person(self, person, former))
+    }
+
+    fn open_in<'a>(&'a self, account: &'a str) -> Answer<'a, Vec<Project>> {
+        Box::pin(ProjectStore::open_in(self, account))
     }
 
     fn of_invitation<'a>(&'a self, digest: &'a KeyDigest) -> Answer<'a, Option<ProjectId>> {
@@ -230,6 +235,11 @@ impl Projects {
     /// The projects `person` is in, by name.
     pub(crate) async fn of_person(&self, person: &UserId) -> Result<Vec<Project>, AppError> {
         Ok(self.rows.of_person(person, false).await?)
+    }
+
+    /// The projects every member of `account` opens, by name.
+    pub(crate) async fn open_in(&self, account: &str) -> Result<Vec<Project>, AppError> {
+        Ok(self.rows.open_in(account).await?)
     }
 
     /// The project an invitation's digest opens.

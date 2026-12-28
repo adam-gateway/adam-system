@@ -9,9 +9,10 @@
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use orch_core::{
-    KeptPledge, MAX_OWNED_PROJECTS, MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectFate,
-    ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPause, ProjectPerson,
-    ProjectPersonId, ProjectRefusal, ProjectRole, Timestamp, UsageMonth, UserId, report,
+    AccountMember, ChosenPerson, KeptPledge, MAX_ACCOUNT_PROJECT_PEOPLE, MAX_OWNED_PROJECTS,
+    MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectFate, ProjectId, ProjectInvitation,
+    ProjectInvitationId, ProjectOpenTo, ProjectPause, ProjectPerson, ProjectPersonId,
+    ProjectRefusal, ProjectRole, Timestamp, UsageMonth, UserId, report,
 };
 use orch_ports::{Clock, IdGen, Ports, Principal, ProjectChange, SpendQuery};
 use orch_prompt_envelope::read_pledge;
@@ -151,11 +152,6 @@ impl<P: Ports> App<P> {
     /// The projects, for a caller who may read and leave them.
     pub(super) fn projects_of(&self, who: &Principal) -> Result<&Projects, AppError> {
         let projects = self.cfg.projects.as_ref().ok_or(ProjectRefusal::Off)?;
-        // a project of an account comes with sharing in one: until then none is made there, for its owner's statement
-        // would pay and not the account (ADR 0147)
-        if orch_core::AccountMember::is_key(&who.user) {
-            return Err(ProjectRefusal::Off.into());
-        }
         if self.access(who).is_api_key() {
             return Err(ProjectRefusal::Forbidden.into());
         }
@@ -414,18 +410,102 @@ impl<P: Ports> App<P> {
             .change(project_id(id)?, keep(move |p| p.remove(&user, person, now)))
             .await?;
         // They are out already. A sweep that fails is tried again, and the dispatcher sends nothing of theirs meanwhile.
+        self.stop_runs_of(&project, person).await;
+        // the agents and teams they added left with them
+        self.stop_what_is_not_lent(&project).await;
+        tracing::info!(project = %id, person = %person, left = me == person, "a person is out of a shared project");
+        Ok(())
+    }
+
+    /// Stops what a person who is out of the project still runs in it.
+    async fn stop_runs_of(&self, project: &Project, person: ProjectPersonId) {
         for left in (0..SWEEPS).rev() {
-            match self.sweep_project_person(&project, person).await {
+            match self.sweep_project_person(project, person).await {
                 Ok(()) => break,
                 Err(error) => {
                     tracing::warn!(project = %project.id, left, error = %report(&error), "the runs of a person who is out of a shared project could not all be stopped");
                 }
             }
         }
-        // the agents and teams they added left with them
-        self.stop_what_is_not_lent(&project).await;
-        tracing::info!(project = %id, person = %person, left = me == person, "a person is out of a shared project");
-        Ok(())
+    }
+
+    /// `shareProject`: which members of its account open a project (ADR 0149). Who is not among them any more is out at their
+    /// next call. `people` are the identity provider's ids with the names the others read.
+    ///
+    /// # Errors
+    /// Those of [`Project::share`] and [`App::list_projects`].
+    pub async fn share_project(
+        &self,
+        who: &Principal,
+        id: &str,
+        open_to: ProjectOpenTo,
+        people: Vec<(String, String)>,
+    ) -> Result<SeenProject, AppError> {
+        if people.len() > MAX_ACCOUNT_PROJECT_PEOPLE {
+            return Err(ProjectRefusal::PeopleLimit.into());
+        }
+        let before = self.get_project(who, id).await?;
+        let ids = self.ports().ids();
+        let chosen = people
+            .into_iter()
+            .map(|(person, name)| ChosenPerson {
+                person: UserId::new(&person),
+                name,
+                new_id: ProjectPersonId(ids.new_id()),
+            })
+            .collect();
+        let seen = self
+            .change_project(who, id, move |p, me, now| p.share(me, open_to, chosen, now))
+            .await?;
+        let mut out = before.project.present();
+        out.retain(|was| seen.project.present().iter().all(|p| p.id != was.id));
+        for person in &out {
+            self.stop_runs_of(&seen.project, person.id).await;
+        }
+        if !out.is_empty() {
+            self.stop_what_is_not_lent(&seen.project).await;
+        }
+        tracing::info!(project = %id, open_to = open_to.as_str(), "who opens a project of an account changed");
+        Ok(seen)
+    }
+
+    /// `enterAccountProjects`: lets the caller into every project that everyone of their account opens, as `my_name`, and
+    /// answers all the projects they are in there. For a person who acts for no account it is their own list.
+    ///
+    /// # Errors
+    /// [`ProjectRefusal::Invalid`] for a name that is none, and those of [`App::list_projects`].
+    pub async fn enter_account_projects(
+        &self,
+        who: &Principal,
+        my_name: &str,
+    ) -> Result<Vec<SeenProject>, AppError> {
+        let projects = self.projects_for_change(who).await?;
+        if let Some(account) = AccountMember::account_of(&who.user) {
+            let now = self.ports().clock().now();
+            for project in projects.open_in(account).await? {
+                let known = project.person_of(&who.user);
+                if known.is_ok_and(|me| me.name == my_name.trim()) {
+                    continue;
+                }
+                let (user, name) = (who.user.clone(), my_name.to_owned());
+                let person = ProjectPersonId(self.ports().ids().new_id());
+                let entered = projects
+                    .change(
+                        project.id,
+                        keep(move |p| p.enter(&user, person, &name, now)),
+                    )
+                    .await;
+                match entered {
+                    // it closed since it was listed, or it is full
+                    Ok(_)
+                    | Err(AppError::Project(
+                        ProjectRefusal::NotFound | ProjectRefusal::PeopleLimit,
+                    )) => {}
+                    Err(refused) => return Err(refused),
+                }
+            }
+        }
+        self.list_projects(who).await
     }
 
     /// `listProjectInvitations`: the owner's and the managers'.
@@ -812,7 +892,7 @@ impl<P: Ports> App<P> {
         else {
             return Ok(None);
         };
-        if me.left_at.is_none() && me.role == ProjectRole::Owner {
+        if project.goes_with(owner) {
             let closing = projects
                 .change(
                     project.id,
@@ -831,7 +911,7 @@ impl<P: Ports> App<P> {
         let project = if me.left_at.is_none() {
             // out first, so that nothing of theirs is written while it is erased
             projects
-                .change(project.id, keep(move |p| p.remove(&user, person, now)))
+                .change(project.id, keep(move |p| p.leave(&user, now)))
                 .await?
         } else {
             project

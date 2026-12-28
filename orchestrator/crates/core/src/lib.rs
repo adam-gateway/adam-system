@@ -236,11 +236,12 @@ pub use pricing::{
     price_month_served,
 };
 pub use project::{
-    FORMER_MEMBER, KeptPledge, MAX_OWNED_PROJECTS, MAX_PROJECT_ABOUT_CHARS, MAX_PROJECT_AGENTS,
-    MAX_PROJECT_LABEL_CHARS, MAX_PROJECT_NAME_CHARS, MAX_PROJECT_PEOPLE,
-    MAX_PROJECT_PERSON_NAME_CHARS, MAX_PROJECTS_OF_PERSON, NewProject, Project, ProjectAgent,
-    ProjectAgentKind, ProjectFate, ProjectId, ProjectInvitation, ProjectInvitationId, ProjectPause,
-    ProjectPerson, ProjectPersonId, ProjectRefusal, ProjectRole, ProjectStanding,
+    ChosenPerson, FORMER_MEMBER, KeptPledge, MAX_ACCOUNT_PROJECT_PEOPLE, MAX_OWNED_PROJECTS,
+    MAX_PROJECT_ABOUT_CHARS, MAX_PROJECT_AGENTS, MAX_PROJECT_LABEL_CHARS, MAX_PROJECT_NAME_CHARS,
+    MAX_PROJECT_PEOPLE, MAX_PROJECT_PERSON_NAME_CHARS, MAX_PROJECTS_OF_PERSON, NewProject, Project,
+    ProjectAccount, ProjectAgent, ProjectAgentKind, ProjectFate, ProjectId, ProjectInvitation,
+    ProjectInvitationId, ProjectOpenTo, ProjectPause, ProjectPerson, ProjectPersonId,
+    ProjectRefusal, ProjectRole, ProjectStanding,
 };
 pub use project_chat::{
     MAX_WAITING_BYTES, MAX_WAITING_MESSAGES, MessageWaitedData, ProjectChat, ProjectChatWith,

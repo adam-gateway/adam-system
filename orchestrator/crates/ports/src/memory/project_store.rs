@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use orch_cell::Cell;
-use orch_core::{Project, ProjectFate, ProjectId, ProjectRefusal, UserId};
+use orch_core::{Project, ProjectFate, ProjectId, ProjectOpenTo, ProjectRefusal, UserId};
 
 use crate::{KeyDigest, ProjectChange, ProjectStore, StoreError};
 
@@ -70,6 +70,21 @@ impl ProjectStore for MemoryProjectStore {
         })?;
         mine.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
         Ok(mine)
+    }
+
+    async fn open_in(&self, account: &str) -> Result<Vec<Project>, StoreError> {
+        let mut open: Vec<Project> = self.up(|s| {
+            let open = s.projects.values().filter(|project| {
+                !project.closing
+                    && project
+                        .account
+                        .as_ref()
+                        .is_some_and(|a| a.id == account && a.open_to == ProjectOpenTo::Everyone)
+            });
+            open.cloned().collect()
+        })?;
+        open.sort_by(|a, b| (&a.name, a.id).cmp(&(&b.name, b.id)));
+        Ok(open)
     }
 
     async fn of_invitation(&self, digest: &KeyDigest) -> Result<Option<ProjectId>, StoreError> {

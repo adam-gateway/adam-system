@@ -10,7 +10,11 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::{Classify, ErrorClass, ProjectStop, UserId};
+use crate::{AccountMember, Classify, ErrorClass, ProjectStop, UserId};
+
+mod account;
+
+pub use account::{ChosenPerson, MAX_ACCOUNT_PROJECT_PEOPLE, ProjectAccount, ProjectOpenTo};
 
 /// The most projects one person owns.
 pub const MAX_OWNED_PROJECTS: usize = 20;
@@ -238,6 +242,12 @@ pub enum ProjectRefusal {
     /// The statement is not a pledge of this person for this project.
     #[error("the statement is not a pledge of yours for this project")]
     BadStatement,
+    /// A project of an account has no codes, no pledge and no offer.
+    #[error("this project belongs to an account, which pays for it and says who is in it")]
+    OfAccount,
+    /// Only a project of an account is opened to its members.
+    #[error("this project belongs to a person, so people are invited to it")]
+    NotOfAccount,
     /// Whoever counts the project's work for its owner did not answer.
     #[error("the project's costs cannot be read right now")]
     PayerUnavailable,
@@ -263,6 +273,8 @@ impl ProjectRefusal {
             ProjectRefusal::StaleRevision => "stale_revision",
             ProjectRefusal::Invalid(_) => "project_invalid",
             ProjectRefusal::BadStatement => "bad_statement",
+            ProjectRefusal::OfAccount => "project_of_account",
+            ProjectRefusal::NotOfAccount => "project_not_of_account",
             ProjectRefusal::PayerUnavailable => "project_payer_unavailable",
             ProjectRefusal::ProposalNotFound => "proposal_not_found",
             ProjectRefusal::ProposalClosed => "proposal_closed",
@@ -289,6 +301,8 @@ impl Classify for ProjectRefusal {
             | ProjectRefusal::AgentNotShareable
             | ProjectRefusal::AgentLimit
             | ProjectRefusal::ProposalClosed
+            | ProjectRefusal::OfAccount
+            | ProjectRefusal::NotOfAccount
             | ProjectRefusal::StaleRevision => ErrorClass::Rejected,
             ProjectRefusal::Invalid(_) | ProjectRefusal::BadStatement => ErrorClass::Invalid,
             ProjectRefusal::PayerUnavailable => ErrorClass::Transient,
@@ -429,6 +443,8 @@ pub struct Project {
     pub people: Vec<ProjectPerson>,
     /// Its invitations.
     pub invitations: Vec<ProjectInvitation>,
+    /// The account it belongs to, which pays for it. `None` for a person's.
+    pub account: Option<ProjectAccount>,
 }
 
 impl fmt::Debug for Project {
@@ -476,7 +492,7 @@ pub struct NewProject<'a> {
 }
 
 impl Project {
-    /// A new project, with its owner alone.
+    /// A new project, with its owner alone. An owner who is a member of an account makes it the account's.
     ///
     /// # Errors
     /// [`ProjectRefusal::Invalid`].
@@ -503,6 +519,10 @@ impl Project {
                 pledge: None,
             }],
             invitations: Vec::new(),
+            account: AccountMember::account_of(new.owner).map(|id| ProjectAccount {
+                id: id.to_owned(),
+                open_to: ProjectOpenTo::Chosen,
+            }),
         })
     }
 
@@ -548,6 +568,9 @@ impl Project {
 
     /// Why nothing at all may start in the project, or `None`: what is sent waits.
     pub fn paused(&self) -> Option<ProjectPause> {
+        if self.account.is_some() {
+            return None;
+        }
         match self.pledge() {
             Some(pledge) if pledge.monthly_limit > 0 => None,
             _ => Some(ProjectPause::NoPledge),
@@ -657,7 +680,12 @@ impl Project {
         if !leaves && !my_role.removes(other.role) {
             return Err(ProjectRefusal::Forbidden);
         }
-        other.left_at = Some(now);
+        self.put_out(person, now)
+    }
+
+    /// Takes `person` out, with what they lent.
+    fn put_out(&mut self, person: ProjectPersonId, now: Timestamp) -> Result<()> {
+        self.present_mut(person)?.left_at = Some(now);
         if self.offered_to == Some(person) {
             self.offered_to = None;
         }
@@ -731,6 +759,7 @@ impl Project {
     /// [`ProjectRefusal::PledgeNeeded`], [`ProjectRefusal::PeopleLimit`].
     pub fn invite(&mut self, by: &UserId, mut invitation: ProjectInvitation) -> Result<()> {
         let role = self.allowed(by, ProjectRole::manages)?.role;
+        self.is_a_persons()?;
         invitation.label = text("label", &invitation.label, MAX_PROJECT_LABEL_CHARS, false)?;
         match invitation.role {
             ProjectRole::Owner => return Err(ProjectRefusal::Invalid("role")),
@@ -792,6 +821,10 @@ impl Project {
         now: Timestamp,
     ) -> Result<()> {
         let name = line("myName", my_name, MAX_PROJECT_PERSON_NAME_CHARS)?;
+        // what an account's member does is the account's, so they join nobody's own project there
+        if AccountMember::is_key(user) {
+            return Err(ProjectRefusal::InvitationNotFound);
+        }
         let known = self.invitations.iter().any(|i| i.digest == digest);
         if known && self.person_of(user).is_ok() {
             return Ok(());
@@ -850,7 +883,7 @@ impl Project {
             ProjectStop::Limit => ProjectPause::LimitReached,
             ProjectStop::OwnerSpent => ProjectPause::AllowanceSpent,
             ProjectStop::PledgeMissing => ProjectPause::NoPledge,
-            // an account does not pay for a project's chats yet (ADR 0147), and a member's cap stops nobody else
+            // an account pays for its projects (ADR 0149): the chat that was stopped says so, and a member's cap stops nobody else
             ProjectStop::PersonLimit | ProjectStop::MemberLimit | ProjectStop::AccountSpent => {
                 return;
             }
@@ -865,6 +898,7 @@ impl Project {
     /// [`ProjectRefusal::BadStatement`] for a revision more than a minute ahead of the statement's own time in seconds.
     pub fn put_pledge(&mut self, by: &UserId, pledge: KeptPledge) -> Result<()> {
         let owner = self.owned_by(by)?;
+        self.is_a_persons()?;
         self.keep_pledge(owner, pledge)
     }
 
@@ -875,6 +909,7 @@ impl Project {
     /// [`ProjectRefusal::Invalid`] for the owner themselves.
     pub fn offer(&mut self, by: &UserId, person: ProjectPersonId) -> Result<()> {
         let owner = self.owned_by(by)?;
+        self.is_a_persons()?;
         self.present_mut(person)?;
         if person == owner {
             return Err(ProjectRefusal::Invalid("personId"));
@@ -924,11 +959,12 @@ impl Project {
     }
 
     /// Forgets who `user` is, for an erased account: they are out, and their name is [`FORMER_MEMBER`]. The project of an
-    /// owner goes.
+    /// owner goes, unless it is an account's and somebody else is in it: then they look after it.
     pub fn forget(&mut self, user: &UserId, now: Timestamp) -> ProjectFate {
-        if self.owned_by(user).is_ok() {
+        if self.goes_with(user) {
             return ProjectFate::Delete;
         }
+        self.hand_on(user);
         for person in &mut self.people {
             if person.user.as_ref() != Some(user) {
                 continue;

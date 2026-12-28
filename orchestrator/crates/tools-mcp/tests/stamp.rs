@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use orch_core::{AgentId, ProjectId, ThreadId, UserId};
+use orch_core::{AccountMember, AgentId, ProjectId, ThreadId, UserId};
 use orch_ports::{
     EgressPolicy, PROJECT_HEADER, STAMP_HEADERS, ToolCall, ToolSecret, ToolServerClient,
     ToolServerEndpoint, ToolServerError, ToolSigning,
@@ -49,6 +49,22 @@ async fn every_request_carries_the_whole_stamp_and_no_credential() {
             assert_eq!(times.count(), 1, "{name}");
         }
         assert_eq!(request.header(PROJECT_HEADER), None);
+    }
+}
+
+/// ADR 0147: the server reads the person and the account, as the edge stamps them, and never the key they are kept under.
+#[tokio::test]
+async fn a_member_of_an_account_is_stamped_with_it() {
+    let server = FakeToolServer::spawn(FakeToolServerOptions::default()).await;
+    let ann = AccountMember::new("org-1", &UserId::new("ann-7")).unwrap();
+    let endpoint = stamped(&server)
+        .with_acting_for(thread(), ann.owner())
+        .with_acting_agent(AgentId::new(KOMBI));
+    let client = McpToolClient::new().unwrap();
+    client.list_tools(&endpoint).await.unwrap();
+    for request in server.seen() {
+        let stamp = STAMP_HEADERS.map(|name| request.header(name).unwrap_or_default());
+        assert_eq!(stamp, ["1", "ann-7", "org-1", "orchestrator", KOMBI]);
     }
 }
 

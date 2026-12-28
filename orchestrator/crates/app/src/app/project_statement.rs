@@ -30,7 +30,8 @@ pub struct ProjectAccess {
 }
 
 impl<P: Ports> App<P> {
-    /// The statement the runs of thread `id` count under: the owner's of today. `None` for a thread that is no project's.
+    /// The statement the runs of thread `id` count under: the owner's of today. `None` for a thread that is no project's,
+    /// and in a project of an account.
     ///
     /// # Errors
     /// [`ProjectRefusal::NoPledge`] while the project is paused, closing or gone, and [`AppError::Store`].
@@ -45,10 +46,15 @@ impl<P: Ports> App<P> {
             return Ok(None);
         }
         let threads = ProjectThreads::parse(&thread.owner).ok_or(ProjectRefusal::NoPledge)?;
-        projects
+        let project = projects
             .find(threads.project())
             .await?
-            .filter(|project| !project.closing && project.paused().is_none())
+            .filter(|project| !project.closing && project.paused().is_none());
+        // The account pays, and the signed prompt names it (ADR 0149).
+        if project.as_ref().is_some_and(|p| p.account.is_some()) {
+            return Ok(None);
+        }
+        project
             .and_then(|project| Some(project.pledge()?.statement.clone()))
             .map(Some)
             .ok_or_else(|| ProjectRefusal::NoPledge.into())
