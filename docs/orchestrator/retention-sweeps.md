@@ -21,5 +21,6 @@ One counter on `/metrics`: `retention_removed_total{class}`. `class` is its only
 | `orphan_files` | unnamed objects; person files of no thread | `retention.orphanFilesDays` |
 | `answer_reports` | [reports on an answer](../api/answer-reports.md), after 90 days | fixed |
 | `safety_stops` | records of [safety stops](../api/safety-stops.md), after 90 days | fixed |
+| `rated_texts` | texts shared with [a thumb](../api/answer-ratings.md), after 90 days | fixed |
 
 A `forever` class stays at `0`, as does `files_by_age` in `bucket` mode.

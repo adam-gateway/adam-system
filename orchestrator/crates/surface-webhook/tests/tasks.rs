@@ -4,6 +4,7 @@
 
 mod support;
 
+use adam_cose_stream::{Alg, Context, ShortParams, encode_short_message};
 use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair as _};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -121,6 +122,29 @@ impl Called {
             .body(body.to_owned())
     }
 
+    /// The same call as our SDK sends it: the signed compact stream.
+    fn compact(&self, body: &str, nonce: u8) -> reqwest::RequestBuilder {
+        let params = ShortParams {
+            alg: Alg::Ed25519,
+            context: Context {
+                audience: self.rig.base.trim_start_matches("http://"),
+                method: "POST",
+                path: &self.path,
+                query: None,
+                contract: None,
+            },
+            content_type: "application/json",
+            exp: NOW + 120,
+        };
+        let sign = |m: &[u8]| self.pair.sign(m).as_ref().to_vec();
+        let sent = encode_short_message(&sign, [0; 8], [nonce; 8], &params, body.as_bytes());
+        self.rig
+            .client
+            .post(format!("{}{}", self.rig.base, self.path))
+            .header("Content-Type", sent.media_type)
+            .body(sent.body)
+    }
+
     async fn runs(&self) -> usize {
         let (_, runs) = self
             .rig
@@ -152,6 +176,22 @@ async fn a_signed_call_is_accepted_with_its_chat_and_only_once() {
         (StatusCode::CONFLICT, "call_repeated".to_owned())
     );
     assert_eq!(c.runs().await, 1);
+}
+
+#[tokio::test]
+async fn our_sdks_signed_stream_is_a_call_too() {
+    let c = called().await;
+    let send = |nonce| c.compact(r#"{"build":"red"}"#, nonce).send();
+    assert_eq!(send(1).await.unwrap().status(), StatusCode::ACCEPTED);
+    let again = code(send(1).await.unwrap()).await;
+    assert_eq!(again, (StatusCode::CONFLICT, "call_repeated".to_owned()));
+    assert_eq!(send(2).await.unwrap().status(), StatusCode::ACCEPTED);
+    let plain = c.compact("{}", 3).body("{}").send().await.unwrap();
+    assert_eq!(
+        code(plain).await,
+        (StatusCode::UNAUTHORIZED, "bad_signature".to_owned())
+    );
+    assert_eq!(c.runs().await, 2);
 }
 
 #[tokio::test]

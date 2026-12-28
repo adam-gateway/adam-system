@@ -27,17 +27,17 @@ use crate::{
 
 const CASE_TIMEOUT: Duration = Duration::from_secs(60);
 
-async fn within<T>(f: impl Future<Output = T>) -> T {
+pub(super) async fn within<T>(f: impl Future<Output = T>) -> T {
     tokio::time::timeout(CASE_TIMEOUT, f)
         .await
         .expect("the case took too long")
 }
 
-fn at(second: i64) -> Timestamp {
+pub(super) fn at(second: i64) -> Timestamp {
     Timestamp::from_second(1_700_000_000 + second).expect("a time")
 }
 
-fn owner() -> UserId {
+pub(super) fn owner() -> UserId {
     UserId::new(&format!("{}@conformance.test", Uuid::now_v7()))
 }
 
@@ -46,7 +46,7 @@ fn agent(name: &str) -> AgentId {
 }
 
 /// A thread of `owner` that exists, with a first message.
-async fn thread<S: ThreadStore>(store: &S, owner: &UserId) -> ThreadId {
+pub(super) async fn thread<S: ThreadStore>(store: &S, owner: &UserId) -> ThreadId {
     let id = ThreadId(Uuid::now_v7());
     let first = Commit {
         new_state: ThreadState::Queued,

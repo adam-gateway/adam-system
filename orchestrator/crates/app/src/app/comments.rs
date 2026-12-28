@@ -159,7 +159,7 @@ impl<P: Ports> App<P> {
     }
 
     /// A thread of the person's own, read (`thread.read`): another person's is a 404.
-    async fn owned_for_reading(
+    pub(super) async fn owned_for_reading(
         &self,
         who: &impl Requester,
         thread: ThreadId,
@@ -172,7 +172,7 @@ impl<P: Ports> App<P> {
     }
 
     /// A thread of the person's own, for writing (`thread.write`).
-    async fn owned_for_writing(
+    pub(super) async fn owned_for_writing(
         &self,
         who: &impl Requester,
         thread: ThreadId,

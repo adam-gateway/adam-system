@@ -1339,6 +1339,22 @@ impl orch_ports::CommentStore for RacyStore {
     }
 }
 
+/// The ratings of a [`ThreadStore`]'s answers are the store's own: this one delegates to its inner store's.
+impl orch_ports::AnswerRatingStore for RacyStore {
+    delegate! {
+        rate_answer(rating: &orch_ports::AnswerRating, texts: Option<&orch_ports::RatedTexts>) -> Result<(), StoreError>;
+        unrate_answer(thread: ThreadId, message_id: &str) -> Result<bool, StoreError>;
+        answer_ratings(thread: ThreadId) -> Result<Vec<orch_ports::AnswerRating>, StoreError>;
+        answer_rating_counts(since: Timestamp)
+            -> Result<Vec<orch_ports::AnswerRatingCount>, StoreError>;
+        rated_answer_summaries(now: Timestamp, thumb: Option<orch_ports::AnswerThumb>, after: Option<orch_ports::AnswerReportCursor>, limit: u32)
+            -> Result<Vec<orch_ports::RatedAnswerSummary>, StoreError>;
+        rated_answer(now: Timestamp, id: uuid::Uuid)
+            -> Result<Option<(orch_ports::RatedAnswerSummary, orch_ports::RatedTexts)>, StoreError>;
+        forget_rated_texts(now: Timestamp, limit: u32) -> Result<u32, StoreError>;
+    }
+}
+
 /// The notifications of a [`ThreadStore`] are the store's own (ADR 0077): this one delegates to its
 /// inner store's.
 impl orch_ports::NotificationStore for RacyStore {

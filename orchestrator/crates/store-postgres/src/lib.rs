@@ -43,6 +43,7 @@
 
 mod account_links;
 mod agent_copies;
+mod answer_ratings;
 mod api_keys;
 mod blocks;
 mod cloud_agent_sharing;
