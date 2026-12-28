@@ -772,6 +772,9 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (kindIs "bool" .Values.orchestrator.projects.enabled) -}}
 {{- fail (printf "orchestrator.projects.enabled must be true or false, got %v" .Values.orchestrator.projects.enabled) -}}
 {{- end -}}
+{{- if not (kindIs "bool" .Values.orchestrator.retention.agentCopies) -}}
+{{- fail (printf "orchestrator.retention.agentCopies must be true or false, got %v" .Values.orchestrator.retention.agentCopies) -}}
+{{- end -}}
 {{- if not (kindIs "bool" .Values.orchestrator.memory.enabled) -}}
 {{- fail (printf "orchestrator.memory.enabled must be true or false, got %v" .Values.orchestrator.memory.enabled) -}}
 {{- end -}}

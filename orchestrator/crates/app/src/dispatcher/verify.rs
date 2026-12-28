@@ -392,6 +392,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
     ) -> Result<Flow, DispatchError> {
         let mut marked = !mark_first;
         let period = self.cfg.verify_watch.max(Duration::from_millis(1));
+        let mut noted = false;
         let mut watch = tokio::time::interval_at(tokio::time::Instant::now() + period, period);
         watch.set_missed_tick_behavior(MissedTickBehavior::Delay);
         loop {
@@ -418,6 +419,13 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                             return Ok(Flow::Lost);
                         }
                         marked = true;
+                    }
+                    if !noted && !env.context_id.is_empty() {
+                        noted = true;
+                        let agent = &v.endpoint.id;
+                        self.app
+                            .note_agent_context(v.thread, agent, &env.context_id)
+                            .await;
                     }
                     answer.note(&env.update);
                     if let Some(state) = env_state(&env).filter(|s| s.ends_turn()) {

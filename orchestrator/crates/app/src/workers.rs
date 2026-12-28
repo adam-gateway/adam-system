@@ -3,10 +3,10 @@
 
 use async_trait::async_trait;
 use orch_core::{RetentionClass, ThreadId, Timestamp, UserId, report};
-use orch_ports::Ports;
+use orch_ports::{AgentCopy, Ports};
 use orch_workers::{
-    CloudAgentAuditor, CloudAgentRefresher, FilePurge, FileSweep, IdleRefusal, IdleSweep,
-    InboxSweep, OrphanSweep, ScheduleFirer, UsageSweep,
+    AgentCopyEraser, CloudAgentAuditor, CloudAgentRefresher, FilePurge, FileSweep, IdleRefusal,
+    IdleSweep, InboxSweep, OrphanSweep, ScheduleFirer, UsageSweep,
 };
 
 use crate::{App, AppError};
@@ -132,6 +132,19 @@ impl<P: Ports> FilePurge for App<P> {
 
     async fn purge_files(&self, thread: ThreadId, owner: Option<&UserId>) {
         App::purge_files(self, thread, owner).await;
+    }
+}
+
+#[async_trait]
+impl<P: Ports> AgentCopyEraser for App<P> {
+    type Ports = P;
+
+    fn ports(&self) -> &P {
+        App::ports(self)
+    }
+
+    async fn erase_agent_copy(&self, copy: &AgentCopy) {
+        App::erase_agent_copy(self, copy).await;
     }
 }
 

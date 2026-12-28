@@ -63,6 +63,12 @@ trait ErasedProvisioner: Send + Sync {
         kind: AgentKind,
         account: &'a AccountId,
     ) -> BoxFuture<'a, Result<ProvisionedRoute, ProvisionError>>;
+
+    fn state<'a>(
+        &'a self,
+        owner: &'a AgentOwner,
+        kind: AgentKind,
+    ) -> BoxFuture<'a, Result<Option<AgentState>, ProvisionError>>;
 }
 
 impl<T: AgentProvisioner> ErasedProvisioner for T {
@@ -82,6 +88,14 @@ impl<T: AgentProvisioner> ErasedProvisioner for T {
         account: &'a AccountId,
     ) -> BoxFuture<'a, Result<ProvisionedRoute, ProvisionError>> {
         Box::pin(AgentProvisioner::route(self, owner, kind, account))
+    }
+
+    fn state<'a>(
+        &'a self,
+        owner: &'a AgentOwner,
+        kind: AgentKind,
+    ) -> BoxFuture<'a, Result<Option<AgentState>, ProvisionError>> {
+        Box::pin(AgentProvisioner::state(self, owner, kind))
     }
 }
 
@@ -237,6 +251,24 @@ impl Provisioning {
     pub(crate) fn own_agent_id(&self, user: &UserId, names: &[AgentId]) -> Option<AgentId> {
         let kind = self.kind_of(names)?;
         Some(AgentId::new(kind.agent_name(&Self::owner_of(user))))
+    }
+
+    /// Whether the deployment makes people an agent for the one known by `names` and the person has none now.
+    /// Asks the platform and never makes one.
+    pub(crate) async fn is_absent(
+        &self,
+        user: &UserId,
+        names: &[AgentId],
+    ) -> Result<bool, AppError> {
+        let Some(kind) = self.kind_of(names) else {
+            return Ok(false);
+        };
+        let state = self.inner.state(&Self::owner_of(user), kind).await;
+        let state = state.map_err(|source| AppError::Provisioning {
+            kind: kind.prefix(),
+            source,
+        })?;
+        Ok(state.is_none())
     }
 
     pub(crate) async fn dispatch_route(

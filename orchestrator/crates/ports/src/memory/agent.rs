@@ -86,6 +86,15 @@ pub enum Call {
         /// Who asked, for which project.
         grant: Box<orch_core::IdentityGrant>,
     },
+    /// `erase_context` that reached the agent ([`ScriptedAgent::erase_contexts`]).
+    EraseContext {
+        /// Agent.
+        agent: AgentId,
+        /// The conversation to erase.
+        context: String,
+        /// Who asked, and for which project.
+        grant: Box<orch_core::IdentityGrant>,
+    },
     /// `lesson_call` that reached the agent ([`ScriptedAgent::keep_lessons`]).
     Lessons {
         /// Agent.
@@ -227,6 +236,8 @@ struct State {
     files_received: HashMap<String, Vec<ReceivedFile>>,
     cards: HashMap<AgentId, AgentCardInfo>,
     cards_down: HashSet<AgentId>,
+    /// Who offers `context-erase/v1`, and whether it refuses the call.
+    context_erasers: HashMap<AgentId, bool>,
     unreachable: HashSet<AgentId>,
     /// The agents that keep what they learn in a project, and offer to forget it.
     projects: HashSet<AgentId>,
@@ -580,6 +591,20 @@ impl ScriptedAgent {
         self.shared
             .state
             .with(|st| st.projects.insert(AgentId::new(agent)));
+    }
+
+    /// Makes `agent` offer `context-erase/v1`: [`erase_context`](AgentClient::erase_context) reaches it.
+    pub fn erase_contexts(&self, agent: &str) {
+        self.shared
+            .state
+            .with(|st| st.context_erasers.insert(AgentId::new(agent), false));
+    }
+
+    /// Makes `agent` offer `context-erase/v1` and refuse every call of it.
+    pub fn refuse_context_erase(&self, agent: &str) {
+        self.shared
+            .state
+            .with(|st| st.context_erasers.insert(AgentId::new(agent), true));
     }
 
     /// Makes `agent` offer `memory/v1` for a person and for a project, with nothing learned yet.
@@ -2803,6 +2828,32 @@ impl AgentClient for ScriptedAgent {
                 agent: ep.id.clone(),
                 grant: Box::new(grant.clone()),
             });
+            Ok(Some(1))
+        })
+    }
+
+    async fn erase_context(
+        &self,
+        ep: &AgentEndpoint,
+        _person: &crate::PersonStamp,
+        grant: &orch_core::IdentityGrant,
+        context: &str,
+    ) -> Result<Option<u64>, AgentError> {
+        self.shared.state.with(|st| {
+            if st.cards_down.contains(&ep.id) || st.unreachable.contains(&ep.id) {
+                return Err(AgentError::unreachable("card unreachable"));
+            }
+            let Some(refuses) = st.context_erasers.get(&ep.id).copied() else {
+                return Ok(None);
+            };
+            st.calls.push(Call::EraseContext {
+                agent: ep.id.clone(),
+                context: context.to_owned(),
+                grant: Box::new(grant.clone()),
+            });
+            if refuses {
+                return Err(AgentError::Rejected("not yours".to_owned()));
+            }
             Ok(Some(1))
         })
     }

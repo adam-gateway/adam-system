@@ -9,6 +9,8 @@
 //! log goes before the files, so nothing can reference a file that is missing, and a crash
 //! between the two leaves files that a purge row finishes.
 //!
+//! What each agent keeps of the thread is another matter (`agent_copies.rs`, ADR 0144).
+//!
 //! A thread that works is refused ([`deletable`], `thread_active`): the delete would cascade the
 //! unsent `cancel` row away and leave the remote task working. A late input for a thread that is
 //! gone ([`App::late_input_dropped`]) is dropped, with a log line and a counter, and never retried.
@@ -220,7 +222,7 @@ impl<P: Ports> App<P> {
             let versions: Vec<(ThreadId, i64)> =
                 threads.iter().map(|t| (t.id, t.version)).collect();
             let now = self.ports.clock().now();
-            match store.delete_threads(user, &versions, now).await {
+            match self.delete_from_store(user, &versions, now).await {
                 Ok(()) => return Ok(versions.into_iter().map(|(t, _)| t).collect()),
                 Err(StoreError::NotFound) => return Err(AppError::NotFound),
                 // changed since it was read, or an edit was made since the family was: read again

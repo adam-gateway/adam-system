@@ -21,6 +21,7 @@ use orch_ports::{
 };
 use tokio_postgres::Row as PgRow;
 
+use crate::agent_copies;
 use crate::codec::{
     binding_from_row, enum_str, event_from_row, get, get_ts, get_ts_opt, inbox_cols,
     inbox_from_row, outbox_cols, outbox_from_row, parse_enum, thread_cols, thread_from_row, to_db,
@@ -147,6 +148,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0104_person_skills.sql",
         "0105_key_pledges.sql",
         "0106_cloud_agent_written.sql",
+        "0107_agent_copies.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -1196,12 +1198,14 @@ async fn arrange(
     thread_from_row(&row)
 }
 
-/// [`ThreadStore::delete_threads`] in a transaction.
-async fn delete(
+/// [`ThreadStore::delete_threads`] in a transaction, and with `copies` the rows of `agent_copies`
+/// (ADR 0144).
+pub(crate) async fn delete(
     tx: &mut Tx,
     owner: &UserId,
     threads: &[(ThreadId, i64)],
     now: Timestamp,
+    copies: bool,
 ) -> Result<(), StoreError> {
     let mut ids: Vec<uuid::Uuid> = threads.iter().map(|(id, _)| id.0).collect();
     ids.sort_unstable();
@@ -1288,6 +1292,9 @@ async fn delete(
     .execute(&mut **tx)
     .await
     .map_err(store_err)?;
+    if copies {
+        agent_copies::promise(tx, owner, &ids, now).await?;
+    }
     // The usage of the threads stays, naming no thread any more (ADR 0065): in the transaction that
     // deletes the log, so the ledger never points at a thread that is gone.
     usage::forget_threads(tx, &ids).await?;
@@ -1402,7 +1409,7 @@ fn sharing_nonce(change: Option<SharingChange>) -> Option<Vec<u8>> {
     }
 }
 
-fn plus(t: Timestamp, d: Duration) -> Timestamp {
+pub(crate) fn plus(t: Timestamp, d: Duration) -> Timestamp {
     SignedDuration::try_from(d)
         .ok()
         .and_then(|d| t.checked_add(d).ok())
@@ -1884,7 +1891,7 @@ const ADMISSION_LOCK_CLASS: i32 = 0x6164_6d74;
 #[cfg(test)]
 const WATCH_LOCK_PREFIX: &str = "orch:watch:";
 
-async fn rollback(tx: Tx) {
+pub(crate) async fn rollback(tx: Tx) {
     // The transaction is abandoned either way; a failed ROLLBACK closes the connection.
     let _ = tx.rollback().await;
 }
@@ -2437,7 +2444,7 @@ impl ThreadStore for PgStore {
         now: Timestamp,
     ) -> Result<(), StoreError> {
         let mut tx = self.pool.begin().await.map_err(store_err)?;
-        match delete(&mut tx, owner, threads, now).await {
+        match delete(&mut tx, owner, threads, now, false).await {
             Ok(()) => tx.commit().await.map_err(store_err),
             Err(e) => {
                 rollback(tx).await;
@@ -3941,7 +3948,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 106);
+        assert_eq!(migrator.migrations().len(), 107);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and

@@ -45,6 +45,7 @@ use crate::attachments::attachment_parts;
 use crate::child_sessions::{child_sessions_from_card, session_metadata};
 use crate::commands::commands_from_card;
 use crate::compact::{CompactTransport, PersonEnvelope};
+use crate::context_erase;
 use crate::errors::classify;
 use crate::extensions::{build_from_card, extensions_from_card, sandbox_from_card};
 use crate::files::{Fetcher, FileFetch};
@@ -1572,6 +1573,57 @@ impl AgentClient for A2aAgentClient {
             .ask_memory(ep, &card, issuer, person, grant, request)
             .await?;
         offer.read(&call, &task).map(Some)
+    }
+
+    async fn erase_context(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+        context: &str,
+    ) -> Result<Option<u64>, AgentError> {
+        // the card read for this very call decides (ADR 0008)
+        let card = self.fetch_card(ep).await?;
+        if !context_erase::offered(&card) {
+            return Ok(None);
+        }
+        let now = jiff::Timestamp::now();
+        let id = format!("erase-{}-{}", grant.thread, now.as_nanosecond());
+        // Whoever the agent was told of when the conversation was held is who asks now: an agent that was
+        // given no assertion then holds no name, and is given none.
+        let listing = identity_from_card(&card);
+        let told = matches!(listing, IdentityListing::Listed { .. })
+            && (grant.project.is_none() || reads_project(&listing));
+        let identity = match self.cfg.identity.as_deref().filter(|_| told) {
+            Some(issuer) => Some(
+                signed(issuer, grant, &Self::card_url(ep)?, &id, false, now).map_err(|e| {
+                    AgentError::not_sent(format!("no identity assertion could be made: {e}"))
+                })?,
+            ),
+            None => None,
+        };
+        let who = Who {
+            person: Some(person),
+            envelope: None,
+        };
+        let activate = context_erase::extensions(identity.is_some());
+        let client = self.client_for(ep, &card, activate, who).await?;
+        let request = SendMessageRequest {
+            message: context_erase::message(context, &id, identity),
+            configuration: None,
+            metadata: None,
+            tenant: None,
+        };
+        let sent = self.timed(
+            "having an agent erase a conversation",
+            client.send_message(&request),
+        );
+        match sent.await? {
+            SendMessageResponse::Task(task) if is_completed(&task) => {
+                context_erase::erased(&task).map(Some)
+            }
+            _ => Err(AgentError::protocol("the answer is not a completed task")),
+        }
     }
 
     async fn schedule_call(

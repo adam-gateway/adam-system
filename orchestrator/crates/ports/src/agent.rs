@@ -1097,6 +1097,25 @@ pub trait AgentClient: Send + Sync + 'static {
         async { Ok(None) }
     }
 
+    /// Has the agent erase everything it keeps of the conversation `context` (`context-erase/v1`, ADR 0144), for
+    /// the person of `grant`, whose thread it was: how many tasks went, 0 when nothing was left, or `None` when
+    /// nothing was sent, because the live card does not offer it. Asking again is harmless. **Not required**:
+    /// the default is `None`.
+    ///
+    /// # Errors
+    /// [`AgentError::Rejected`] when the agent refuses it to this person; every other when the agent could not
+    /// be asked, or did not say that it erased the conversation.
+    fn erase_context(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+        context: &str,
+    ) -> impl Future<Output = Result<Option<u64>, AgentError>> + Send {
+        let _ = (ep, person, grant, context);
+        async { Ok(None) }
+    }
+
     /// One operation of `schedules/v1` (`docs/api/schedules-v1.md`, `source: "agent"`). The adapter
     /// reads the live card for this call and answers [`AgentScheduleError::NotOffered`], sending
     /// nothing, when it does not list the extension (ADR 0008). **Not required**: the default is

@@ -131,7 +131,7 @@ struct Case {
     sets: &'static [&'static str],
 }
 
-const CASES: [Case; 19] = [
+const CASES: [Case; 20] = [
     Case {
         name: "default",
         values: &[],
@@ -226,6 +226,11 @@ const CASES: [Case; 19] = [
             "orchestrator.surfaces={agui,thread-tools,mcp}",
             "orchestrator.mcp.allowedHosts={api.example.com}",
         ],
+    },
+    Case {
+        name: "agents erase their copies of deleted chats",
+        values: &[],
+        sets: &["orchestrator.retention.agentCopies=true"],
     },
     Case {
         name: "push on",

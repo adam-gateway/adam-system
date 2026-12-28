@@ -71,6 +71,7 @@
 #![forbid(unsafe_code)]
 
 mod account_links;
+mod agent_copies;
 mod api_keys;
 mod blocks;
 mod cloud_agent_sharing;

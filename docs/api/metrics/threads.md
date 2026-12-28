@@ -1,6 +1,6 @@
 # Metrics: threads, history and sharing
 
-Part of [Metrics](../metrics.md). All are process scope, except `thread_purges_pending` (store).
+Part of [Metrics](../metrics.md). All are process scope, except `thread_purges_pending` and `agent_copies_pending` (store).
 
 | Metric | Type | Labels | What it counts |
 |---|---|---|---|
@@ -11,6 +11,8 @@ Part of [Metrics](../metrics.md). All are process scope, except `thread_purges_p
 | `threads_deleted_total` | counter | none | Threads deleted, edits of a deleted thread included |
 | `late_input_dropped_total` | counter | `source`: `dispatcher`, `inbox` | Results and rows held for a thread deleted meanwhile, dropped, never retried |
 | `thread_purges_pending` | gauge | none | Deleted threads whose files are still to erase. Left out when the store cannot say |
+| `agent_copies_total` | counter | `outcome`: `erased`, `given_up` | Copies of deleted threads an agent erased, or never could ([what it is](../config/data/retention-agent-copies.md)) |
+| `agent_copies_pending` | gauge | none | Copies agents still have to erase. Left out when the store cannot say |
 | `accounts_erased_total` | counter | none | Accounts erased |
 | `retention_removed_total` | counter | `class`: `threads`, `inbox`, `watches`, `agent_journal`, `files_by_age`, `orphan_files` | Rows, runs and objects the retention sweeps removed |
 | `cloud_agents_without_row` | gauge | none | Cloud agents on the platform with no row here ([how to look](../../guides/operate/cloud-agents-without-a-row.md)). Left out when unknown |

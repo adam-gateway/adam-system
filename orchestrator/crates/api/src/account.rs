@@ -5,7 +5,7 @@
 //!
 //! | Route | Procedure | Needs | Success |
 //! |---|---|---|---|
-//! | `DELETE /api/accounts/{account}?confirm=` | `deleteAccount` | `account.delete`, and the caller's own key | 202 `{status, threadsErased, filesPending, keptUntil, notErased, identityNote?}` |
+//! | `DELETE /api/accounts/{account}?confirm=` | `deleteAccount` | `account.delete`, and the caller's own key | 202 `{status, threadsErased, filesPending, agentCopiesPending?, keptUntil, notErased, identityNote?}` |
 //!
 //! The erase is a sequence of writes, so it runs in a task of its own ([`to_the_end`]): a client that
 //! hangs up cannot leave an account half erased. The key of the account is in the path and in `confirm`:
@@ -45,10 +45,18 @@ struct ErasedView<'a> {
     status: &'static str,
     threads_erased: u64,
     files_pending: u64,
+    /// Left out while it is 0.
+    #[serde(skip_serializing_if = "is_zero")]
+    agent_copies_pending: u64,
     kept_until: Option<String>,
     not_erased: [&'static str; 4],
     #[serde(skip_serializing_if = "str::is_empty")]
     identity_note: &'a str,
+}
+
+#[allow(clippy::trivially_copy_pass_by_ref)] // what serde calls
+fn is_zero(n: &u64) -> bool {
+    *n == 0
 }
 
 fn confirm_of(uri: &Uri) -> String {
@@ -65,7 +73,7 @@ fn confirm_of(uri: &Uri) -> String {
 /// the caller's key (`getMe` `user`) and `confirm` is the same key again; a `confirm` that is missing is
 /// one that does not match.
 ///
-/// 202 `{status: "erasing", threadsErased, filesPending, keptUntil, notErased, identityNote?}`: 202
+/// 202 `{status: "erasing", threadsErased, filesPending, agentCopiesPending?, keptUntil, notErased, identityNote?}`: 202
 /// because the files of some threads may follow. 400 `confirmation_mismatch`, 403 without
 /// `account.delete`, 404 for any account that is not the caller's (an administrator's included), for a
 /// deployment that does not erase accounts and for one with nothing left (the second call), 409
@@ -104,6 +112,7 @@ fn accepted(erased: &AccountErased) -> Response {
             status: "erasing",
             threads_erased: erased.threads_erased,
             files_pending: erased.files_pending,
+            agent_copies_pending: erased.agent_copies_pending,
             kept_until: erased.kept_until.map(|t| t.to_string()),
             not_erased: NOT_ERASED,
             identity_note: &erased.identity_note,
