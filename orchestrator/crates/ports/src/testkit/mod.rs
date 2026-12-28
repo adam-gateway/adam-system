@@ -6,7 +6,7 @@
 //! [`UserToolServerStore`](crate::UserToolServerStore),
 //! [`PendingAuthorizations`](crate::PendingAuthorizations), [`AccountLinks`](crate::AccountLinks),
 //! [`TeamPresetStore`](crate::TeamPresetStore), [`TeamBindingStore`](crate::TeamBindingStore),
-//! [`CommentStore`](crate::CommentStore),
+//! [`CommentStore`](crate::CommentStore), [`AnswerRatingStore`](crate::AnswerRatingStore),
 //! [`MemoryNoteStore`](crate::MemoryNoteStore),
 //! [`CredentialBroker`](crate::CredentialBroker), [`AgentProvisioner`](crate::AgentProvisioner) and
 //! [`EntitlementSource`](crate::EntitlementSource) and
@@ -22,6 +22,7 @@ pub mod account_erase;
 pub mod account_links;
 pub mod agent_client;
 pub mod agent_copies;
+pub mod answer_ratings;
 pub mod api_keys;
 pub mod artifact_store;
 pub mod authenticator;
@@ -1012,6 +1013,36 @@ macro_rules! agent_copy_store_conformance {
                 match $make().await {
                     Some(store) => $crate::testkit::agent_copies::$case(store).await,
                     None => eprintln!("skipped: no agent copy store available"),
+                }
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `AnswerRatingStore` conformance case: what the rating procedures rely on from
+/// any store. `$make` is an `async fn() -> Option<S>` returning a fresh, empty store that is also a `ThreadStore`
+/// (`None` skips the suite): the counts are over the whole store. The calling crate needs `tokio` (with `macros`
+/// and `rt-multi-thread`) as a dev-dependency.
+#[macro_export]
+macro_rules! answer_rating_store_conformance {
+    ($make:path) => {
+        $crate::answer_rating_store_conformance!(@cases $make;
+            a_rating_is_kept_changed_and_taken_off
+            the_ratings_of_a_thread_are_its_own_and_go_with_it
+            a_thread_that_does_not_exist_takes_no_rating
+            ratings_are_counted_by_model_from_a_time_on
+            shared_texts_are_read_by_id_until_they_are_due
+            the_shared_answers_are_listed_newest_first_in_pages
+            due_texts_are_deleted_and_their_thumbs_stay
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::answer_ratings::$case(store).await,
+                    None => eprintln!("skipped: no store of ratings available"),
                 }
             }
         )*

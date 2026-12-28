@@ -186,3 +186,4 @@ async fn make_rate_limiter() -> Option<PgRateLimiter> {
 orch_ports::rate_limiter_conformance!(make_rate_limiter);
 
 orch_ports::comment_store_conformance!(make_store);
+orch_ports::answer_rating_store_conformance!(make_store);
