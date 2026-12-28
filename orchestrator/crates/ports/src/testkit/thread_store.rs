@@ -6464,6 +6464,7 @@ pub async fn a_temporary_chat_is_in_no_listing<S: ThreadStore>(store: S) {
 
 fn hook_origin(event: orch_core::HookEvent, number: Option<i64>) -> orch_core::HookOrigin {
     orch_core::HookOrigin {
+        limit_key: None,
         repository: "acme/site".to_owned(),
         number,
         event,

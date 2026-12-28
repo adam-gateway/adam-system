@@ -18,7 +18,7 @@ use orch_core::{
 use orch_ports::{
     Clock as _, KeyPayer, KeyPayerError, KeyPledges, KeyPledgesError, Ports, Principal,
 };
-use orch_prompt_envelope::read_key_pledge;
+use orch_prompt_envelope::{MAX_UNATTENDED_LIFE_SECS, Unattended, read_key_pledge};
 
 use super::App;
 use crate::AppError;
@@ -42,6 +42,12 @@ pub trait KeyPledgeStore: Send + Sync + 'static {
     ) -> Boxed<'a, Option<KeptKeyPledge>, KeyPledgesError>;
     /// See [`KeyPledges::list`].
     fn list<'a>(&'a self, owner: &'a UserId) -> Boxed<'a, Vec<KeptKeyPledge>, KeyPledgesError>;
+    /// See [`KeyPledges::remove`].
+    fn remove<'a>(
+        &'a self,
+        owner: &'a UserId,
+        key: &'a EdgeKeyId,
+    ) -> Boxed<'a, bool, KeyPledgesError>;
     /// See [`KeyPledges::erase_person`].
     fn erase_person<'a>(&'a self, person: &'a UserId) -> Boxed<'a, u64, KeyPledgesError>;
 }
@@ -64,6 +70,13 @@ impl<S: KeyPledges> KeyPledgeStore for S {
     }
     fn list<'a>(&'a self, owner: &'a UserId) -> Boxed<'a, Vec<KeptKeyPledge>, KeyPledgesError> {
         Box::pin(KeyPledges::list(self, owner))
+    }
+    fn remove<'a>(
+        &'a self,
+        owner: &'a UserId,
+        key: &'a EdgeKeyId,
+    ) -> Boxed<'a, bool, KeyPledgesError> {
+        Box::pin(KeyPledges::remove(self, owner, key))
     }
     fn erase_person<'a>(&'a self, person: &'a UserId) -> Boxed<'a, u64, KeyPledgesError> {
         Box::pin(KeyPledges::erase_person(self, person))
@@ -94,8 +107,10 @@ impl<P: KeyPayer> Payer for P {
 /// Where the statements are kept, and who counts. `None` in [`AppConfig`](crate::AppConfig) (the default): no key writes.
 #[derive(Clone)]
 pub struct KeyPledgeSettings {
-    store: Arc<dyn KeyPledgeStore>,
+    pub(super) store: Arc<dyn KeyPledgeStore>,
     payer: Arc<dyn Payer>,
+    pub(super) schedules: bool,
+    pub(super) github_events: bool,
 }
 
 impl KeyPledgeSettings {
@@ -104,7 +119,43 @@ impl KeyPledgeSettings {
         KeyPledgeSettings {
             store: Arc::new(store),
             payer: Arc::new(payer),
+            schedules: false,
+            github_events: false,
         }
+    }
+
+    /// Whether a schedule needs a signed limit of its own, which pays for what it starts (ADR 0145). Off by default.
+    #[must_use]
+    pub fn with_schedules(mut self, on: bool) -> Self {
+        self.schedules = on;
+        self
+    }
+
+    /// Whether what the events of a person's GitHub App start is paid by a signed limit for that App (ADR 0145). Off by
+    /// default.
+    #[must_use]
+    pub fn with_github_events(mut self, on: bool) -> Self {
+        self.github_events = on;
+        self
+    }
+
+    /// Whether `key` may be signed for here, until `pledge` says: any API key, and what starts work unattended where that
+    /// is switched on, for so long and no longer.
+    fn check_unattended(&self, pledge: &KeptKeyPledge) -> Result<(), KeyPledgeRefusal> {
+        let on = match Unattended::of_key(pledge.key.as_str()) {
+            None => return Ok(()),
+            Some(Unattended::Schedule) => self.schedules,
+            Some(Unattended::Github) => self.github_events,
+        };
+        if !on {
+            return Err(KeyPledgeRefusal::Off);
+        }
+        let life = pledge.ends_at.as_second() - pledge.signed_at.as_second();
+        if u64::try_from(life).map_or(true, |life| life > MAX_UNATTENDED_LIFE_SECS) {
+            tracing::info!("a limit for unattended work was refused: it holds for too long");
+            return Err(KeyPledgeRefusal::BadStatement);
+        }
+        Ok(())
     }
 }
 
@@ -115,7 +166,7 @@ impl fmt::Debug for KeyPledgeSettings {
 }
 
 /// What the store refused, for the person. What failed is logged here: the refusal says only that it did.
-fn store_refusal(error: KeyPledgesError) -> AppError {
+pub(super) fn store_refusal(error: KeyPledgesError) -> AppError {
     match error {
         KeyPledgesError::Stale => KeyPledgeRefusal::StaleRevision,
         KeyPledgesError::TooMany => KeyPledgeRefusal::TooMany,
@@ -212,6 +263,7 @@ impl<P: Ports> App<P> {
         let key = EdgeKeyId::parse(key).map_err(|_| KeyPledgeRefusal::BadStatement)?;
         let now = self.ports().clock().now();
         let pledge = pledge_of(who, key, statement, now)?;
+        settings.check_unattended(&pledge)?;
         let subject = who.subject.as_deref().unwrap_or_default();
         settings
             .payer

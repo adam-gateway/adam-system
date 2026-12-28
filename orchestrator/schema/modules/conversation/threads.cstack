@@ -62,10 +62,13 @@ enum HookEvent {
 
 /// Where a hook thread came from: the repository (`owner/name`), the number of the issue or pull request when the
 /// event has one, and the kind of event. The App's own id is never here: it is part of a webhook address.
+/// `limitKey` is the id to sign a monthly limit for with `putKeyPledge`, which pays for what the App's events start
+/// (`keyPledges.githubEvents`): a digest, absent while that is off.
 type HookOrigin {
   repository String
   number Int?
   event HookEvent
+  limitKey String?
 }
 
 /// The share of a thread, as the owner sees it. `url` is absent while the link is not effective.

@@ -834,6 +834,11 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- if not (and (kindIs "string" $kp.gateway.url) (regexMatch "^https?://[^/@?#\\s]+(/[^?#\\s]*)?$" $kp.gateway.url)) -}}
 {{- fail "orchestrator.keyPledges.gateway.url must be an http:// or https:// URL with a host" -}}
 {{- end -}}
+{{- range $k := list "schedules" "githubEvents" -}}
+{{- if and (hasKey $kp $k) (not (kindIs "bool" (index $kp $k))) -}}
+{{- fail (printf "orchestrator.keyPledges.%s must be true or false" $k) -}}
+{{- end -}}
+{{- end -}}
 {{- if not (and (kindIs "string" $kp.gateway.audience) $kp.gateway.audience) -}}
 {{- fail "orchestrator.keyPledges.gateway.audience is required: it must equal the gateway's identity.signedAgents.audience" -}}
 {{- end -}}

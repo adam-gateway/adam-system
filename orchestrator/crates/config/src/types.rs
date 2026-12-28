@@ -3366,6 +3366,14 @@ pub struct KillSwitch {}
 pub struct KeyPledges {
     /// The model gateway, which checks what a person signed for a key and counts what the key uses.
     pub gateway: ProjectsGateway,
+    /// Whether a schedule needs a signed monthly limit of its own, which pays for what it starts (ADR 0145). Off by default:
+    /// a schedule is made without one, and what it starts waits for the person.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub schedules: bool,
+    /// Whether a person may sign a monthly limit for their GitHub App, which pays for what its events start (ADR 0145). Off
+    /// by default: what an event starts waits for the person.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub github_events: bool,
 }
 
 /// Shared projects (ADR 0139). The section's presence is the switch.

@@ -185,6 +185,14 @@ pub enum ScheduleRefusal {
     /// orchestrator's. Nothing was written.
     #[error("a schedule made with an API key is kept by the orchestrator, not by the agent")]
     AgentSchedulesNotForKeys,
+    /// The person signs what a schedule may use, and no statement of theirs for this very schedule holds (ADR 0145).
+    /// Nothing was written.
+    #[error("sign how much this schedule may use a month first")]
+    StatementRequired,
+    /// A schedule was asked for as `source: "agent"` where the person signs what a schedule may use: a firing of the
+    /// agent's own clock carries no statement. Nothing was written.
+    #[error("a schedule with a signed limit is kept by the orchestrator, not by the agent")]
+    AgentSchedulesUnsigned,
 }
 
 impl ScheduleRefusal {
@@ -204,6 +212,8 @@ impl ScheduleRefusal {
             ScheduleRefusal::AgentRefused => "agent_refused",
             ScheduleRefusal::ScheduleOutlivesKey => "schedule_outlives_key",
             ScheduleRefusal::AgentSchedulesNotForKeys => "agent_schedules_not_for_keys",
+            ScheduleRefusal::StatementRequired => "statement_required",
+            ScheduleRefusal::AgentSchedulesUnsigned => "agent_schedules_unsigned",
         }
     }
 
@@ -219,8 +229,11 @@ impl ScheduleRefusal {
             ScheduleRefusal::EmptyPrompt | ScheduleRefusal::PromptTooLong => "prompt",
             ScheduleRefusal::UnknownAgent => "agent",
             ScheduleRefusal::AgentSchedulesNotOffered
-            | ScheduleRefusal::AgentSchedulesNotForKeys => "source",
-            ScheduleRefusal::AgentRefused | ScheduleRefusal::ScheduleOutlivesKey => "timetable",
+            | ScheduleRefusal::AgentSchedulesNotForKeys
+            | ScheduleRefusal::AgentSchedulesUnsigned => "source",
+            ScheduleRefusal::AgentRefused
+            | ScheduleRefusal::ScheduleOutlivesKey
+            | ScheduleRefusal::StatementRequired => "timetable",
         }
     }
 }
@@ -836,16 +849,20 @@ pub enum FiringRefusal {
     AgentUnavailable,
     /// Anything else that refused the message (a store, a limit, a thread that is gone).
     Other,
+    /// No statement of the person's says what the schedule may use now: none was signed, or it has ended (ADR 0145). The
+    /// firing waits, with no claim.
+    Unsigned,
 }
 
 impl FiringRefusal {
     /// Every refusal, in the order the metrics list them.
-    pub const ALL: [FiringRefusal; 5] = [
+    pub const ALL: [FiringRefusal; 6] = [
         FiringRefusal::Blocked,
         FiringRefusal::RolesStale,
         FiringRefusal::Allowance,
         FiringRefusal::AgentUnavailable,
         FiringRefusal::Other,
+        FiringRefusal::Unsigned,
     ];
 
     /// The wire spelling, the `lastRefusal` of the API's schedule record and the label of
@@ -857,6 +874,7 @@ impl FiringRefusal {
             FiringRefusal::Allowance => "allowance",
             FiringRefusal::AgentUnavailable => "agent_unavailable",
             FiringRefusal::Other => "other",
+            FiringRefusal::Unsigned => "unsigned",
         }
     }
 
@@ -873,6 +891,7 @@ impl FiringRefusal {
             FiringRefusal::Allowance => 2,
             FiringRefusal::AgentUnavailable => 3,
             FiringRefusal::Other => 4,
+            FiringRefusal::Unsigned => 5,
         }
     }
 }

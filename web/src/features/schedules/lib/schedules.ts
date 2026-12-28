@@ -190,7 +190,7 @@ export const stoppedWords = (s: ApiSchedule): string | null =>
 
 /**
  * What a schedule says beside its timetable when something is not as the person set it (docs/api/schedules-v1/stopping.md):
- * `stopped` (it never fires again), `held` (it waits: `pausedByBlock`, `blocked`, `roles_stale`)
+ * `stopped` (it never fires again), `held` (it waits: `pausedByBlock`, `blocked`, `roles_stale`, `unsigned`)
  * or `skipped` (the last firing was lost for a reason of the moment and the next time is armed). The `word` is always
  * said, so the state never rests on a color.
  */
@@ -273,6 +273,15 @@ export function noticeOf(s: ApiSchedule, followHours?: number): Notice | null {
           ? `This app ${unseen}, and the key that made it follows your roles.`
           : `This app ${unseen}, so your roles are not known.`,
       advice: "Sign in again, or open any page. It then sends once, late.",
+      ...at,
+    };
+  }
+  if (s.lastRefusal === "unsigned") {
+    return {
+      tone: "held",
+      word: "Held",
+      reason: "The monthly limit you signed for it has ended.",
+      advice: "Sign a new limit in the app. It then sends once, late.",
       ...at,
     };
   }

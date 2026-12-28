@@ -318,7 +318,8 @@ fn the_closed_words_of_a_stop_and_a_refusal_read_back_and_are_the_documented_one
             "roles_stale",
             "allowance",
             "agent_unavailable",
-            "other"
+            "other",
+            "unsigned"
         ]
     );
     for (i, r) in StoppedReason::ALL.into_iter().enumerate() {

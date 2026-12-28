@@ -12,6 +12,7 @@ use orch_ports::{
 
 use super::limits::StartedTerms;
 use super::project_chats::may_submit;
+use super::unattended::Unsigned;
 use super::{
     App, ApplyOutcome, MAX_INBOX_KEY_CHARS, MAX_REPORT_BYTES, MAX_SOURCE_CHARS, Received,
     check_catalog, describe_watch_key, validate_text,
@@ -55,19 +56,21 @@ impl<P: Ports> App<P> {
     /// A message that one of the person's schedules fired (issue #414): exactly a message of the
     /// person's ([`post_message`](Self::post_message): the same checks, the same job or steer), with
     /// the origin [`Origin::Schedule`] and the idempotency `key` of the firing, so a repeat of it is
-    /// a no-op ([`ApplyOutcome::Duplicate`] is `Ok`).
+    /// a no-op ([`ApplyOutcome::Duplicate`] is `Ok`). `signed` is the statement that pays for it, when there is one.
     pub(crate) async fn post_scheduled(
         &self,
         who: &impl Requester,
         id: ThreadId,
         text: String,
+        signed: Option<Unsigned>,
         key: &str,
     ) -> Result<(), AppError> {
+        let (message_id, signed_prompt) = signed.map(|s| (s.message_id, s.prompt)).unzip();
         let input = Input::UserMessage {
             parts: Vec::new(),
             user: who.user().clone(),
             text,
-            message_id: None,
+            message_id,
             run_id: None,
             origin: Origin::Schedule,
             catalog: None,
@@ -77,7 +80,7 @@ impl<P: Ports> App<P> {
             network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
-            signed_prompt: None,
+            signed_prompt,
             client: None,
             subject: None,
             edge: None,

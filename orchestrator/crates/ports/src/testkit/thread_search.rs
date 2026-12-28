@@ -189,6 +189,7 @@ pub async fn a_hook_thread_is_never_a_search_hit<S: LogAndIndex>(store: S) {
     .await;
     let mut hook = new_thread(&alice(), 2, "acme/site#7", Some("the report"));
     hook.hook = Some(orch_core::HookOrigin {
+        limit_key: None,
         repository: "acme/site".to_owned(),
         number: Some(7),
         event: orch_core::HookEvent::Issue,

@@ -1192,9 +1192,12 @@ async fn setup(cfg: &Config) -> anyhow::Result<Shared> {
         app_config.projects = app_config.projects.map(|p| p.with_payer(payer));
     }
     // What people sign for their API keys (ADR 0141): present only when the file has a `keyPledges` section.
-    if let Some(payer) = crate::key_payer::build(cfg.key_pledges.as_ref(), signing.clone())? {
+    if let (Some(section), Some(payer)) = (
+        cfg.key_pledges.as_ref(),
+        crate::key_payer::build(cfg.key_pledges.as_ref(), signing.clone())?,
+    ) {
         let kept = orch_store_postgres::PgKeyPledges::from_pool(store.pool().clone());
-        app_config.key_pledges = Some(orch_app::KeyPledgeSettings::new(kept, payer));
+        app_config.key_pledges = Some(section.over(kept, payer));
     }
     let app: Arc<App<Stack>> = Arc::new(
         App::new(

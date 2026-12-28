@@ -171,6 +171,16 @@ impl KeyPledges for PgKeyPledges {
         rows.into_iter().map(pledge_of).collect()
     }
 
+    async fn remove(&self, owner: &UserId, key: &EdgeKeyId) -> Result<bool, KeyPledgesError> {
+        let done = query("DELETE FROM key_pledges WHERE owner = $1 AND key_id = $2")
+            .bind(owner.as_str())
+            .bind(key.as_str())
+            .execute(&self.pool)
+            .await
+            .map_err(db_err)?;
+        Ok(done.rows_affected() > 0)
+    }
+
     async fn erase_person(&self, person: &UserId) -> Result<u64, KeyPledgesError> {
         let done = query("DELETE FROM key_pledges WHERE owner = $1")
             .bind(person.as_str())

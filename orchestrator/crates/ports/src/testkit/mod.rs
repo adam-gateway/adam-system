@@ -2129,6 +2129,7 @@ macro_rules! key_pledges_conformance {
             the_highest_revision_wins
             writers_at_once_leave_the_highest_revision
             a_person_keeps_so_many_and_no_more
+            remove_takes_one_key_of_one_person
             erase_person_takes_that_persons_only
             nothing_printed_holds_a_statement
         );

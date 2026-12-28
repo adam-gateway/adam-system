@@ -144,6 +144,23 @@ pub async fn a_person_keeps_so_many_and_no_more<S: KeyPledges>(store: S) {
     .await;
 }
 
+/// `remove` takes one key of one person, and a key that is gone is no error. What was removed may be signed again.
+pub async fn remove_takes_one_key_of_one_person<S: KeyPledges>(store: S) {
+    within(async {
+        let (ana, ben, gone, stays) = (person(), person(), key(), key());
+        for (owner, key) in [(&ana, &gone), (&ana, &stays), (&ben, &gone)] {
+            store.put(owner, &pledge(key, 5), at(NOW)).await.unwrap();
+        }
+        assert!(store.remove(&ana, &gone).await.unwrap());
+        assert!(!store.remove(&ana, &gone).await.unwrap());
+        assert_eq!(store.find(&ana, &gone).await.unwrap(), None);
+        assert!(store.find(&ana, &stays).await.unwrap().is_some());
+        assert!(store.find(&ben, &gone).await.unwrap().is_some());
+        store.put(&ana, &pledge(&gone, 1), at(NOW)).await.unwrap();
+    })
+    .await;
+}
+
 /// The erasure of an account takes that person's pledges and nobody else's.
 pub async fn erase_person_takes_that_persons_only<S: KeyPledges>(store: S) {
     within(async {

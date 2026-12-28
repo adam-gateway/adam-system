@@ -85,9 +85,9 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use orch_core::report;
 use orch_core::schedule::{Due, due, too_late_to_fire};
 use orch_core::{
-    AgentId, AgentTarget, FiringRefusal, Input, KnownExtension, Origin, Schedule,
-    ScheduleCredential, ScheduleId, ScheduleRefusal, ScheduleSource, StoppedReason, ThreadId,
-    Timestamp, UserId,
+    AgentId, AgentTarget, FiringRefusal, Input, KeyPledgeRefusal, KnownExtension, Origin, Schedule,
+    ScheduleCredential, ScheduleId, ScheduleRefusal, ScheduleSource, ScheduleSpec, StoppedReason,
+    ThreadId, Timestamp, UserId,
 };
 use orch_ports::{
     AgentClient, AgentEndpoint, AgentRegistry, AgentScheduleError, ApiKeyId, Block, Clock, IdGen,
@@ -95,7 +95,8 @@ use orch_ports::{
     ScheduleStoreError, ScheduledFiring, StoreError, ThreadStore,
 };
 use orch_schedules::{
-    NewSchedule, ScheduleError, ScheduleHost, ScheduleService, firing_thread, schedule_store_error,
+    NewSchedule, ScheduleError, ScheduleHost, ScheduleService, Signed, firing_thread,
+    schedule_store_error,
 };
 
 use crate::App;
@@ -168,6 +169,7 @@ fn refusal_of(error: &AppError) -> Refused {
         AppError::Forbidden { .. } => Refused::Stop(StoppedReason::PermissionLost),
         AppError::AllowanceSpent { .. } => Refused::Moment(FiringRefusal::Allowance),
         AppError::Block(crate::BlockRefusal::Blocked) => Refused::Moment(FiringRefusal::Blocked),
+        AppError::KeyPledge(KeyPledgeRefusal::Missing) => Refused::Moment(FiringRefusal::Unsigned),
         AppError::Upstream { .. }
         | AppError::RegistryUnavailable { .. }
         | AppError::CardUnavailable { .. }
@@ -212,6 +214,17 @@ impl<P: Ports> ScheduleHost for App<P> {
         self.live_card(endpoint)
             .await
             .is_some_and(|card| card.offers(KnownExtension::Schedules))
+    }
+
+    async fn signed(&self, owner: &UserId, spec: &ScheduleSpec) -> Result<Signed, ScheduleError> {
+        if !self.schedules_are_signed() {
+            return Ok(Signed::NotAsked);
+        }
+        match self.schedule_statement(owner, spec, self.clock_now()).await {
+            Ok(Some(_)) => Ok(Signed::Held),
+            Ok(None) => Ok(Signed::Missing),
+            Err(error) => Err(ScheduleError::Store(StoreError::unavailable(error))),
+        }
     }
 }
 
@@ -321,7 +334,10 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         id: &ScheduleId,
     ) -> Result<(), AppError> {
-        Ok(ScheduleService::new(self).delete(who.user(), id).await?)
+        let service = ScheduleService::new(self);
+        let spec = service.delete(who.user(), id).await?;
+        self.forget_schedule_statement(who.user(), &spec).await;
+        Ok(())
     }
 
     /// Fires what is due at `now`, at most `limit` schedules. Returns how many it fired.
@@ -333,7 +349,8 @@ impl<P: Ports> App<P> {
     ///    `roles_stale`); for a key, the key. A key that is gone or expired stops the schedule (`key_gone`,
     ///    `key_expired`), with no claim and no thread message; a key that follows a maker not seen lately holds it.
     /// 2. **The kill switch**, for the person as read in 1: a blocked person who is not an `admin` now is held, with no
-    ///    claim (`lastRefusal` `blocked`).
+    ///    claim (`lastRefusal` `blocked`). Then, with `keyPledges.schedules`, **what the person signed** for the schedule:
+    ///    with no statement that holds it is held too (`unsigned`), and fires once, late, when they sign again.
     /// 3. **The claim**, a compare and swap that wins only while the schedule is `active` and still armed for the
     ///    instant read, so of several workers one fires, and a schedule stopped meanwhile (a revoke on another
     ///    replica) is not fired at all.
@@ -521,7 +538,8 @@ impl<P: Ports> App<P> {
 
     /// The credential and the kill switch of a firing, before the claim: [`firing_gate`](Self::firing_gate), then
     /// whether the kill switch holds the person **as the credential reads now** (an `admin` is never held; a person who
-    /// lost `admin` since the schedule was made is judged as they are). `seen` holds the answers of this pass.
+    /// lost `admin` since the schedule was made is judged as they are), then, where schedules are signed for, whether the
+    /// person's statement holds. `seen` holds the answers of this pass.
     async fn firing_standing(
         &self,
         schedule: &Schedule,
@@ -531,9 +549,18 @@ impl<P: Ports> App<P> {
         match self.firing_gate(schedule, now).await {
             Gate::Go(who) => {
                 if self.principal_is_blocked(&who, seen).await {
-                    Gate::Hold(FiringRefusal::Blocked)
-                } else {
-                    Gate::Go(who)
+                    return Gate::Hold(FiringRefusal::Blocked);
+                }
+                if !self.schedules_are_signed() {
+                    return Gate::Go(who);
+                }
+                match self
+                    .schedule_statement(&schedule.owner, &schedule.spec, now)
+                    .await
+                {
+                    Ok(Some(_)) => Gate::Go(who),
+                    Ok(None) => Gate::Hold(FiringRefusal::Unsigned),
+                    Err(_) => Gate::Skip,
                 }
             }
             other => other,
@@ -857,9 +884,18 @@ impl<P: Ports> App<P> {
     ) -> Result<(), AppError> {
         let text = schedule.spec.prompt.clone();
         match schedule.thread {
-            Some(thread) => self.post_scheduled(who, thread, text, key).await,
+            Some(thread) => {
+                let signed = self
+                    .sign_firing(&schedule.owner, &schedule.spec, thread)
+                    .await?;
+                self.post_scheduled(who, thread, text, signed, key).await
+            }
             None => {
                 let id = ThreadId(self.ports().ids().new_id());
+                let signed = self
+                    .sign_firing(&schedule.owner, &schedule.spec, id)
+                    .await?;
+                let (message_id, signed_prompt) = signed.map(|s| (s.message_id, s.prompt)).unzip();
                 let req = NewThread {
                     title: None,
                     target: AgentTarget {
@@ -871,6 +907,8 @@ impl<P: Ports> App<P> {
                 let inbound = Inbound {
                     origin: Origin::Schedule,
                     key: Some(key.to_owned()),
+                    message_id,
+                    signed_prompt,
                     ..Inbound::default()
                 };
                 match self.create_thread_as(who, id, req, inbound).await? {

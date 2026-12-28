@@ -61,6 +61,11 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             &["--set", "orchestrator.keyPledges.gateway.audience="],
         ),
         (
+            "orchestrator.keyPledges.schedules must be true or false",
+            "a switch for signed schedules that is a word",
+            &["--set-string", "orchestrator.keyPledges.schedules=on"],
+        ),
+        (
             "orchestrator.keyPledges needs auth.userClaim: sub",
             "API keys for chats with people keyed by e-mail",
             &["--set", "auth.userClaim=email"],

@@ -9,6 +9,11 @@ part of "../identity.cstack"
 // person's device signs once, for the key, the most it may use in a month and the end. The statement goes with every message
 // the key sends, and the model gateway checks it at every call.
 //
+// The same statement pays for what starts while its person is away (`keyPledges.schedules`, `keyPledges.githubEvents`): it
+// is signed for an id made of a digest of the schedule, or of the GitHub App
+// (docs/api/config/people/key-pledges-unattended.md), and for at most 90 days. Such an id answers 404 `key_pledges_off` while
+// its switch is off.
+//
 // Only a person signed in on a device of theirs may call these; an API key is answered 403 `key_forbidden`.
 //
 // The closed codes of the problems, each in the message as `<code>: <detail>`:

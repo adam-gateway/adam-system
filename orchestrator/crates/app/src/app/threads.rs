@@ -35,6 +35,7 @@ fn hook_of(inbound: &Inbound) -> Option<orch_core::HookOrigin> {
         .as_deref()
         .is_some_and(|k| k.starts_with(super::github_events::GITHUB_APP_KEY_PREFIX));
     webhook.then(|| orch_core::HookOrigin {
+        limit_key: None,
         repository: "unknown".to_owned(),
         number: None,
         event: orch_core::HookEvent::of_github_event(""),

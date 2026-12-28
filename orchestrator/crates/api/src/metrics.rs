@@ -223,7 +223,7 @@ pub(crate) fn render_safety_stops(stats: &SafetyStopStats) -> String {
 /// What stops and holds schedules (the design "API key roles and schedule binding"): `schedules_stopped_total{reason}`,
 /// the schedules this process stopped, by `key_gone`, `key_expired`, `permission_lost`, `person_erased` or `missed`; and
 /// `schedules_held_total{reason}`, the firings held or refused for a reason of the moment (the schedule stays
-/// active), by `blocked`, `roles_stale`, `allowance`, `agent_unavailable` or `other`. Every reason is listed, at `0`
+/// active), by `blocked`, `roles_stale`, `allowance`, `agent_unavailable`, `other` or `unsigned`. Every reason is listed, at `0`
 /// before its first. No schedule, person or key is a label.
 pub(crate) fn render_schedules(stats: &orch_app::ScheduleStats) -> String {
     let mut out = String::from(
@@ -681,6 +681,7 @@ thread_purges_pending 3
              schedules_held_total{reason=\"allowance\"} 12\n\
              schedules_held_total{reason=\"agent_unavailable\"} 13\n\
              schedules_held_total{reason=\"other\"} 14\n\
+             schedules_held_total{reason=\"unsigned\"} 15\n\
              # HELP schedules_fired_total Firings of schedules whose message was accepted by this process.\n\
              # TYPE schedules_fired_total counter\n\
              schedules_fired_total 7\n"

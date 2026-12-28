@@ -235,6 +235,7 @@ async fn an_agent_with_no_address_does_not_have_the_server_and_nobody_attaches_i
 async fn a_thread_a_webhook_started_does_not_have_it() {
     let r = rig().await;
     let hook = HookOrigin {
+        limit_key: None,
         repository: "acme/app".to_owned(),
         number: Some(7),
         event: HookEvent::of_github_event("issue_comment"),

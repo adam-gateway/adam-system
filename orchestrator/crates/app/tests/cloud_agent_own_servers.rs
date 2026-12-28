@@ -373,6 +373,7 @@ async fn the_makers_own_servers_reach_nobody_else() {
             repository: "o/r".to_owned(),
             number: Some(1),
             event: HookEvent::of_github_event("issue_comment"),
+            limit_key: None,
         }),
         ..Inbound::default()
     };

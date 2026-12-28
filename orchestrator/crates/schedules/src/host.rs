@@ -2,8 +2,21 @@
 
 use std::future::Future;
 
-use orch_core::{AgentId, Timestamp};
+use orch_core::{AgentId, ScheduleSpec, Timestamp, UserId};
 use orch_ports::{AgentClient, AgentEndpoint, RegistryError, ScheduleStore};
+
+use crate::error::ScheduleError;
+
+/// What a person signed for a schedule they make (ADR 0145).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Signed {
+    /// The deployment asks for no statement.
+    NotAsked,
+    /// It asks for one, and none of the person's holds for this schedule.
+    Missing,
+    /// The person's statement for this schedule holds.
+    Held,
+}
 
 /// The application behind [`ScheduleService`](crate::ScheduleService): the schedule store, the agent
 /// client, the clock and id source, and three answers only it can give about agents. `orch-app`
@@ -42,4 +55,11 @@ pub trait ScheduleHost: Send + Sync {
     /// Whether the live card of the agent at `endpoint` lists `schedules/v1`, read now and never
     /// cached. A card that cannot be read counts as not listing it.
     fn offers_schedules(&self, endpoint: &AgentEndpoint) -> impl Future<Output = bool> + Send;
+
+    /// Whether `owner` signed what a schedule of `spec` may use.
+    fn signed(
+        &self,
+        owner: &UserId,
+        spec: &ScheduleSpec,
+    ) -> impl Future<Output = Result<Signed, ScheduleError>> + Send;
 }

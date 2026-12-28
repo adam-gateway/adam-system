@@ -11,7 +11,7 @@ use orch_ports::{
 };
 
 use crate::error::{ScheduleError, schedule_store_error};
-use crate::host::ScheduleHost;
+use crate::host::{ScheduleHost, Signed};
 use crate::requests::{NewSchedule, TimetableInput};
 
 /// The logic of schedules, over the application that hosts it.
@@ -34,7 +34,8 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
     ///
     /// # Errors
     /// [`ScheduleError::Refused`] (a rule of the timetable, an agent that does not list
-    /// `schedules/v1`, or a first time at or after the expiry of the key); [`ScheduleError::TooMany`].
+    /// `schedules/v1`, a first time at or after the expiry of the key, or no statement of the person's where one is asked
+    /// for); [`ScheduleError::TooMany`].
     pub async fn create(
         &self,
         owner: &UserId,
@@ -62,6 +63,16 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             && first >= expires
         {
             return Err(ScheduleRefusal::ScheduleOutlivesKey.into());
+        }
+        // a firing of the agent's own clock would carry no statement: a signed schedule is the orchestrator's alone
+        let signed = self.host.signed(owner, &spec).await?;
+        match signed {
+            Signed::NotAsked => {}
+            _ if req.source == Some(ScheduleSource::Agent) && credential.key_id().is_none() => {
+                return Err(ScheduleRefusal::AgentSchedulesUnsigned.into());
+            }
+            Signed::Missing => return Err(ScheduleRefusal::StatementRequired.into()),
+            Signed::Held => {}
         }
         let id = ScheduleId::from_entropy(self.host.new_id_bytes());
         let mut schedule = Schedule {
@@ -91,7 +102,7 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             Some(ScheduleSource::Agent) => {
                 at_agent = Some(self.make_at_agent(endpoint, &schedule).await?);
             }
-            None if by_key => {}
+            None if by_key || signed != Signed::NotAsked => {}
             // the agent when it offers, decided on the card of this call: a card that cannot be
             // read, or that does not list the extension, is a schedule of the orchestrator's
             None => {
@@ -268,8 +279,13 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
     /// A schedule the agent keeps is deleted **at the agent first**: when the agent cannot be asked
     /// (it is unreachable, or its live card no longer lists `schedules/v1`) the row stays and the
     /// error says why, so a schedule is never left firing at an agent with no row to delete it by.
-    /// An agent that says it holds no such schedule counts as having deleted it.
-    pub async fn delete(&self, owner: &UserId, id: &ScheduleId) -> Result<(), ScheduleError> {
+    /// An agent that says it holds no such schedule counts as having deleted it. The answer is
+    /// what it sent, to whom and when.
+    pub async fn delete(
+        &self,
+        owner: &UserId,
+        id: &ScheduleId,
+    ) -> Result<ScheduleSpec, ScheduleError> {
         let row = self
             .host
             .schedule_store()
@@ -309,7 +325,7 @@ impl<'a, H: ScheduleHost> ScheduleService<'a, H> {
             .await
             .map_err(schedule_store_error)?
         {
-            true => Ok(()),
+            true => Ok(row.spec),
             false => Err(ScheduleError::NotFound),
         }
     }
