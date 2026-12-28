@@ -31,7 +31,7 @@ pub(crate) async fn promise(
         "SELECT b.thread_id, b.agent_id, b.context_id, NULL FROM team_member_bindings b",
         "SELECT b.thread_id, b.agent_id, b.context_id, NULL FROM thread_agent_contexts b",
     ] {
-        query(&format!(
+        query(format!(
             "INSERT INTO agent_copies (thread_id, agent_id, context_id, route, owner, deleted_at, next_at) \
              SELECT u.thread_id, u.agent_id, u.context_id, u.route, $2, $3, $3 \
              FROM ({select}) AS u (thread_id, agent_id, context_id, route) \
