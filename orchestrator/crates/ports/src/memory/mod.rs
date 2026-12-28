@@ -4,6 +4,7 @@
 mod account_erase;
 mod agent;
 mod agent_copies;
+mod answer_ratings;
 mod api_keys;
 mod artifacts;
 mod auth;

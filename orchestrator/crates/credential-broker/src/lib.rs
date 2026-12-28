@@ -14,6 +14,7 @@ mod http;
 mod material;
 mod oauth;
 mod project_route;
+mod rating_route;
 mod report_route;
 mod routes;
 mod run_client;
@@ -29,6 +30,7 @@ pub use config::{
 pub use erase_route::erase_router;
 pub use http::{HostLookup, LookupFuture, SystemLookup};
 pub use project_route::{ProjectAccessAsk, project_router};
+pub use rating_route::{MAX_RATING_DAYS, rating_router};
 pub use report_route::{MAX_REPORT_PAGE, ReportPageAsk, report_router};
 pub use routes::{BindBody, MAX_FIELD_CHARS, RunCallerAuth, SharedTokens, router};
 pub use run_client::{DEFAULT_BIND_TIMEOUT, RunBindingClient, deadline_in};

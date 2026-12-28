@@ -1389,6 +1389,11 @@ async fn run_routes(
             },
             move |id| orch_api::open_answer_report_for_service(Arc::clone(&opens), id),
         ));
+        let counts = Arc::clone(app);
+        router = router.merge(orch_credential_broker::rating_router(
+            Arc::clone(&tokens),
+            move |days| orch_api::count_answer_ratings_for_service(Arc::clone(&counts), days),
+        ));
     }
     if settings.project_reader_token.is_some() {
         let app = Arc::clone(app);

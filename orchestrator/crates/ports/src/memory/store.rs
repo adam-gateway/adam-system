@@ -55,6 +55,8 @@ struct ThreadEntry {
     agent_contexts: std::collections::BTreeSet<(orch_core::AgentId, String)>,
     /// The comments and pins of the thread: the `comments` and `pins` rows, which go with the thread.
     comment_rows: super::comments::Rows,
+    /// The ratings of its answers: the `answer_ratings` rows, which go with the thread.
+    rating_rows: super::answer_ratings::Rows,
     /// The `changed_in` column: the tick of the thread's last change that its owner's list shows.
     changed_in: i64,
 }
@@ -277,6 +279,27 @@ impl MemoryStore {
     ) -> R {
         self.inner
             .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.comment_rows)))
+    }
+
+    /// Runs `f` on the ratings of `thread`, or on `None` when the thread does not exist.
+    pub(super) fn with_ratings<R>(
+        &self,
+        thread: ThreadId,
+        f: impl FnOnce(Option<&mut super::answer_ratings::Rows>) -> R,
+    ) -> R {
+        self.inner
+            .with(|inner| f(inner.threads.get_mut(&thread).map(|e| &mut e.rating_rows)))
+    }
+
+    /// Runs `f` on every rating of every thread.
+    pub(super) fn each_rating(&self, mut f: impl FnMut(&crate::AnswerRating)) {
+        self.inner.with(|inner| {
+            inner
+                .threads
+                .values()
+                .flat_map(|e| e.rating_rows.values())
+                .for_each(&mut f);
+        });
     }
 
     /// An empty store.
@@ -843,6 +866,7 @@ fn insert_thread(
             members: std::collections::BTreeMap::new(),
             agent_contexts: std::collections::BTreeSet::new(),
             comment_rows: super::comments::Rows::default(),
+            rating_rows: super::answer_ratings::Rows::default(),
             changed_in: 0,
         },
     );

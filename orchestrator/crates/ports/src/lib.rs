@@ -75,6 +75,7 @@ mod agent;
 mod agent_copies;
 mod agent_metrics;
 mod agent_schedules;
+mod answer_ratings;
 mod answer_reports;
 mod api_keys;
 mod artifacts;
@@ -154,6 +155,9 @@ pub use agent_metrics::{AgentMetrics, MeteredAgentClient};
 pub use agent_schedules::{
     AgentScheduleError, AgentScheduleRecord, AgentWhen, MAX_FIRING_ANSWER_BYTES, ScheduleAnswer,
     ScheduleCall, ScheduledFiring,
+};
+pub use answer_ratings::{
+    AnswerRating, AnswerRatingCount, AnswerRatingStore, AnswerThumb, MAX_RATED_MODEL_CHARS,
 };
 pub use answer_reports::{
     ANSWER_REPORT_KEEP_DAYS, AnswerReport, AnswerReportCursor, AnswerReportSummary,

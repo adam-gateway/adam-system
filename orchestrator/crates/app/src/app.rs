@@ -74,6 +74,7 @@ mod account;
 mod account_stops;
 mod approvals;
 pub use approvals::PendingApproval;
+mod answer_ratings;
 mod answer_reports;
 mod api_keys;
 pub(crate) use api_keys::KeyStanding;

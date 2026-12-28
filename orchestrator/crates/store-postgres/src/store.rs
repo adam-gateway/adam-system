@@ -153,6 +153,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0110_account_stopped.sql",
         "0111_project_account.sql",
         "0112_cloud_agent_people.sql",
+        "0113_answer_ratings.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)

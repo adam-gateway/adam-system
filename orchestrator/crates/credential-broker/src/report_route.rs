@@ -108,7 +108,7 @@ where
 }
 
 /// The refusal of a caller that is not the report reader; `None` for the report reader.
-fn refused(auth: &impl RunCallerAuth, headers: &HeaderMap) -> Option<Response> {
+pub(crate) fn refused(auth: &impl RunCallerAuth, headers: &HeaderMap) -> Option<Response> {
     match auth.caller(headers) {
         Some(RunCaller::ReportReader) => None,
         Some(
