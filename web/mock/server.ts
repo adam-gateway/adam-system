@@ -3319,7 +3319,14 @@ export function createMockServer(options: MockOptions = {}): http.Server {
   function listThreadChanges(req: http.IncomingMessage, res: http.ServerResponse) {
     const me = meOf(req);
     if (!holds(me, "thread.read")) return forbid(res, "thread.read");
-    sendJson(res, 200, { changed: [], removed: [], aged: [], cursor: "mock", more: false, reset: true });
+    sendJson(res, 200, {
+      changed: [],
+      removed: [],
+      aged: [],
+      cursor: "mock",
+      more: false,
+      reset: true,
+    });
   }
 
   /** `POST /api/thread-changes/removed` (`checkRemovedThreads`): this mock keeps no mark of an erased thread, so it knows of none. */
