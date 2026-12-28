@@ -229,7 +229,12 @@ async fn a_chat_of_a_project_is_erased_as_one_of_the_project() {
     let id = answered(&w, &owner, "plain", None, SignedDuration::ZERO).await;
     let version = w.store.get_thread(None, id).await.unwrap().unwrap().version;
     w.store
-        .delete_threads_with_copies(&owner, &[(id, version)], Timestamp::now())
+        .delete_threads_with_copies(
+            &owner,
+            &[(id, version)],
+            orch_ports::Removal::Deleted,
+            Timestamp::now(),
+        )
         .await
         .unwrap();
     assert_eq!(sweep(&app).tick().await, 1);

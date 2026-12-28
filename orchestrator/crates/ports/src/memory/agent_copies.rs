@@ -6,7 +6,7 @@ use std::time::Duration;
 use orch_core::{AgentId, ThreadId, Timestamp, UserId};
 
 use super::MemoryStore;
-use crate::{AgentCopy, AgentCopyStore, StoreError};
+use crate::{AgentCopy, AgentCopyStore, Removal, StoreError};
 
 /// A row of `agent_copies`: the copy, and when its agent may be asked again.
 pub(super) struct Row {
@@ -27,9 +27,10 @@ impl AgentCopyStore for MemoryStore {
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
-        self.delete_with_copies(owner, threads, now)
+        self.delete_with_copies(owner, threads, why, now)
     }
 
     async fn note_agent_context(

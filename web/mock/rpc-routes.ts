@@ -262,6 +262,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "checkRemovedThreads",
+    stream: false,
+    verb: "POST",
+    path: "/api/thread-changes/removed",
+    query: [],
+    headers: [],
+    body: true,
+  },
+  {
+    schema: "chat",
     name: "listHookThreads",
     stream: false,
     verb: "GET",

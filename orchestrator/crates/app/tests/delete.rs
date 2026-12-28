@@ -588,7 +588,12 @@ async fn the_sweep_erases_what_a_crash_between_the_log_and_the_files_left() {
     // the transaction of a delete committed and the process died before it erased the files
     let version = w.store.get_thread(None, t).await.unwrap().unwrap().version;
     w.store
-        .delete_threads(&alice(), &[(t, version)], jiff::Timestamp::now())
+        .delete_threads(
+            &alice(),
+            &[(t, version)],
+            orch_ports::Removal::Deleted,
+            jiff::Timestamp::now(),
+        )
         .await
         .unwrap();
     assert!(files.get(&key).await.unwrap().is_some());
@@ -662,7 +667,12 @@ async fn a_late_reply_for_a_deleted_thread_is_dropped_counted_and_never_retried(
     settle(&app, t, ThreadState::Working).await;
     let version = w.store.get_thread(None, t).await.unwrap().unwrap().version;
     w.store
-        .delete_threads(&alice(), &[(t, version)], jiff::Timestamp::now())
+        .delete_threads(
+            &alice(),
+            &[(t, version)],
+            orch_ports::Removal::Deleted,
+            jiff::Timestamp::now(),
+        )
         .await
         .unwrap();
     eventually("the worker to notice", || async {

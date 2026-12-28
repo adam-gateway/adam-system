@@ -5,7 +5,7 @@
 use std::time::Duration;
 
 use orch_core::{AgentId, ThreadId, Timestamp, UserId};
-use orch_ports::{AgentCopy, AgentCopyStore, StoreError};
+use orch_ports::{AgentCopy, AgentCopyStore, Removal, StoreError};
 use rusqlite::{Row, Transaction};
 
 use crate::SqliteStore;
@@ -66,11 +66,12 @@ impl AgentCopyStore for SqliteStore {
         &self,
         owner: &UserId,
         threads: &[(ThreadId, i64)],
+        why: Removal,
         now: Timestamp,
     ) -> Result<(), StoreError> {
         let owner = owner.clone();
         let threads = threads.to_vec();
-        self.call(move |conn| write(conn, |tx| delete(tx, &owner, &threads, now, true)))
+        self.call(move |conn| write(conn, |tx| delete(tx, &owner, &threads, why, now, true)))
             .await
     }
 

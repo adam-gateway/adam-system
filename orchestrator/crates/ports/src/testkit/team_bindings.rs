@@ -482,7 +482,7 @@ pub async fn erasing_a_thread_erases_its_bindings<S: ThreadStore + TeamBindingSt
             .unwrap()
             .version;
         store
-            .delete_threads(&person, &[(gone, version)], at(3))
+            .delete_threads(&person, &[(gone, version)], crate::Removal::Deleted, at(3))
             .await
             .unwrap();
         assert!(store.list_member_bindings(gone).await.unwrap().is_empty());

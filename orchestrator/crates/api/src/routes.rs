@@ -272,6 +272,7 @@ pub(crate) struct ThreadChangesQuery {
 pub(crate) struct ThreadChangesView {
     changed: Vec<serde_json::Value>,
     removed: Vec<ThreadId>,
+    aged: Vec<ThreadId>,
     cursor: String,
     more: bool,
     reset: bool,
@@ -314,9 +315,47 @@ pub(crate) async fn list_thread_changes<P: Ports>(
             .map(|thread| thread_json(&state, thread, false))
             .collect(),
         removed: page.removed,
+        aged: page.aged,
         cursor: page.cursor.to_string(),
         more: page.more,
         reset: page.reset,
+    }))
+}
+
+/// Contract `CheckRemovedThreadsRequest`.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct CheckRemovedThreads {
+    thread_ids: Vec<ThreadId>,
+}
+
+/// Contract `RemovedThreads`.
+#[derive(Serialize)]
+pub(crate) struct RemovedThreadsView {
+    deleted: Vec<ThreadId>,
+    aged: Vec<ThreadId>,
+}
+
+/// `POST /api/thread-changes/removed` (`checkRemovedThreads`): which of the threads a client kept copies of are gone, and
+/// why (ADR 0146). One of somebody else and one that never was are in neither list, so nothing is learned of them.
+pub(crate) async fn check_removed_threads<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    ApiJson(body): ApiJson<CheckRemovedThreads>,
+) -> ApiResult<Json<RemovedThreadsView>> {
+    if !(1..=100).contains(&body.thread_ids.len()) {
+        return Err(Problem::bad_request("threadIds must name 1 to 100 threads").into());
+    }
+    let (deleted, aged): (Vec<_>, Vec<_>) = state
+        .app
+        .removed_threads(&principal, &body.thread_ids)
+        .await?
+        .into_iter()
+        .partition(|(_, why)| *why == orch_ports::Removal::Deleted);
+    let ids = |gone: Vec<(ThreadId, _)>| gone.into_iter().map(|(id, _)| id).collect();
+    Ok(Json(RemovedThreadsView {
+        deleted: ids(deleted),
+        aged: ids(aged),
     }))
 }
 
@@ -594,7 +633,8 @@ pub(crate) async fn arrange_thread<P: Ports>(
 /// made from it by an edit**, and erases them: the log, the outbox, the link and the files (see
 /// [`orch_app::App::delete_thread`], ADR 0043). Forks are kept. 204 once the log is deleted, the
 /// files gone or on their way (a purge row finishes them when the artifact store was down); a
-/// second `DELETE` is a 404.
+/// second `DELETE` is a 404. One that the retention sweep already erased is a 204 too: the person deletes the copies their
+/// devices kept (ADR 0146).
 ///
 /// 403 without `thread.delete` (it does **not** need `thread.write`); 404 for a thread that is not
 /// the caller's, whatever their roles, and for one that does not exist; 409 `thread_active` while

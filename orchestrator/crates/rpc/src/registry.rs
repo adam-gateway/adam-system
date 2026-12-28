@@ -258,6 +258,7 @@ pub mod conversation_table {
         unary list_pending_approvals = "listPendingApprovals" Get "/api/threads/{threadId}/approvals" query [] headers [] body false;
         unary list_threads = "listThreads" Get "/api/threads" query ["limit", "before", "branches", "order", "archived"] headers [] body false;
         unary list_thread_changes = "listThreadChanges" Get "/api/thread-changes" query ["cursor", "limit", "branches"] headers [] body false;
+        unary check_removed_threads = "checkRemovedThreads" Post "/api/thread-changes/removed" query [] headers [] body true;
         unary list_hook_threads = "listHookThreads" Get "/api/hook-threads" query ["limit", "before"] headers [] body false;
         unary open_main_thread = "openMainThread" Post "/api/agents/{agentId}/main-thread" query [] headers [] body false;
         unary get_thread = "getThread" Get "/api/threads/{threadId}" query [] headers [] body false;

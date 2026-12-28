@@ -292,7 +292,7 @@ async fn an_erase_leaves_the_rows_with_no_thread_and_the_person_keeps_the_usage(
         1
     );
     store
-        .delete_threads(&alice(), &[(a, v)], t0())
+        .delete_threads(&alice(), &[(a, v)], orch_ports::Removal::Deleted, t0())
         .await
         .unwrap();
     assert_eq!(scalar(&store, "SELECT count(*) FROM usage_tasks").await, 1);
