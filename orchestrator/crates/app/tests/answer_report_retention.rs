@@ -186,3 +186,47 @@ async fn safety_stops_older_than_ninety_days_are_removed_by_the_same_sweep() {
     assert_eq!(count(RetentionClass::SafetyStops), 3);
     assert_eq!(count(RetentionClass::AnswerReports), 0);
 }
+
+/// The texts a person shared with a thumb go in the same pass, after 90 days. The thumb stays.
+#[tokio::test]
+async fn texts_shared_with_a_thumb_go_after_ninety_days_and_the_thumb_stays() {
+    use orch_ports::{
+        AnswerRating, AnswerRatingStore, AnswerThumb, RATED_TEXT_KEEP_DAYS, RatedTexts,
+    };
+
+    let world = support::World::new();
+    let thread = support::create(&world.app(), &support::alice(), "coder", "hi").await;
+    let store = world.store.clone();
+    for (message, age) in [("m-1", 91), ("m-2", 89)] {
+        let at = days_ago(age);
+        let rating = AnswerRating {
+            id: Uuid::now_v7(),
+            thread_id: thread.id,
+            message_id: message.to_owned(),
+            thumb: AnswerThumb::Up,
+            model: None,
+            at,
+        };
+        let texts = RatedTexts {
+            question: Some("q".to_owned()),
+            answer: "a".to_owned(),
+            delete_after: at + SignedDuration::from_hours(24 * RATED_TEXT_KEEP_DAYS),
+        };
+        store.rate_answer(&rating, Some(&texts)).await.unwrap();
+    }
+    let app = app(&store, RetentionSettings::default());
+    assert_eq!(worker(&app).sweep().await, 1);
+    // read as of a time when both were kept: the texts of the old one are gone, not only hidden
+    let left = store
+        .rated_answer_summaries(days_ago(91), None, None, 10)
+        .await
+        .unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].at, days_ago(89));
+    assert_eq!(store.answer_ratings(thread.id).await.unwrap().len(), 2);
+    let all = app.retention_stats().removed;
+    let count = all
+        .into_iter()
+        .find(|(c, _)| *c == RetentionClass::RatedTexts);
+    assert_eq!(count.unwrap().1, 1);
+}

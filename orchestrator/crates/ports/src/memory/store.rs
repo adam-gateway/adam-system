@@ -292,7 +292,7 @@ impl MemoryStore {
     }
 
     /// Runs `f` on every rating of every thread.
-    pub(super) fn each_rating(&self, mut f: impl FnMut(&crate::AnswerRating)) {
+    pub(super) fn each_rating(&self, mut f: impl FnMut(&super::answer_ratings::Row)) {
         self.inner.with(|inner| {
             inner
                 .threads

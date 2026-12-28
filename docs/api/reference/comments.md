@@ -17,7 +17,7 @@ Notes on a thread's messages, and the messages it keeps pinned.
 
 ## Answer ratings
 
-A thumb on an answer, no text: [ratings](../answer-ratings.md).
+A thumb on an answer: [ratings](../answer-ratings.md).
 
 | Procedure | Kind | What it does | Arguments | Result |
 |---|---|---|---|---|

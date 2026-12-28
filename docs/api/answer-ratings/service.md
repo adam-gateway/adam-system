@@ -1,20 +1,19 @@
 # Answer ratings: what a service reads
 
-Part of [answer ratings](../answer-ratings.md). The service of a staff console reads how each model scores, on [the internal listener](../config/listeners/internal-and-agent-listeners.md). It is the service that reads [the answer reports](../answer-reports/service.md), with the same token, `server.internal.reportReader`. Without that token there is no such route.
+Part of [answer ratings](../answer-ratings.md). The service of a staff console reads them on [the internal listener](../config/listeners/internal-and-agent-listeners.md), with the token of [the answer reports](../answer-reports/service.md), `server.internal.reportReader`. Without it there are no such routes.
 
-`GET /internal/answer-ratings` takes `days` (1 to 365, else 30): how far back it counts.
-
-| Member of a model | Meaning |
+| Route | Answer |
 |---|---|
-| `model` | the model's name; absent for the answers whose model the log does not say |
-| `up`, `down` | how many answers have that thumb now |
+| `GET /internal/answer-ratings` | `{"models": [{"model", "up", "down"}]}`: the thumbs of the last `days` (1 to 365, else 30), the most rated model first |
+| `GET /internal/rated-answers` | `{"answers": [...], "next"}`: the answers whose texts are kept, newest first |
+| `GET /internal/rated-answers/{id}` | one of them, with `questionText` and `answerText` |
 
-The most rated model is first. The counts name no person, thread or answer. A rating that was taken off, or whose thread was erased, is not counted.
+An answer of the list has `id`, `thumb`, `model`, `ratedAt` and `deleteAfter`. The list takes `thumb`, `limit` (1 to 100, else 50) and `after`, the `next` of the page before. `model` is absent when the log does not say it, and `questionText` when the person's message had no words. Nothing names a person or a thread.
 
 | Answer | Meaning |
 |---|---|
-| 200 `{"models": []}` | the counts |
 | 401 `unauthenticated` | no token, or one nobody holds |
 | 404 `not_found` | any other caller of the listener |
-| 422 `invalid_days` | a wrong `days`, or another parameter |
+| 404 `rating_not_found` | no such answer, or its texts are deleted |
+| 422 `invalid_days`, `invalid_page` | a wrong parameter |
 | 503, `Retry-After` | the store cannot be reached: ask again |

@@ -1,5 +1,5 @@
 //! The handlers behind the procedures `rateAnswer` and `listAnswerRatings` (`schema/chat/answer_ratings.cstack`), and
-//! the counts a service reads. The procedures are the API (ADR 0133: procedures, not REST).
+//! what a service reads. The procedures are the API (ADR 0133: procedures, not REST).
 //!
 //! | Route | Procedure | Needs | Success |
 //! |---|---|---|---|
@@ -15,7 +15,7 @@ use axum::extract::{Path, State};
 use axum::http::StatusCode;
 use axum::response::{IntoResponse as _, Response};
 use orch_app::{App, AppError};
-use orch_ports::{AnswerThumb, Ports, Principal};
+use orch_ports::{AnswerReportCursor, AnswerThumb, Ports, Principal, RatedAnswerSummary};
 use serde::{Deserialize, Serialize};
 
 use crate::ApiState;
@@ -28,9 +28,10 @@ type ApiResult<T> = Result<T, ApiError>;
 
 /// Contract `RateAnswerRequest`.
 #[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(crate) struct Body {
     thumb: Option<String>,
+    share_texts: Option<bool>,
 }
 
 /// Contract `AnswerRating`.
@@ -59,7 +60,13 @@ pub(crate) async fn rate<P: Ports>(
         .transpose()?;
     state
         .app
-        .rate_answer(&principal, thread, &message_id, thumb)
+        .rate_answer(
+            &principal,
+            thread,
+            &message_id,
+            thumb,
+            body.share_texts.unwrap_or(false),
+        )
         .await?;
     Ok(no_store(
         StatusCode::OK,
@@ -122,6 +129,105 @@ pub async fn count_answer_ratings_for_service<P: Ports>(app: Arc<App<P>>, days: 
                         down: c.down,
                     })
                     .collect(),
+            },
+        ),
+        Err(refused) => ApiError::from(refused).into_response(),
+    }
+}
+
+/// A rated answer in the list a service reads. It holds nothing a person wrote.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Listed {
+    id: String,
+    thumb: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    model: Option<String>,
+    rated_at: String,
+    delete_after: String,
+}
+
+impl From<RatedAnswerSummary> for Listed {
+    fn from(found: RatedAnswerSummary) -> Self {
+        Listed {
+            id: found.id.to_string(),
+            thumb: found.thumb.as_str(),
+            model: found.model,
+            rated_at: found.at.to_string(),
+            delete_after: found.delete_after.to_string(),
+        }
+    }
+}
+
+/// A page of the list, and what to send back as `after` for the next one.
+#[derive(Serialize)]
+struct ListedPage {
+    answers: Vec<Listed>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    next: Option<String>,
+}
+
+/// Lists everybody's rated answers whose texts are kept, without the texts, for the same service and behind the same
+/// door as [`count_answer_ratings_for_service`]. **It authenticates nobody.**
+///
+/// 200 `{answers, next?}`, newest first; 503 when the store cannot be reached.
+pub async fn list_rated_answers_for_service<P: Ports>(
+    app: Arc<App<P>>,
+    thumb: Option<AnswerThumb>,
+    after: Option<AnswerReportCursor>,
+    limit: u32,
+) -> Response {
+    // one more than asked says whether a page follows
+    let mut found = match app
+        .rated_answers_for_service(thumb, after, limit.saturating_add(1))
+        .await
+    {
+        Ok(found) => found,
+        Err(refused) => return ApiError::from(refused).into_response(),
+    };
+    let more = found.len() > limit as usize;
+    found.truncate(limit as usize);
+    let next = found
+        .last()
+        .filter(|_| more)
+        .map(|last| AnswerReportCursor::from(last).to_string());
+    let answers = found.into_iter().map(Listed::from).collect();
+    no_store(StatusCode::OK, ListedPage { answers, next })
+}
+
+/// One rated answer as a service reads it: the texts, and not who rated it or in which thread.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Opened {
+    #[serde(flatten)]
+    listed: Listed,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    question_text: Option<String>,
+    answer_text: String,
+}
+
+/// Opens one rated answer with its texts, for the same service and behind the same door. **It authenticates nobody.**
+///
+/// 200 the answer; 404 `{"code":"rating_not_found"}` for an id nobody has, a rating with no texts or texts past their
+/// days; 503 when the store cannot be reached.
+pub async fn open_rated_answer_for_service<P: Ports>(app: Arc<App<P>>, id: uuid::Uuid) -> Response {
+    #[derive(Serialize)]
+    struct Code {
+        code: &'static str,
+    }
+    match app.rated_answer_for_service(id).await {
+        Ok((found, texts)) => no_store(
+            StatusCode::OK,
+            Opened {
+                listed: found.into(),
+                question_text: texts.question,
+                answer_text: texts.answer,
+            },
+        ),
+        Err(AppError::NotFound) => no_store(
+            StatusCode::NOT_FOUND,
+            Code {
+                code: "rating_not_found",
             },
         ),
         Err(refused) => ApiError::from(refused).into_response(),

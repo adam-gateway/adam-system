@@ -158,6 +158,7 @@ pub use agent_schedules::{
 };
 pub use answer_ratings::{
     AnswerRating, AnswerRatingCount, AnswerRatingStore, AnswerThumb, MAX_RATED_MODEL_CHARS,
+    RATED_TEXT_KEEP_DAYS, RatedAnswerSummary, RatedTexts,
 };
 pub use answer_reports::{
     ANSWER_REPORT_KEEP_DAYS, AnswerReport, AnswerReportCursor, AnswerReportSummary,

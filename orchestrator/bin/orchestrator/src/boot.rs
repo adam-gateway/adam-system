@@ -1389,10 +1389,19 @@ async fn run_routes(
             },
             move |id| orch_api::open_answer_report_for_service(Arc::clone(&opens), id),
         ));
-        let counts = Arc::clone(app);
+        let (counts, lists, opens) = (Arc::clone(app), Arc::clone(app), Arc::clone(app));
         router = router.merge(orch_credential_broker::rating_router(
             Arc::clone(&tokens),
             move |days| orch_api::count_answer_ratings_for_service(Arc::clone(&counts), days),
+            move |ask: orch_credential_broker::RatedPageAsk| {
+                orch_api::list_rated_answers_for_service(
+                    Arc::clone(&lists),
+                    ask.thumb,
+                    ask.page.after,
+                    ask.page.limit,
+                )
+            },
+            move |id| orch_api::open_rated_answer_for_service(Arc::clone(&opens), id),
         ));
     }
     if settings.project_reader_token.is_some() {

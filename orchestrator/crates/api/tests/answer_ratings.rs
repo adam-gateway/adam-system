@@ -164,12 +164,15 @@ impl Api {
             let agent = || Actor::agent(&AgentId::new("coder"), None);
             say(
                 Actor::user(&owner),
-                EventBody::UserMessage(UserMessageData::new("zqquestion")),
+                EventBody::UserMessage(UserMessageData::new(format!("zqquestion {turn}"))),
             );
             say(agent(), usage(model, &[]));
             say(
                 agent(),
-                EventBody::AgentMessage(AgentMessageData::plain(format!("m-{turn}"), "zqanswer")),
+                EventBody::AgentMessage(AgentMessageData::plain(
+                    format!("m-{turn}"),
+                    format!("zqanswer {turn}"),
+                )),
             );
             say(agent(), usage("model-of-a-sub-agent", &["step"]));
         }
@@ -221,6 +224,13 @@ impl Api {
             .await
     }
 
+    /// A press of a person who shares the texts.
+    async fn share(&self, who: &str, thread: ThreadId, message: &str, thumb: &str) -> Resp {
+        let path = format!("/api/threads/{}/ratings/{message}", thread.0);
+        let body = json!({ "thumb": thumb, "shareTexts": true });
+        self.call(who, "PUT", &path, Some(&body)).await
+    }
+
     async fn ratings(&self, who: &str, thread: ThreadId) -> Resp {
         let path = format!("/api/threads/{}/ratings", thread.0);
         self.call(who, "GET", &path, None).await
@@ -236,15 +246,29 @@ fn usage(model: &str, path: &[&str]) -> EventBody {
 }
 
 /// What the service of the staff console is answered, behind the door that lets it in.
-async fn as_service(api: &Api, query: &str) -> (u16, String) {
+async fn as_service(api: &Api, path: &str) -> (u16, String) {
     use tower::ServiceExt as _;
     let door =
         orch_credential_broker::SharedTokens::new("orchestrator", []).with_report_reader("rdr");
-    let app = Arc::clone(&api.app);
-    let router = orch_credential_broker::rating_router(Arc::new(door), move |days| {
-        orch_api::count_answer_ratings_for_service(Arc::clone(&app), days)
-    });
-    let request = axum::http::Request::get(format!("/internal/answer-ratings{query}"))
+    let (counts, lists, opens) = (
+        Arc::clone(&api.app),
+        Arc::clone(&api.app),
+        Arc::clone(&api.app),
+    );
+    let router = orch_credential_broker::rating_router(
+        Arc::new(door),
+        move |days| orch_api::count_answer_ratings_for_service(Arc::clone(&counts), days),
+        move |ask: orch_credential_broker::RatedPageAsk| {
+            orch_api::list_rated_answers_for_service(
+                Arc::clone(&lists),
+                ask.thumb,
+                ask.page.after,
+                ask.page.limit,
+            )
+        },
+        move |id| orch_api::open_rated_answer_for_service(Arc::clone(&opens), id),
+    );
+    let request = axum::http::Request::get(format!("/internal/{path}"))
         .header("authorization", "Bearer rdr")
         .body(axum::body::Body::empty())
         .unwrap();
@@ -307,7 +331,7 @@ async fn only_the_owner_rates_and_only_an_answer() {
 async fn a_service_counts_thumbs_by_the_model_of_the_log_and_learns_nothing_else() {
     let api = start().await;
     assert_eq!(
-        as_service(&api, "").await,
+        as_service(&api, "answer-ratings").await,
         (200, r#"{"models":[]}"#.to_owned())
     );
     let ana = api.thread("ana@example.com").await;
@@ -322,7 +346,7 @@ async fn a_service_counts_thumbs_by_the_model_of_the_log_and_learns_nothing_else
             200
         );
     }
-    let (status, text) = as_service(&api, "?days=7").await;
+    let (status, text) = as_service(&api, "answer-ratings?days=7").await;
     assert_eq!(status, 200);
     assert_eq!(
         serde_json::from_str::<Value>(&text).unwrap(),
@@ -333,9 +357,51 @@ async fn a_service_counts_thumbs_by_the_model_of_the_log_and_learns_nothing_else
     );
     for query in ["?days=0", "?days=366", "?days=many", "?owner=ana"] {
         assert_eq!(
-            as_service(&api, query).await,
+            as_service(&api, &format!("answer-ratings{query}")).await,
             (422, r#"{"code":"invalid_days"}"#.to_owned()),
             "{query}"
         );
     }
+}
+
+#[tokio::test]
+async fn the_texts_are_kept_only_when_they_are_shared_and_only_the_service_reads_them() {
+    let api = start().await;
+    let thread = api.thread("ana@example.com").await;
+    let empty = (200, r#"{"answers":[]}"#.to_owned());
+    assert_eq!(
+        api.rate("ana", thread, "m-1", json!("up")).await.status,
+        200
+    );
+    assert_eq!(as_service(&api, "rated-answers").await, empty);
+
+    let rated = api.share("ana", thread, "m-2", "down").await;
+    assert_eq!(rated.body, json!({"messageId": "m-2", "thumb": "down"}));
+    let (status, text) = as_service(&api, "rated-answers?thumb=down&limit=1").await;
+    assert_eq!(status, 200);
+    assert!(!text.contains("zq") && !text.contains("ana"), "{text}");
+    let list: Value = serde_json::from_str(&text).unwrap();
+    let one = &list["answers"][0];
+    assert_eq!(
+        (&one["thumb"], &one["model"]),
+        (&json!("down"), &json!("model-b"))
+    );
+    assert!(list.get("next").is_none());
+    assert_eq!(as_service(&api, "rated-answers?thumb=up").await, empty);
+
+    let path = format!("rated-answers/{}", one["id"].as_str().unwrap());
+    let (status, text) = as_service(&api, &path).await;
+    assert_eq!(status, 200);
+    let opened: Value = serde_json::from_str(&text).unwrap();
+    assert_eq!(opened["questionText"], "zqquestion 2");
+    assert_eq!(opened["answerText"], "zqanswer 2");
+    assert!(!text.contains("ana@") && !text.contains(&thread.0.to_string()));
+
+    // a press that does not share them, and a rating taken off, delete them
+    let gone = (404, r#"{"code":"rating_not_found"}"#.to_owned());
+    api.rate("ana", thread, "m-2", json!("down")).await;
+    assert_eq!(as_service(&api, &path).await, gone);
+    api.share("ana", thread, "m-2", "down").await;
+    api.rate("ana", thread, "m-2", Value::Null).await;
+    assert_eq!(as_service(&api, "rated-answers").await, empty);
 }

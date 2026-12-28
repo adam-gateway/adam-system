@@ -23,11 +23,13 @@ pub enum RetentionClass {
     AnswerReports,
     /// Records of the runs a safety check stopped, removed 90 days after the stop.
     SafetyStops,
+    /// The question and the answer a person shared with their thumb, after 90 days. The thumb stays.
+    RatedTexts,
 }
 
 impl RetentionClass {
     /// Every class, in the order the counter lists them.
-    pub const ALL: [RetentionClass; 8] = [
+    pub const ALL: [RetentionClass; 9] = [
         RetentionClass::Threads,
         RetentionClass::Inbox,
         RetentionClass::Watches,
@@ -36,6 +38,7 @@ impl RetentionClass {
         RetentionClass::OrphanFiles,
         RetentionClass::AnswerReports,
         RetentionClass::SafetyStops,
+        RetentionClass::RatedTexts,
     ];
 
     /// The label value.
@@ -49,6 +52,7 @@ impl RetentionClass {
             RetentionClass::OrphanFiles => "orphan_files",
             RetentionClass::AnswerReports => "answer_reports",
             RetentionClass::SafetyStops => "safety_stops",
+            RetentionClass::RatedTexts => "rated_texts",
         }
     }
 
@@ -63,6 +67,7 @@ impl RetentionClass {
             RetentionClass::OrphanFiles => 5,
             RetentionClass::AnswerReports => 6,
             RetentionClass::SafetyStops => 7,
+            RetentionClass::RatedTexts => 8,
         }
     }
 }

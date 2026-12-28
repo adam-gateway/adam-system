@@ -23664,116 +23664,6 @@
       "transport": "rpc",
       "verb": "query"
     },
-    "2930122f0bf4acf27c3436f9284a1341f90019ee354f10404bf8b3da10364b49": {
-      "closure": {
-        "enums": [
-          {
-            "name": "AnswerThumb",
-            "variants": [
-              "up",
-              "down"
-            ]
-          }
-        ],
-        "models": [],
-        "types": [
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "messageId",
-                "ty": {
-                  "arity": "required",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "String"
-                }
-              },
-              {
-                "attributes": [],
-                "name": "thumb",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "AnswerThumb"
-                }
-              }
-            ],
-            "name": "AnswerRating"
-          },
-          {
-            "fields": [
-              {
-                "attributes": [],
-                "name": "thumb",
-                "ty": {
-                  "arity": "optional",
-                  "generic_args": [],
-                  "ident_args": [],
-                  "int_args": [],
-                  "name": "AnswerThumb"
-                }
-              }
-            ],
-            "name": "RateAnswerRequest"
-          }
-        ],
-        "views": []
-      },
-      "events": null,
-      "key": "procedure.rateAnswer",
-      "kind": "unary",
-      "model": null,
-      "procedure": {
-        "args": [
-          {
-            "name": "threadId",
-            "ty": {
-              "arity": "required",
-              "generic_args": [],
-              "ident_args": [],
-              "int_args": [],
-              "name": "Uuid"
-            }
-          },
-          {
-            "name": "messageId",
-            "ty": {
-              "arity": "required",
-              "generic_args": [],
-              "ident_args": [],
-              "int_args": [],
-              "name": "String"
-            }
-          },
-          {
-            "name": "body",
-            "ty": {
-              "arity": "required",
-              "generic_args": [],
-              "ident_args": [],
-              "int_args": [],
-              "name": "RateAnswerRequest"
-            }
-          }
-        ],
-        "attributes": [],
-        "kind": "mutation",
-        "name": "rateAnswer",
-        "return_type": {
-          "arity": "required",
-          "generic_args": [],
-          "ident_args": [],
-          "int_args": [],
-          "name": "AnswerRating"
-        }
-      },
-      "transport": "rpc",
-      "verb": "mutation"
-    },
     "2a421d9e2d2ecd35ac9b4a168dae839a8f5a6b82edde4e1399c0705077df4c36": {
       "closure": {
         "enums": [
@@ -113516,6 +113406,127 @@
       "transport": "rpc",
       "verb": "mutation"
     },
+    "f779c2b574f3be8333473d06c512181a3395acf2b7347fd03f4cae78439ea840": {
+      "closure": {
+        "enums": [
+          {
+            "name": "AnswerThumb",
+            "variants": [
+              "up",
+              "down"
+            ]
+          }
+        ],
+        "models": [],
+        "types": [
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "messageId",
+                "ty": {
+                  "arity": "required",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "String"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "thumb",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AnswerThumb"
+                }
+              }
+            ],
+            "name": "AnswerRating"
+          },
+          {
+            "fields": [
+              {
+                "attributes": [],
+                "name": "shareTexts",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "Boolean"
+                }
+              },
+              {
+                "attributes": [],
+                "name": "thumb",
+                "ty": {
+                  "arity": "optional",
+                  "generic_args": [],
+                  "ident_args": [],
+                  "int_args": [],
+                  "name": "AnswerThumb"
+                }
+              }
+            ],
+            "name": "RateAnswerRequest"
+          }
+        ],
+        "views": []
+      },
+      "events": null,
+      "key": "procedure.rateAnswer",
+      "kind": "unary",
+      "model": null,
+      "procedure": {
+        "args": [
+          {
+            "name": "threadId",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "Uuid"
+            }
+          },
+          {
+            "name": "messageId",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "String"
+            }
+          },
+          {
+            "name": "body",
+            "ty": {
+              "arity": "required",
+              "generic_args": [],
+              "ident_args": [],
+              "int_args": [],
+              "name": "RateAnswerRequest"
+            }
+          }
+        ],
+        "attributes": [],
+        "kind": "mutation",
+        "name": "rateAnswer",
+        "return_type": {
+          "arity": "required",
+          "generic_args": [],
+          "ident_args": [],
+          "int_args": [],
+          "name": "AnswerRating"
+        }
+      },
+      "transport": "rpc",
+      "verb": "mutation"
+    },
     "f7d3597a2a58914a4a76c6c93256c5f3009d90e467387d374fd19292f0af95e9": {
       "closure": {
         "enums": [],
@@ -116102,7 +116113,6 @@
     "05bb5e2dc3b46120e5aa55b7f3970f874f0932628f59e2a5155a15f4cecb516c": "{\"key\":\"procedure.blockPerson\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",2],\"selectable\":false,\"structs\":[[[[\"body\",[\"struct\",1]]],[]],[[[\"person\",\"String\"],[\"reason\",\"String\"]],[]],[[],[]]]}",
     "06208a27390e20c774b79d960402ed326e329d62a82e348df20c0a031ee7d169": "{\"key\":\"procedure.getCloudAgentOffer\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",1]],\"selectable\":false,\"structs\":[[[],[]],[[[\"github\",[\"opt\",[\"struct\",2]]],[\"kinds\",[\"list\",[\"enum\",[\"coder\",\"folder\"]]]],[\"models\",[\"list\",[\"struct\",4]]],[\"skills\",[\"struct\",5]],[\"toolServers\",[\"list\",[\"struct\",6]]]],[]],[[[\"coder\",[\"opt\",[\"struct\",3]]],[\"folder\",[\"opt\",[\"struct\",3]]]],[]],[[[\"initial\",[\"enum\",[\"ask\",\"off\",\"read\",\"write\"]]],[\"levels\",[\"list\",[\"enum\",[\"ask\",\"off\",\"read\",\"write\"]]]]],[]],[[[\"id\",\"String\"],[\"label\",\"String\"]],[]],[[[\"maxSkillBytes\",\"Int\"],[\"maxSkills\",\"Int\"],[\"maxTotalBytes\",\"Int\"]],[]],[[[\"id\",\"String\"],[\"name\",\"String\"],[\"perAgent\",[\"opt\",\"Boolean\"]]],[]]]}",
     "07ba768dadc9c2961dc3f4331aac05218873581399e998392411b688e96db47a": "{\"key\":\"procedure.putThreadMemory\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"],[\"body\",[\"struct\",1]]],[]],[[[\"on\",\"Boolean\"]],[]]]}",
-    "07be6e63d09b6cd08f283e02ec537c019ba174fba26caaff159766026fba4fb0": "{\"key\":\"procedure.rateAnswer\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",2],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"],[\"messageId\",\"String\"],[\"body\",[\"struct\",1]]],[]],[[[\"thumb\",[\"opt\",[\"enum\",[\"down\",\"up\"]]]]],[]],[[[\"messageId\",\"String\"],[\"thumb\",[\"opt\",[\"enum\",[\"down\",\"up\"]]]]],[]]]}",
     "07c695497e2f3717a52f37fbf8bb69db446ca57ff28b9d2ec1ea7a24c9a379e6": "{\"key\":\"procedure.getConfig\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[],[]],[[[\"notifications\",[\"opt\",[\"struct\",2]]],[\"prompts\",[\"opt\",[\"struct\",3]]],[\"search\",[\"opt\",[\"struct\",4]]],[\"teams\",[\"opt\",[\"struct\",5]]],[\"ui\",[\"struct\",6]],[\"userToolServers\",[\"opt\",[\"struct\",8]]],[\"windows\",[\"opt\",[\"struct\",9]]]],[]],[[[\"channels\",[\"list\",[\"enum\",[\"apns\",\"ntfy\",\"unifiedpush\",\"webpush\"]]]],[\"vapidPublicKey\",[\"opt\",\"String\"]]],[]],[[[\"limit\",\"Int\"],[\"maxBodyBytes\",\"Int\"],[\"maxRenderedBytes\",\"Int\"],[\"maxVariables\",\"Int\"]],[]],[[[\"maxQueryLength\",\"Int\"],[\"maxTerms\",\"Int\"]],[]],[[[\"defaultMaxHandoffs\",\"Int\"],[\"defaultPushTokens\",\"Int\"],[\"limit\",\"Int\"],[\"maxCharterBytes\",\"Int\"],[\"maxMaxHandoffs\",\"Int\"],[\"maxMembers\",\"Int\"],[\"maxPushTokens\",\"Int\"],[\"minMaxHandoffs\",\"Int\"],[\"minMembers\",\"Int\"],[\"minPushTokens\",\"Int\"]],[]],[[[\"history\",[\"opt\",[\"struct\",7]]],[\"languages\",[\"opt\",\"Json\"]],[\"showDescriptions\",[\"opt\",\"Boolean\"]]],[]],[[[\"initialTurns\",\"Int\"],[\"maxTurns\",\"Int\"],[\"pageTurns\",\"Int\"],[\"projection\",\"Int\"],[\"windowed\",\"Boolean\"]],[]],[[[\"enabled\",\"Boolean\"]],[]],[[[\"adapters\",[\"list\",\"String\"]]],[]]]}",
     "084d839ab61a2250f6a2ea6fc990146e62fdd846d4851d5b91a645952d3aed4e": "{\"key\":\"procedure.listBranches\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"apart\",[\"struct\",1]],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"]],[]],[[[\"points\",[\"list\",[\"struct\",2]]],[\"root\",\"Uuid\"]],[]],[[[\"index\",\"Int\"],[\"seq\",\"Int\"],[\"siblings\",[\"list\",[\"struct\",3]]]],[]],[[[\"seq\",\"Int\"],[\"threadId\",\"Uuid\"],[\"title\",\"String\"]],[]]]}",
     "099ab2b44510b4261dbafa56574bc21ed7d9df01efe77d1719dc0575cf3dd02e": "{\"key\":\"procedure.shareThread\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",2],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"],[\"body\",[\"struct\",1]]],[]],[[[\"visibility\",[\"enum\",[\"internal\",\"public\"]]]],[]],[[[\"effective\",[\"enum\",[\"internal\",\"private\",\"public\"]]],[\"sharedAt\",\"DateTime\"],[\"url\",[\"opt\",\"String\"]],[\"visibility\",[\"enum\",[\"internal\",\"public\"]]]],[]]]}",
@@ -116309,6 +116319,7 @@
     "ea71c221ce63529a910a03ffce5eef00f8aba91e31828350c67822699bb95240": "{\"key\":\"procedure.listThreads\",\"kind\":\"sequence\",\"request\":[\"struct\",0],\"response\":[\"list\",[\"struct\",1]],\"selectable\":false,\"structs\":[[[[\"limit\",[\"opt\",\"Int\"]],[\"before\",[\"opt\",\"Uuid\"]],[\"branches\",[\"opt\",[\"enum\",[\"include\"]]]],[\"order\",[\"opt\",[\"enum\",[\"rail\",\"recent\"]]]],[\"archived\",[\"opt\",[\"enum\",[\"exclude\",\"include\",\"only\"]]]]],[]],[[[\"archived\",[\"opt\",\"Boolean\"]],[\"childOf\",[\"apart\",[\"opt\",[\"struct\",2]]]],[\"clientKind\",[\"opt\",[\"enum\",[\"agent\",\"desktop\",\"phone\",\"web\"]]]],[\"createdAt\",\"DateTime\"],[\"description\",[\"apart\",[\"opt\",\"String\"]]],[\"forkedFrom\",[\"opt\",[\"struct\",3]]],[\"hook\",[\"apart\",[\"opt\",[\"struct\",4]]]],[\"id\",\"Uuid\"],[\"job\",[\"apart\",[\"opt\",[\"struct\",5]]]],[\"lastSeq\",\"Int\"],[\"main\",[\"opt\",\"Boolean\"]],[\"memory\",[\"opt\",\"Boolean\"]],[\"model\",[\"opt\",\"String\"]],[\"nestedUnder\",[\"opt\",\"Uuid\"]],[\"owner\",\"String\"],[\"pinned\",[\"opt\",\"Boolean\"]],[\"reasoningEffort\",[\"opt\",[\"enum\",[\"high\",\"low\",\"max\",\"medium\",\"minimal\",\"none\",\"xhigh\"]]]],[\"share\",[\"opt\",[\"struct\",6]]],[\"state\",[\"enum\",[\"blocked\",\"cancelled\",\"done\",\"failed\",\"idle\",\"queued\",\"verifying\",\"working\"]]],[\"target\",[\"struct\",7]],[\"team\",[\"apart\",[\"opt\",[\"struct\",8]]]],[\"temporary\",[\"opt\",\"Boolean\"]],[\"title\",[\"apart\",\"String\"]],[\"tools\",[\"opt\",\"Json\"]],[\"updatedAt\",\"DateTime\"]],[]],[[[\"agent\",[\"opt\",\"String\"]],[\"closeAsked\",[\"opt\",\"Boolean\"]],[\"closing\",[\"opt\",\"Boolean\"]],[\"keepOpen\",[\"opt\",\"Boolean\"]],[\"session\",\"String\"],[\"state\",[\"opt\",[\"enum\",[\"closed\",\"idle\",\"working\"]]]],[\"threadId\",\"Uuid\"]],[]],[[[\"kind\",[\"enum\",[\"edit\",\"fork\"]]],[\"seq\",\"Int\"],[\"threadId\",[\"opt\",\"Uuid\"]]],[]],[[[\"event\",[\"enum\",[\"comment\",\"issue\",\"pull_request\"]]],[\"number\",[\"opt\",\"Int\"]],[\"repository\",\"String\"]],[]],[[[\"attempt\",\"Int\"],[\"gate\",[\"list\",[\"enum\",[\"agent_checks\",\"ci\",\"verifier\"]]]],[\"maxAttempts\",\"Int\"],[\"number\",[\"opt\",\"Int\"]],[\"sha\",[\"opt\",\"String\"]]],[]],[[[\"effective\",[\"enum\",[\"internal\",\"private\",\"public\"]]],[\"url\",[\"opt\",\"String\"]],[\"visibility\",[\"enum\",[\"internal\",\"public\"]]]],[]],[[[\"agentId\",\"String\"],[\"release\",[\"opt\",\"String\"]]],[]],[[[\"lead\",[\"opt\",\"String\"]],[\"members\",[\"list\",[\"struct\",9]]]],[]],[[[\"agent\",\"String\"],[\"name\",\"String\"],[\"role\",\"String\"]],[]]]}",
     "ebe9e3c7116613fda08b55cabd8b7731a9076056b12eac94ac0b9aa42ae857d0": "{\"key\":\"procedure.revokeInvitation\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"invitationId\",\"Uuid\"]],[]],[[],[]]]}",
     "ec7e24eb3a094f07d8800fd1ded74de0f9894542c0ef104afdab53ed7e3ac759": "{\"key\":\"procedure.deleteTeam\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"teamId\",\"String\"],[\"revision\",[\"opt\",\"String\"]]],[]],[[],[]]]}",
+    "ed59723b7e84c1d2f6b9b62afe94ef3f82c21183bc4d65ec9e543391e740721d": "{\"key\":\"procedure.rateAnswer\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",2],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"],[\"messageId\",\"String\"],[\"body\",[\"struct\",1]]],[]],[[[\"shareTexts\",[\"opt\",\"Boolean\"]],[\"thumb\",[\"opt\",[\"enum\",[\"down\",\"up\"]]]]],[]],[[[\"messageId\",\"String\"],[\"thumb\",[\"opt\",[\"enum\",[\"down\",\"up\"]]]]],[]]]}",
     "ed825c99fb664e0711215ac8dbc0c55a20d8e02f2b7314b4f36f3856f7adb6f1": "{\"key\":\"procedure.getCloudAgentGithub\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"id\",\"String\"]],[]],[[[\"available\",\"Boolean\"],[\"id\",[\"opt\",\"Int\"]],[\"linkedAt\",[\"opt\",\"DateTime\"]],[\"login\",[\"opt\",\"String\"]],[\"state\",[\"enum\",[\"linked\",\"needs_relink\",\"unlinked\"]]]],[]]]}",
     "ed8a449da9e85107919bdffee6876aedcb483476c149e890557632e021d5ff97": "{\"key\":\"procedure.rotateThreadShare\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"threadId\",\"Uuid\"]],[]],[[[\"effective\",[\"enum\",[\"internal\",\"private\",\"public\"]]],[\"sharedAt\",\"DateTime\"],[\"url\",[\"opt\",\"String\"]],[\"visibility\",[\"enum\",[\"internal\",\"public\"]]]],[]]]}",
     "edd3fd3397f841cdcd0c295cb43b5b950a885000a38225dccd1e9f1926543cc6": "{\"key\":\"procedure.getSkillMarketplaceItem\",\"kind\":\"unary\",\"request\":[\"struct\",0],\"response\":[\"struct\",1],\"selectable\":false,\"structs\":[[[[\"id\",\"String\"]],[]],[[[\"description\",\"String\"],[\"files\",[\"opt\",\"Json\"]],[\"name\",\"String\"],[\"text\",\"String\"]],[]]]}",
@@ -123088,7 +123099,7 @@
       }
     },
     {
-      "client_contract": "bb447e8fe1e1e3079b2b6286b76af7bb5e87748547f42a333d1ad6cbcc8a6d13",
+      "client_contract": "dff349f35b850f565665b967a5f5722c10a64c7024721e401d07684fd9660774",
       "locked_at": "2026-12-28",
       "note": "recorded by tests/contract_lock.rs",
       "ops": {
@@ -123233,7 +123244,7 @@
         "procedure.putThreadMemory": "f36bad7ca35ed030d2f76a8e5d16771425df013fa31fa97ad765e40ca091c385",
         "procedure.putThreadNotifications": "dfb78d46dcfe89b69d33f9a3169402d90753e88e6993867546751a0137d10076",
         "procedure.putThreadTools": "6cdfd83ce353c843ccddbb3d96a739764b70aab5967c47b09e4f355fdb3c8008",
-        "procedure.rateAnswer": "2930122f0bf4acf27c3436f9284a1341f90019ee354f10404bf8b3da10364b49",
+        "procedure.rateAnswer": "f779c2b574f3be8333473d06c512181a3395acf2b7347fd03f4cae78439ea840",
         "procedure.readArtifact": "1b470dd4ed9c9f1bbcdad53a63e18a3f0473b02a5189e4d9d4e29bc537ed025c",
         "procedure.readFile": "c978e6d935958f3a61e5b1d748ce0546c122e45817e8cf68877a71d31483bbe0",
         "procedure.readSharedArtifact": "cdb00e27d4161770b1c8f7c9cacd013afb0e5af1f3b2ec76bd1bfb74ee05b172",
@@ -123417,7 +123428,7 @@
         "procedure.putThreadMemory": "07ba768dadc9c2961dc3f4331aac05218873581399e998392411b688e96db47a",
         "procedure.putThreadNotifications": "300c71a6697813132bf8fcc996224f16f6c44b511bc17fe8b43866311a17e4ee",
         "procedure.putThreadTools": "c5c825be4dcc6985ed7fa6ae692a8a9df11820293a2af26dd6966c10eaca70c0",
-        "procedure.rateAnswer": "07be6e63d09b6cd08f283e02ec537c019ba174fba26caaff159766026fba4fb0",
+        "procedure.rateAnswer": "ed59723b7e84c1d2f6b9b62afe94ef3f82c21183bc4d65ec9e543391e740721d",
         "procedure.readArtifact": "8a73762523d82cf53d93962dc99b7d2d6781e45dc7944476aa1aa49f6bf9271f",
         "procedure.readFile": "2ab467c7727e2cf0d781e1ef7d70393bd325187aa598d29fe2e81a43fd17e85a",
         "procedure.readSharedArtifact": "6db17dbfad80a560fe965324d07533c87ecb7cfdf85cdad76b2c9ebfa3caa44d",

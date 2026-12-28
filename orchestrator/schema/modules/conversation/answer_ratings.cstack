@@ -4,9 +4,10 @@ part of "../conversation.cstack"
 
 // A person's thumb up or down on an answer. Served as procedures, not as REST (ADR 0133).
 //
-// A rating holds the thumb, the message's id and the model that wrote it, and no text. The rows belong to the
-// thread: erasing it erases them. It says what a person thought of an answer in one press; to tell support what is
-// wrong, with the texts, there is `reportAnswer`.
+// A rating holds the thumb, the message's id and the model that wrote it. When the person shares them, it holds the
+// question and the answer too, for 90 days; support staff read these through the staff console, each read audited, and
+// they are not training data. The rows belong to the thread: erasing it erases them. To tell support what is wrong
+// there is `reportAnswer`.
 //
 // Who may: the thread's owner. Anyone else, a shared reader included, gets the answer for a thread that is not there.
 
@@ -15,9 +16,11 @@ enum AnswerThumb {
   down
 }
 
-/// `thumb` is absent to take the rating off.
+/// `thumb` is absent to take the rating off. `shareTexts` says that the person was told that the question and the answer
+/// go with the thumb: the orchestrator then keeps both for 90 days, from the thread's log. Absent is no.
 type RateAnswerRequest {
   thumb AnswerThumb?
+  shareTexts Boolean?
 }
 
 /// `messageId` is the stream's id of the answer; `thumb` is absent when it has no rating (now).

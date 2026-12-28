@@ -82,7 +82,10 @@ where
     if let Some(refusal) = refused(&*auth, &headers) {
         return refusal;
     }
-    match page.ok().and_then(|Query(page)| parse(&page)) {
+    match page
+        .ok()
+        .and_then(|Query(page)| parse(page.after.as_deref(), page.limit))
+    {
         Some(page) => list(page).await,
         None => refuse(StatusCode::UNPROCESSABLE_ENTITY, "invalid_page"),
     }
@@ -124,11 +127,12 @@ pub(crate) fn refused(auth: &impl RunCallerAuth, headers: &HeaderMap) -> Option<
     }
 }
 
-fn parse(page: &Page) -> Option<ReportPageAsk> {
-    let limit = page.limit.unwrap_or(DEFAULT_PAGE);
+/// The page that `after` and `limit` name; `None` when one of them is wrong.
+pub(crate) fn parse(after: Option<&str>, limit: Option<u32>) -> Option<ReportPageAsk> {
+    let limit = limit.unwrap_or(DEFAULT_PAGE);
     if !(1..=MAX_REPORT_PAGE).contains(&limit) {
         return None;
     }
-    let after = page.after.as_deref().map(str::parse).transpose().ok()?;
+    let after = after.map(str::parse).transpose().ok()?;
     Some(ReportPageAsk { after, limit })
 }

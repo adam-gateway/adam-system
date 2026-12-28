@@ -100,7 +100,9 @@ use tower_http::trace::TraceLayer;
 use crate::limiter::PublicLimiter;
 
 pub use account::erase_account_for_service;
-pub use answer_ratings::count_answer_ratings_for_service;
+pub use answer_ratings::{
+    count_answer_ratings_for_service, list_rated_answers_for_service, open_rated_answer_for_service,
+};
 pub use answer_reports::{list_answer_reports_for_service, open_answer_report_for_service};
 pub use artifacts::{
     CACHE_CONTROL as ARTIFACT_CACHE_CONTROL,

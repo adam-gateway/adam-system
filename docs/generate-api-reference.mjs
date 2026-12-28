@@ -257,7 +257,7 @@ const GROUPS = {
   "chat/safety_stops.cstack": ["Safety stops", "The runs a safety check stopped; see [safety stops](safety-stops.md)."],
   "chat/blocks.cstack": ["Kill switch", "An operator stops one person from starting new work. Off unless the deployment sets `killSwitch`; see [the kill switch](kill-switch.md)."],
   "chat/profiles.cstack": ["Limit profiles", "An operator gives a person a named profile of the `limits` section. Off unless the deployment sets `limits`; see [the limits](limits.md)."],
-  "chat/answer_ratings.cstack": ["Answer ratings", "A thumb on an answer, no text: [ratings](../answer-ratings.md)."],
+  "chat/answer_ratings.cstack": ["Answer ratings", "A thumb on an answer: [ratings](../answer-ratings.md)."],
   "chat/answer_reports.cstack": ["Answer reports", "A person reports a bad answer. The question and the answer text are kept 90 days for the support staff, and for nothing else; see [answer reports](answer-reports.md)."],
   "chat/memory.cstack": ["Memory", "A person's own notes and which agents may read and write them. Off unless the deployment sets `memory`; see [a person's memory](memory-v1.md)."],
   "chat/devices.cstack": ["Push devices", "A person's own push devices. No address is in an answer."],

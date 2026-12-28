@@ -1031,6 +1031,9 @@ macro_rules! answer_rating_store_conformance {
             the_ratings_of_a_thread_are_its_own_and_go_with_it
             a_thread_that_does_not_exist_takes_no_rating
             ratings_are_counted_by_model_from_a_time_on
+            shared_texts_are_read_by_id_until_they_are_due
+            the_shared_answers_are_listed_newest_first_in_pages
+            due_texts_are_deleted_and_their_thumbs_stay
         );
     };
     (@cases $make:path; $($case:ident)*) => {
