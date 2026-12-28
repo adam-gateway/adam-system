@@ -4,6 +4,8 @@ use adam_request_verify::cose::Key;
 use adam_request_verify::sign::{Signer, seal};
 use adam_request_verify::testkit::{FixedClock, MemoryStore};
 use adam_request_verify::verify::{Limits, Verifier};
+use aws_lc_rs::rand::SystemRandom;
+use aws_lc_rs::signature::{Ed25519KeyPair, KeyPair};
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::extract::Extension;
@@ -11,8 +13,6 @@ use axum::http::Request;
 use axum::middleware::from_fn_with_state;
 use axum::routing::post;
 use orch_agent_verify::{AgentVerify, VerifiedAgent, require_agent_signature};
-use ring::rand::SystemRandom;
-use ring::signature::{Ed25519KeyPair, KeyPair};
 
 pub const NOW: i64 = 1_800_000_000;
 pub const AUDIENCE: &str = "https://orchestrator.example/agents";

@@ -239,6 +239,10 @@ async fn every_golden_file_is_sent_as_written_and_read_as_written() {
             let path = first.target.split('?').next().unwrap();
             let expect = Expect {
                 media_type: first.headers["content-type"].to_str().unwrap(),
+                // Signed by the short form only, which nothing here sends.
+                audience: "",
+                query: None,
+                contract: None,
                 method: &first.method,
                 path,
                 now: jiff::Timestamp::now().as_second(),

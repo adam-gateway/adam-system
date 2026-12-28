@@ -69,6 +69,10 @@ fn verified(agent: &Agent, headers: &HeaderMap, procedure: &str, body: &[u8]) ->
     let path = format!("/rpc/procedure.{procedure}");
     let expect = Expect {
         media_type: MEDIA,
+        // Signed by the short form only, which nothing here sends.
+        audience: "",
+        query: None,
+        contract: None,
         method: "POST",
         path: &path,
         now: jiff::Timestamp::now().as_second(),

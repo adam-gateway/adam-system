@@ -67,6 +67,10 @@ fn unsign(headers: &HeaderMap, path: &str, body: &[u8]) -> Option<(Wire, Vec<u8>
     let key = LEAF.with(|(_, key)| key.clone());
     let expect = Expect {
         media_type: MEDIA,
+        // Signed by the short form only, which nothing here sends.
+        audience: "",
+        query: None,
+        contract: None,
         method: "POST",
         path,
         now: jiff::Timestamp::now().as_second(),
