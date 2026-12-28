@@ -27,7 +27,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_core::{RetentionClass, report};
-use orch_ports::{Clock, Ports, ThreadStore as _};
+use orch_ports::{AnswerRatingStore, Clock, Ports, ThreadStore as _};
 use tokio_util::sync::CancellationToken;
 
 /// What the inbox sweep needs of the application.
@@ -107,8 +107,9 @@ impl<A: InboxSweep> InboxSweepWorker<A> {
     }
 
     async fn pass(&self, shutdown: &CancellationToken) -> u64 {
-        let reports =
-            self.sweep_answer_reports(shutdown).await + self.sweep_safety_stops(shutdown).await;
+        let reports = self.sweep_answer_reports(shutdown).await
+            + self.sweep_safety_stops(shutdown).await
+            + self.sweep_rated_texts(shutdown).await;
         let Some(days) = self.app.inbox_retention_days() else {
             return reports;
         };
@@ -166,6 +167,36 @@ impl<A: InboxSweep> InboxSweepWorker<A> {
             );
         }
         rows + watches + reports
+    }
+
+    /// Deletes the texts shared with a thumb that are due, a batch at a time, the oldest first; returns how many.
+    async fn sweep_rated_texts(&self, shutdown: &CancellationToken) -> u64 {
+        let now = self.app.ports().clock().now();
+        let batch = self.cfg.batch.max(1);
+        let store = self.app.ports().store();
+        let mut removed = 0_u64;
+        for _ in 0..MAX_BATCHES_PER_PASS {
+            match store.forget_rated_texts(now, batch).await {
+                Ok(n) => {
+                    removed += u64::from(n);
+                    if n < batch {
+                        break;
+                    }
+                }
+                Err(e) => {
+                    tracing::warn!(error = %report(&e), "the rated texts sweep failed");
+                    break;
+                }
+            }
+            if self.rest(shutdown).await {
+                break;
+            }
+        }
+        self.app.removed(RetentionClass::RatedTexts, removed);
+        if removed > 0 {
+            tracing::info!(rated_texts = removed, "the rated texts were swept");
+        }
+        removed
     }
 
     /// Removes the reports on an answer that are due, a batch at a time, the oldest first; returns how many.

@@ -616,6 +616,24 @@ async fn the_report_reader_lists_the_reports_and_no_other_caller_does() {
         .await;
         assert_eq!((status, body.as_str()), expected, "{token:?}");
     }
+    for (token, expected) in [
+        (Some(READER_TOKEN), (200, r#"{"models":[]}"#)),
+        (Some(BLOCKER_TOKEN), (404, r#"{"code":"not_found"}"#)),
+        (None, (401, r#"{"code":"unauthenticated"}"#)),
+    ] {
+        let path = "/internal/answer-ratings?days=7";
+        let (status, body) = call(&started, reqwest::Method::GET, path, token, None).await;
+        assert_eq!((status, body.as_str()), expected, "{token:?}");
+    }
+    let one = "/internal/rated-answers/00000000-0000-0000-0000-000000000099";
+    for (path, expected) in [
+        ("/internal/rated-answers", (200, r#"{"answers":[]}"#)),
+        (one, (404, r#"{"code":"rating_not_found"}"#)),
+    ] {
+        let reader = Some(READER_TOKEN);
+        let (status, body) = call(&started, reqwest::Method::GET, path, reader, None).await;
+        assert_eq!((status, body.as_str()), expected, "{path}");
+    }
     let one = "/internal/answer-reports/00000000-0000-0000-0000-000000000099";
     for (token, expected) in [
         (READER_TOKEN, r#"{"code":"report_not_found"}"#),

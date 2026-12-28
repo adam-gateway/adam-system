@@ -31,6 +31,7 @@ const PARTS: [(Module, &[&str]); 5] = [
             "prompts",
             "approvals",
             "comments",
+            "answer_ratings",
             "answer_reports",
         ],
     ),

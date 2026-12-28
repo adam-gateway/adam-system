@@ -16,7 +16,7 @@ use jiff::Timestamp;
 use orch_core::{AccountId, AgentId};
 use orch_credential_broker::{
     BlockAsk, ProjectAccessAsk, ReportPageAsk, RunLeaseBroker, SharedTokens, block_router,
-    erase_router, project_router, report_router, router,
+    erase_router, project_router, rating_router, report_router, router,
 };
 use orch_ports::memory::{MemoryModelCredentials, MemoryRunBindingStore};
 use orch_ports::{RunId, RunLeases, ToolSecret};
@@ -1182,5 +1182,96 @@ async fn only_the_project_reader_may_ask_who_may_use_a_chat() {
                 r#"{"code":"invalid_ask"}"#
             )
         );
+    }
+}
+
+const RATINGS: &str = "/internal/answer-ratings";
+
+/// The counts behind the door, which answer the days they were asked for.
+fn rating_app() -> Router {
+    rating_router(
+        Arc::new(tokens()),
+        |days| std::future::ready(days.to_string().into_response()),
+        |ask| std::future::ready(format!("{:?} {}", ask.thumb, ask.page.limit).into_response()),
+        |id| std::future::ready(id.to_string().into_response()),
+    )
+}
+
+const RATED: &str = "/internal/rated-answers";
+
+#[tokio::test]
+async fn a_page_of_rated_answers_names_a_thumb_and_a_place_or_neither() {
+    let app = rating_app();
+    let wrong = StatusCode::UNPROCESSABLE_ENTITY;
+    for (query, status, answer) in [
+        ("", StatusCode::OK, "None 50"),
+        ("?thumb=down&limit=5", StatusCode::OK, "Some(Down) 5"),
+        ("?thumb=sideways", wrong, "invalid_page"),
+        ("?limit=0", wrong, "invalid_page"),
+        ("?after=yesterday", wrong, "invalid_page"),
+        ("?person=ana", wrong, "invalid_page"),
+        (
+            "/00000000-0000-7000-8000-000000000001",
+            StatusCode::OK,
+            "00000000-0000-7000-8000-000000000001",
+        ),
+        ("/one", StatusCode::NOT_FOUND, "rating_not_found"),
+    ] {
+        let path = format!("{RATED}{query}");
+        let (got, _, body) = call(&app, request("GET", &path, Some(REPORT_READER), None)).await;
+        assert_eq!(got, status, "{query}");
+        assert!(body.contains(answer), "{query}: {body}");
+    }
+}
+
+#[tokio::test]
+async fn only_the_report_reader_may_read_the_ratings() {
+    let app = rating_app();
+    for (token, expected) in [
+        (Some(ORCHESTRATOR), StatusCode::NOT_FOUND),
+        (Some(METER), StatusCode::NOT_FOUND),
+        (Some(ERASER), StatusCode::NOT_FOUND),
+        (Some(PROJECT_READER), StatusCode::NOT_FOUND),
+        (Some(CODER), StatusCode::NOT_FOUND),
+        (Some("not-a-token"), StatusCode::UNAUTHORIZED),
+        (None, StatusCode::UNAUTHORIZED),
+        (Some(REPORT_READER), StatusCode::OK),
+    ] {
+        let one = format!("{RATED}/00000000-0000-7000-8000-000000000001");
+        for path in [RATINGS, RATED, &one] {
+            let (status, _, _) = call(&app, request("GET", path, token, None)).await;
+            assert_eq!(status, expected, "{path} {token:?}");
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_count_reaches_one_to_365_days_back_and_30_when_none_is_named() {
+    let app = rating_app();
+    for (query, status, answer) in [
+        ("", StatusCode::OK, "30"),
+        ("?days=1", StatusCode::OK, "1"),
+        ("?days=365", StatusCode::OK, "365"),
+        ("?days=0", StatusCode::UNPROCESSABLE_ENTITY, "invalid_days"),
+        (
+            "?days=366",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_days",
+        ),
+        (
+            "?days=week",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_days",
+        ),
+        (
+            "?person=ana",
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "invalid_days",
+        ),
+    ] {
+        let path = format!("{RATINGS}{query}");
+        let (got, _, body) = call(&app, request("GET", &path, Some(REPORT_READER), None)).await;
+        assert_eq!(got, status, "{query}");
+        assert!(body.contains(answer), "{query}: {body}");
     }
 }

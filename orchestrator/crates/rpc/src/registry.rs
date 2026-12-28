@@ -253,6 +253,8 @@ pub mod conversation_table {
         unary delete_comment = "deleteComment" Delete "/api/threads/{threadId}/comments/{commentId}" query [] headers [] body false;
         unary pin_message = "pinMessage" Post "/api/threads/{threadId}/pins/{messageId}" query [] headers [] body true;
         unary list_pins = "listPins" Get "/api/threads/{threadId}/pins" query [] headers [] body false;
+        unary rate_answer = "rateAnswer" Put "/api/threads/{threadId}/ratings/{messageId}" query [] headers [] body true;
+        unary list_answer_ratings = "listAnswerRatings" Get "/api/threads/{threadId}/ratings" query [] headers [] body false;
         unary report_answer = "reportAnswer" Post "/api/answer-reports" query [] headers [] body true;
         unary answer_approval = "answerApproval" Post "/api/threads/{threadId}/approvals/{callId}" query [] headers [] body true;
         unary list_pending_approvals = "listPendingApprovals" Get "/api/threads/{threadId}/approvals" query [] headers [] body false;

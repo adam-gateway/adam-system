@@ -5457,6 +5457,7 @@ dependencies = [
 name = "orch-signed-call"
 version = "0.1.0"
 dependencies = [
+ "adam-cose-stream",
  "aws-lc-rs",
  "base64 0.22.1",
  "orch-core",
@@ -5690,6 +5691,7 @@ dependencies = [
 name = "orch-surface-webhook"
 version = "0.1.0"
 dependencies = [
+ "adam-cose-stream",
  "aws-lc-rs",
  "axum",
  "base64 0.22.1",

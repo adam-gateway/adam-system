@@ -111,7 +111,7 @@ impl Call {
             header: &header,
             body: &self.body,
         };
-        verify(key, &request, now)
+        verify(key, &request, now).map(|call| call.id)
     }
 }
 
