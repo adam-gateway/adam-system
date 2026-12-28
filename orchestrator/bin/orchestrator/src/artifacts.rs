@@ -572,21 +572,6 @@ impl PersonFiles for ConfiguredFiles {
             ConfiguredFiles::S3(s3) => s3.account_bytes(account).await,
         }
     }
-
-    async fn list_older(
-        &self,
-        before: jiff::Timestamp,
-        after: Option<&PersonFileKey>,
-        limit: u32,
-    ) -> Result<Vec<PersonFileKey>, ArtifactError> {
-        match self {
-            ConfiguredFiles::Off(off) => off.list_older(before, after, limit).await,
-            #[cfg(feature = "artifacts-fs")]
-            ConfiguredFiles::Fs(fs) => fs.list_older(before, after, limit).await,
-            #[cfg(feature = "artifacts-s3")]
-            ConfiguredFiles::S3(s3) => s3.list_older(before, after, limit).await,
-        }
-    }
 }
 
 #[cfg(test)]

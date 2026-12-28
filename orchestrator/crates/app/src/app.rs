@@ -109,6 +109,7 @@ mod safety_stops;
 mod settings;
 mod signup;
 mod skill_library;
+mod task_proposals;
 mod unattended;
 pub use unattended::limit_key_of;
 mod uploads;

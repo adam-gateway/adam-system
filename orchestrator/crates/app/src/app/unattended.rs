@@ -87,7 +87,7 @@ fn key_of(id: &str) -> Result<EdgeKeyId, AppError> {
 
 impl<P: Ports> App<P> {
     /// Whether people make tasks here, and their tasks run.
-    pub(crate) fn tasks_on(&self) -> bool {
+    pub fn tasks_on(&self) -> bool {
         self.cfg.key_pledges.as_ref().is_some_and(|s| s.tasks)
     }
 

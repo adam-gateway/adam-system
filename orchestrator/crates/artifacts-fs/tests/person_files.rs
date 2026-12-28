@@ -75,15 +75,6 @@ impl PersonFiles for Held {
     ) -> Result<u64, orch_ports::ArtifactError> {
         self.store.account_bytes(account).await
     }
-
-    async fn list_older(
-        &self,
-        before: jiff::Timestamp,
-        after: Option<&PersonFileKey>,
-        limit: u32,
-    ) -> Result<Vec<PersonFileKey>, orch_ports::ArtifactError> {
-        self.store.list_older(before, after, limit).await
-    }
 }
 
 async fn make() -> Option<Held> {

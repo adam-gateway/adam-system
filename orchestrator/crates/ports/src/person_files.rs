@@ -294,9 +294,8 @@ pub trait PersonFiles: Send + Sync + 'static {
     /// Keeps `bytes` under `key`, with `meta` beside them.
     ///
     /// **Idempotent by content**: a file that is already there is the same file, and putting it
-    /// again succeeds and changes only its age, which starts again
-    /// ([`list_older`](Self::list_older)): a device that still uses a file it sent long ago sends
-    /// it again. Concurrent puts of one key all succeed and leave one whole object. When this returns `Ok` the file is durable and `get` finds it.
+    /// again succeeds and changes nothing. Concurrent puts of one key all succeed and leave one
+    /// whole object. When this returns `Ok` the file is durable and `get` finds it.
     ///
     /// # Errors
     /// [`ArtifactError::Invalid`] when `bytes` do not hash to `key` or `meta` does not describe
@@ -382,22 +381,6 @@ pub trait PersonFiles: Send + Sync + 'static {
         &self,
         account: &AccountSegment,
     ) -> impl Future<Output = Result<u64, ArtifactError>> + Send;
-
-    /// The files of every account that were last kept **before** `before`, in key order, strictly after the key `after`
-    /// (from the start when `None`), at most `limit` of them: what the orphan sweep reads (`retention.orphanFilesDays`).
-    ///
-    /// The time is the store's own, of the last put or copy. A file whose time the store cannot tell is never returned, nor is
-    /// a name that is not a key.
-    ///
-    /// # Errors
-    /// [`ArtifactError::Unsupported`] for a store that cannot: the sweep then removes nothing; the store's own
-    /// errors otherwise.
-    fn list_older(
-        &self,
-        before: jiff::Timestamp,
-        after: Option<&PersonFileKey>,
-        limit: u32,
-    ) -> impl Future<Output = Result<Vec<PersonFileKey>, ArtifactError>> + Send;
 }
 
 /// The files of a deployment that has no store for them: every call is
@@ -448,15 +431,6 @@ impl PersonFiles for NoPersonFiles {
     }
 
     async fn account_bytes(&self, _account: &AccountSegment) -> Result<u64, ArtifactError> {
-        Err(ArtifactError::NotConfigured)
-    }
-
-    async fn list_older(
-        &self,
-        _before: jiff::Timestamp,
-        _after: Option<&PersonFileKey>,
-        _limit: u32,
-    ) -> Result<Vec<PersonFileKey>, ArtifactError> {
         Err(ArtifactError::NotConfigured)
     }
 }

@@ -26,8 +26,8 @@ use orch_core::{
     TaskRun, ThreadId, Timestamp, Timetable, UserId,
 };
 use orch_ports::{
-    CALL_WINDOW, CallNoted, DueSchedules, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS,
-    ScheduleStore, ScheduleStoreError,
+    CALL_WINDOW, CallNoted, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS, ScheduleStore,
+    ScheduleStoreError,
 };
 
 /// The `classid` of the owner's advisory lock: `schd`.
@@ -149,23 +149,6 @@ fn schedule_of(row: ScheduleRow) -> Result<Schedule, ScheduleStoreError> {
     })
 }
 
-/// The schedules of `rows`, for a pass over everybody's: a row that is not one is logged and left out, because one bad
-/// row must not stop the schedules of everybody else.
-fn readable(rows: Vec<ScheduleRow>) -> Vec<Schedule> {
-    rows.into_iter()
-        .filter_map(|row| {
-            let id = row.id.clone();
-            match schedule_of(row) {
-                Ok(schedule) => Some(schedule),
-                Err(error) => {
-                    tracing::warn!(schedule = %id, error = %orch_core::report(&error), "a row was left out");
-                    None
-                }
-            }
-        })
-        .collect()
-}
-
 fn db_err(err: SqlError) -> ScheduleStoreError {
     let failure = DbFailure::of(&err);
     match failure.class() {
@@ -257,34 +240,19 @@ impl ScheduleStore for PgStore {
     async fn due_schedules(
         &self,
         now: Timestamp,
-        after: Option<&(Timestamp, ScheduleId)>,
         limit: u32,
-    ) -> Result<DueSchedules, ScheduleStoreError> {
+    ) -> Result<Vec<Schedule>, ScheduleStoreError> {
         let rows: Vec<ScheduleRow> = query_as(format!(
             "SELECT {COLUMNS} FROM schedules \
              WHERE state = 'active' AND next_due IS NOT NULL AND next_due <= $1 \
-               AND ($2::timestamptz IS NULL OR (next_due, id) > ($2, $3)) \
-             ORDER BY next_due, id LIMIT $4"
+             ORDER BY next_due, id LIMIT $2"
         ))
         .bind(to_db(now))
-        .bind(after.map(|(at, _)| to_db(*at)))
-        .bind(after.map(|(_, id)| id.as_str()))
         .bind(i64::from(limit))
         .fetch_all(self.pool())
         .await
         .map_err(db_err)?;
-        let full = u32::try_from(rows.len()).unwrap_or(u32::MAX) >= limit;
-        let next = match rows.last().filter(|_| full) {
-            Some(last) => {
-                let id = ScheduleId::parse(&last.id).map_err(|_| corrupt())?;
-                last.next_due.map(|at| (at, id))
-            }
-            None => None,
-        };
-        Ok(DueSchedules {
-            rows: readable(rows),
-            next,
-        })
+        rows.into_iter().map(schedule_of).collect()
     }
 
     async fn claim_schedule(
@@ -466,7 +434,7 @@ impl ScheduleStore for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(db_err)?;
-        Ok(readable(rows))
+        rows.into_iter().map(schedule_of).collect()
     }
 
     async fn mark_agent_copy_deleted(
@@ -537,7 +505,7 @@ impl ScheduleStore for PgStore {
         .fetch_all(self.pool())
         .await
         .map_err(db_err)?;
-        Ok(readable(rows))
+        rows.into_iter().map(schedule_of).collect()
     }
 
     async fn replace_schedule(

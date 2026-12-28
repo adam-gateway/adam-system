@@ -19,7 +19,7 @@ use orch_ports::{
 };
 use sha2::{Digest as _, Sha256};
 
-use crate::{BuildError, S3Artifacts, S3Config, attributes_of, kept_at, map_error, meta_of_object};
+use crate::{BuildError, S3Artifacts, S3Config, attributes_of, map_error, meta_of_object};
 
 /// The person's files, in a bucket. Cheap to clone: clones share the client.
 #[derive(Debug, Clone)]
@@ -211,44 +211,5 @@ impl PersonFiles for S3PersonFiles {
             })
             .await
             .map_err(|e| map_error(e, "measured"))
-    }
-
-    async fn list_older(
-        &self,
-        before: jiff::Timestamp,
-        after: Option<&PersonFileKey>,
-        limit: u32,
-    ) -> Result<Vec<PersonFileKey>, ArtifactError> {
-        // In the bucket's order, the keys' text byte by byte, from the object after `after` (S3's `start-after`).
-        let prefix = self.under([]);
-        let store = &self.artifacts.store;
-        let mut listing = match after {
-            Some(after) => store.list_with_offset(Some(&prefix), &self.path_of(after)),
-            None => store.list(Some(&prefix)),
-        };
-        let mut out = Vec::new();
-        while out.len() < limit as usize {
-            let Some(object) = listing
-                .try_next()
-                .await
-                .map_err(|e| map_error(e, "listed"))?
-            else {
-                break;
-            };
-            if kept_at(&object).is_none_or(|kept| kept >= before) {
-                continue;
-            }
-            // `files/<account>/<thread>/<hash>` under the prefix; any other name is not a person's file.
-            let parts: Vec<_> = object
-                .location
-                .parts()
-                .skip(self.artifacts.prefix.len())
-                .map(|part| part.as_ref().to_owned())
-                .collect();
-            if let Ok(key) = PersonFileKey::parse(&parts.join("/")) {
-                out.push(key);
-            }
-        }
-        Ok(out)
     }
 }

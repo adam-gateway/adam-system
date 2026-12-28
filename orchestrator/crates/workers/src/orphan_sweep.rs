@@ -28,11 +28,6 @@
 //! covers a file handed over again is the live job of step 1, because a hand-over is made by a job.
 //! An object whose time the store cannot say is never listed.
 //!
-//! **A person's files** ([`PersonFiles`](orch_ports::PersonFiles)) are swept too, by a simpler rule: a file goes when its thread
-//! does not exist. Those are the files of the chats a device keeps itself, whose end this deployment may never hear of, and of a
-//! draft nobody sent. The files of a thread that exists go with the thread. A device that still uses a file sends it again, and a
-//! put starts its age again.
-//!
 //! A failed listing, log read or removal is a warning and the next pass tries again; the objects are
 //! still there. Several replicas may run it at once: a removal is idempotent. It runs once when the
 //! process starts and then every `retention.sweepIntervalSecs`, wherever the dispatcher runs (the
@@ -45,10 +40,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use orch_core::{EventKind, ThreadId, ThreadState, report};
-use orch_ports::{
-    ArtifactError, ArtifactKey, ArtifactStore as _, Clock, PersonFileKey, PersonFiles as _, Ports,
-    ThreadStore as _,
-};
+use orch_ports::{ArtifactError, ArtifactKey, ArtifactStore as _, Clock, Ports, ThreadStore as _};
 use tokio_util::sync::CancellationToken;
 
 /// What the orphan sweep needs of the application.
@@ -168,12 +160,12 @@ impl<A: OrphanSweep> OrphanSweepWorker<A> {
             let listed = match ports.artifacts().list_older(before, after, batch).await {
                 Ok(listed) => listed,
                 // no store, no object
-                Err(ArtifactError::NotConfigured) => break,
+                Err(ArtifactError::NotConfigured) => return done,
                 Err(ArtifactError::Unsupported) => {
                     tracing::warn!(
-                        "the artifact store cannot list its objects by age; the orphan sweep removes none of them"
+                        "the artifact store cannot list its objects by age; the orphan sweep removes nothing"
                     );
-                    break;
+                    return done;
                 }
                 Err(e) => {
                     tracing::warn!(error = %report(&e), "the orphan sweep could not list the artifact store; the next pass will retry");
@@ -195,78 +187,15 @@ impl<A: OrphanSweep> OrphanSweepWorker<A> {
                 () = tokio::time::sleep(self.cfg.pause) => {}
             }
         }
-        self.pass_person_files(before, shutdown, &mut done).await;
         if done.removed > 0 {
             self.app.removed(done.removed);
             tracing::info!(
                 retention_days = days,
                 removed = done.removed,
-                "objects that no artifact names, and files of threads that do not exist, were removed by the retention sweep"
+                "objects that no artifact names were removed by the retention sweep"
             );
         }
         done
-    }
-
-    /// The part of a pass over the persons' files: those of threads that do not exist.
-    async fn pass_person_files(
-        &self,
-        before: jiff::Timestamp,
-        shutdown: &CancellationToken,
-        done: &mut OrphanSweepOutcome,
-    ) {
-        let ports = self.app.ports();
-        let batch = self.cfg.batch.max(1);
-        let mut after: Option<PersonFileKey> = None;
-        let mut current: Option<(ThreadId, bool)> = None;
-        for _ in 0..MAX_BATCHES_PER_PASS {
-            if shutdown.is_cancelled() {
-                return;
-            }
-            let listed = match ports
-                .files()
-                .list_older(before, after.as_ref(), batch)
-                .await
-            {
-                Ok(listed) => listed,
-                Err(ArtifactError::NotConfigured) => return,
-                Err(e) => {
-                    tracing::warn!(error = %report(&e), "the orphan sweep could not list the persons' files; the next pass will retry");
-                    return;
-                }
-            };
-            let full = listed.len() >= batch as usize;
-            done.examined += listed.len() as u64;
-            for key in &listed {
-                let thread = key.thread();
-                if current.is_none_or(|(id, _)| id != thread) {
-                    let gone = match ports.store().get_thread(None, thread).await {
-                        Ok(found) => found.is_none(),
-                        Err(e) => {
-                            tracing::warn!(error = %report(&e), "a thread could not be read by the orphan sweep; its files stay");
-                            false
-                        }
-                    };
-                    current = Some((thread, gone));
-                }
-                if !current.is_some_and(|(_, gone)| gone) {
-                    continue;
-                }
-                match ports.files().delete(key).await {
-                    Ok(()) => done.removed += 1,
-                    Err(e) => {
-                        tracing::warn!(error = %report(&e), "a person's file of a thread that does not exist could not be removed; the next pass will retry");
-                    }
-                }
-            }
-            after = listed.into_iter().next_back();
-            if !full {
-                return;
-            }
-            tokio::select! {
-                () = shutdown.cancelled() => return,
-                () = tokio::time::sleep(self.cfg.pause) => {}
-            }
-        }
     }
 
     /// Removes the orphans of `keys`, which come in key order (so one thread's are together); the

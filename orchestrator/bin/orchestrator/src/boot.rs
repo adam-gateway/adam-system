@@ -381,6 +381,12 @@ fn thread_tools_routes<P: orch_ports::Ports>(
     };
     // A person's line in a shared project (ADR 0139): listed on such a thread and no other.
     let config = config.with_provider(orch_surface_thread_tools::LineTools::new(Arc::clone(app)));
+    // `propose_task` (ADR 0151): a card that opens the person's form for a task. Only where people make tasks.
+    let config = if app.tasks_on() {
+        config.with_provider(orch_surface_thread_tools::TaskTools::new(Arc::clone(app)))
+    } else {
+        config
+    };
     // `read_thread` (ADR 0074 decision 9): a member of a team reads its thread, or a child thread of
     // it, a page at a time. Offered only to the thread's addressed agent on a team thread, and read
     // only: it writes nothing and gives no access.

@@ -356,6 +356,8 @@ impl<P: Ports> App<P> {
             | Input::MemoryNoted { .. }
             // a proposal is the line's tool's and its person's (`project_line`)
             | Input::ProjectProposed { .. }
+            // a suggested task is an agent's tool call too (`propose_task`)
+            | Input::TaskProposed { .. }
             // an agent's firing is told by the schedule worker, from the agent's own task
             | Input::ScheduleFired { .. }
             | Input::TimerFired(_) => {

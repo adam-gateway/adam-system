@@ -82,14 +82,6 @@ impl PersonFiles for Files {
     async fn account_bytes(&self, account: &AccountSegment) -> Result<u64, ArtifactError> {
         self.inner.account_bytes(account).await
     }
-    async fn list_older(
-        &self,
-        before: jiff::Timestamp,
-        after: Option<&PersonFileKey>,
-        limit: u32,
-    ) -> Result<Vec<PersonFileKey>, ArtifactError> {
-        self.inner.list_older(before, after, limit).await
-    }
 }
 
 type Ports = PortSet<
