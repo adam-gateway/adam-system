@@ -238,6 +238,11 @@ const CASES: [Case; 19] = [
         sets: &[],
     },
     Case {
+        name: "people add tool servers of their own",
+        values: &["user-secrets.values.yaml", "user-tool-servers.values.yaml"],
+        sets: &["orchestrator.userToolServers.egress.deny={bad.example.org}"],
+    },
+    Case {
         name: "signup on, mode verify with its hook",
         values: &["signup.values.yaml"],
         sets: &["orchestrator.signup.hook.timeoutMs=5000"],

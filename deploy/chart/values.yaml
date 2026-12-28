@@ -732,6 +732,20 @@ orchestrator:
       mount: secret
       tokenProperty: ""
       caSecret: ""
+  # The MCP servers people add themselves (`userToolServers` of the configuration, ADR 0046; tool-servers-of-people.md). OFF by default: no such
+  # key, and every call about them answers 404. On, a person whose role holds `tools.user.add` adds servers of their own; no role of this chart
+  # holds it. With no `secrets` section (`userSecrets` or an OpenBao store above) only servers without a sign-in can be added.
+  # `oauth` and `egress`: a key left empty is not written, so the orchestrator's own default stands (callbackUrl: https://<host> plus the
+  # path /api/user-tool-servers/oauth/callback, which must reach the orchestrator with no sign-in).
+  userToolServers:
+    enabled: false
+    oauth:
+      clientName: ""
+      callbackUrl: ""
+      clientMetadataUrl: ""
+    egress:
+      allow: []
+      deny: []
   # The GitHub account a person may link (`links.github` of the configuration, ADR 0064; docs/api/config/links.md). OFF by default: no `links` key,
   # no property asked of the AWS secret. On, it needs the `secrets` section (`userSecrets` or an OpenBao store above), which seals the tokens, and
   # an image that has `links`. `clientSecretProperty` is the AWS property of the GitHub App's client secret, mounted as a file, never a value here.
@@ -1074,7 +1088,7 @@ web:
     repository: ghcr.io/vymalo/another-agentic-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
-    tag: sha-625da67
+    tag: sha-1660446
     pullPolicy: IfNotPresent
   replicas: 1
   # The web behind an external edge: the origin of the API the page calls, such as https://api.example.com. Empty (the default):
