@@ -40,6 +40,7 @@ pub fn form(title: &str) -> CloudAgentForm {
         skills: Vec::new(),
         role: None,
         tool_bindings: None,
+        github: None,
         removed_github_call: orch_core::IgnoredKey,
     }
 }

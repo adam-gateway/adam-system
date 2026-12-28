@@ -6,6 +6,23 @@ A person's own cloud agents ([ADR 0131](../../../architecture/09-architecture-de
 |---|---|
 | `forms` | the platform's agent form of each kind a person may make. `folder` is an agent with the person's instructions, `coder` one that also runs commands ([below](#a-coder-a-person-makes)). The orchestrator sets `name`, `owner`, `account`, `suspend`, `title`, `description`, `tags`, the model's `endpoint` and `model` and the folder's `instructions.md`; a form may not hold them. A form may hold a `model` mapping with other platform settings, such as `auth: injector` (the platform refuses a keyless endpoint without it); the orchestrator merges the person's `endpoint` and `model` into it and keeps every other key. `agent.kind` must be the key's kind. **Leave `audience` out**: the orchestrator never sends one, so the platform lists a person's agent to administrators alone and its owner reaches it through the orchestrator's procedures. **Every form carries `idleTimeout`** ([ADR 0132](../../../architecture/09-architecture-decisions.md)): digits and `s`, `m` or `h` (`10m`), `1m` to `24h`, the platform's bounds for `spec.scaling.idleTimeout`; a form without it, or with another value, stops the process at start. A person's input never sets or removes it |
 
+## A person's GitHub
+
+**Off** while no form gives it. `forms.folder.agent.githubAccess` gives an agent that only chats the GitHub its person connected. `forms.coder.agent.githubAccount: personIfConnected` does so for a coder. The value is what an agent whose person set nothing may do.
+
+| Level | What the agent may do |
+|---|---|
+| `read` | read repositories, issues and pull requests |
+| `ask` | also change them, each change after the person's yes |
+| `write` | the same with no question |
+
+- The person sets `off`, `read`, `ask` or `write` for each agent (`CloudAgentForm.github`). A coder takes `off` and `write` alone. The offer names the levels of each kind.
+- No level merges, deletes or changes the settings of a repository in an agent that only chats.
+- Only messages of the person who made the agent use its GitHub.
+- `githubAccess` needs a platform and an agent image that know it. An older image stops at start.
+- With `updateExisting` the agents made before get it too.
+- **Before a release without the field `github`**, remove the key from the stored forms: that release can't read them.
+
 ## A coder a person makes
 
 **Off** while `forms` has no `coder`. With it, a person may pick the kind `coder` in `createCloudAgent`. The orchestrator adds the person's instructions and skills to the coder's own. It is not shared: `cloud_agent_not_shareable`.

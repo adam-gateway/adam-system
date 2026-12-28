@@ -4880,6 +4880,28 @@ cloudAgents:
         );
         // no limit unless the deployment sets one
         assert!(settings.limits.is_none());
+        // and no GitHub: a folder's form gives it with a level, a coder's with its person's account
+        assert!(settings.offer.github.is_empty());
+        let with_github = section
+            .replace("kind: folder,", "kind: folder, githubAccess: ask,")
+            .replace(
+                "  models:\n",
+                "    coder: { agent: { kind: coder, githubAccount: personIfConnected, runPodSizeClass: standard }, idleTimeout: 10m }\n  models:\n",
+            );
+        let given = load_file_only(&pairs, &format!("{file}{with_github}")).unwrap();
+        assert_eq!(
+            given.config.cloud_agents.unwrap().offer.github,
+            std::collections::BTreeMap::from([
+                (
+                    orch_core::CloudAgentKind::Folder,
+                    orch_core::CloudAgentGithub::Ask
+                ),
+                (
+                    orch_core::CloudAgentKind::Coder,
+                    orch_core::CloudAgentGithub::Write
+                ),
+            ])
+        );
 
         let limited = load_file_only(&pairs, &format!("{file}{section}{limit}")).unwrap();
         let limits = limited
