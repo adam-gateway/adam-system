@@ -5,11 +5,12 @@ edition.workspace = true
 rust-version.workspace = true
 publish.workspace = true
 license.workspace = true
-description = "Checks a call to a task (ADR 0151): the public key a person uploads, and a request signed with its private half as RFC 9421 says. Pure: no I/O and no clock."
+description = "Checks a call to a task (ADR 0151): the public key a person uploads, and a request signed with its private half, as RFC 9421 says or as our signed compact stream. Pure: no I/O and no clock."
 readme = "README.md"
 
 [dependencies]
 orch-core.workspace = true
+adam-cose-stream.workspace = true
 aws-lc-rs.workspace = true
 base64.workspace = true
 sha2.workspace = true

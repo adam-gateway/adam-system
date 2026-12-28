@@ -1,8 +1,9 @@
-//! One HTTP request, signed as RFC 9421 says.
+//! One HTTP request, signed as RFC 9421 says or, by our SDK, as our compact stream ([`crate::compact`]).
 
 use orch_core::CallKey;
 use sha2::{Digest as _, Sha256, Sha512};
 
+use crate::compact;
 use crate::key::{algorithm, signed};
 use crate::parse::{self, Input};
 
@@ -55,16 +56,38 @@ pub enum CallError {
     /// It is not the key's.
     #[error("the signature does not match the public key of this trigger")]
     Mismatch,
+    /// The body says it is the signed compact stream, and is not one for this request.
+    #[error("the body is not a signed stream for this address")]
+    Stream,
 }
 
-/// Checks `request` against `key` at `now` (whole seconds since the Unix epoch).
-///
-/// Answers the SHA-256 of what was signed: the same call has the same one, however its signature is written. Two calls that
-/// are meant to be two differ in `created`, `nonce` or the body.
+/// A call that the key's holder made.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SignedCall {
+    /// The same for the same call, however its signature is written. Two calls that are meant to be two differ in their
+    /// date, their nonce or their body.
+    pub id: [u8; 32],
+    /// What the caller says.
+    pub body: Vec<u8>,
+}
+
+/// Checks `request` against `key` at `now` (whole seconds since the Unix epoch): the signed compact stream when its content
+/// type says so, else a signature as RFC 9421 says.
 ///
 /// # Errors
 /// [`CallError`].
-pub fn verify(key: &CallKey, request: &Incoming<'_>, now: i64) -> Result<[u8; 32], CallError> {
+pub fn verify(key: &CallKey, request: &Incoming<'_>, now: i64) -> Result<SignedCall, CallError> {
+    if compact::is_compact(request) {
+        return compact::verify(key, request, now);
+    }
+    Ok(SignedCall {
+        id: verify_http(key, request, now)?,
+        body: request.body.to_vec(),
+    })
+}
+
+/// Answers the SHA-256 of what was signed.
+fn verify_http(key: &CallKey, request: &Incoming<'_>, now: i64) -> Result<[u8; 32], CallError> {
     let (input, signature) = signature_of(request)?;
     let covered = |name: &&str| input.components.iter().any(|c| c == name);
     if !REQUIRED.iter().all(covered) {

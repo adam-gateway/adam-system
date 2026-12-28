@@ -215,9 +215,9 @@ impl<P: Ports> App<P> {
         };
         let now = self.ports().clock().now();
         let call = verify(key, request, now.as_second())?;
-        let body = std::str::from_utf8(request.body).map_err(|_| CallRefusal::NotText)?;
+        let body = std::str::from_utf8(&call.body).map_err(|_| CallRefusal::NotText)?;
         let text = text_of_call(&task.spec.prompt, body);
-        match store.note_call(id, &call, now).await {
+        match store.note_call(id, &call.id, now).await {
             Ok(CallNoted::New) => {}
             Ok(CallNoted::Repeated) => return Err(CallRefusal::Repeated),
             Ok(CallNoted::TooMany) => return Err(CallRefusal::TooMany),
@@ -228,7 +228,7 @@ impl<P: Ports> App<P> {
             }
         }
         Ok(TakenCall {
-            key: key_of_call(id, &call),
+            key: key_of_call(id, &call.id),
             task,
             text,
             label: name,
