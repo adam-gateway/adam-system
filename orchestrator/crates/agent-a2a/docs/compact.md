@@ -9,5 +9,6 @@ An endpoint is on one of two wires (`AgentTransport::A2a { wire }`). `wire: a2a`
 - The assertion of `identity/v1` goes on this wire too: the stamp says who asks, and neither their linked account nor the project.
 - The extensions a call activates are the input's `extensions`. No bearer is sent.
 - The call comes from `SendRequest::person` and `TaskHandle::person` (`PersonStamp`). A call with no person or no leaf is `AgentError::NotSent` and nothing reaches the agent. The agent card is still read with a plain `GET`.
+- A `@stream` procedure that refuses a call answers HTTP 200 with one error item, under CBOR tag 48900. `src/stream_item.rs` reads it, so the refusal keeps the agent's own words and its class: `conflict` is `AgentError::Unsupported` and is not sent again.
 
 Test: `tests/compact_wire.rs` runs an agent that checks the signature with `adam_cose_stream` under the leaf's key and reads the stamp.

@@ -308,6 +308,9 @@ impl<P: Ports> App<P> {
                     "an agent cannot be mentioned in its own thread".to_owned(),
                 ));
             }
+            if self.works_in_one_chat(id).await? {
+                return Err(crate::CloudAgentRefusal::OneChat { chat: None }.into());
+            }
             mention.tier_cap = access.max_tier_for(id);
         }
         Ok(())

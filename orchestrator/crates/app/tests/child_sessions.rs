@@ -31,6 +31,7 @@ fn report(session: &str, state: SessionState, round: Option<RoundReport>) -> Ses
         parent_context_id: None,
         keep_open: false,
         by: Some(SessionBy::Agent),
+        agent_only: None,
         state,
         closing: false,
         round,

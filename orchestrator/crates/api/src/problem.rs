@@ -81,6 +81,9 @@ pub struct ProblemExt {
     /// `ahead`) is in the orchestrator's log and never in the response.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reason: Option<String>,
+    /// `cloud_agent_one_chat`: the one chat of the agent, when it has one.
+    #[serde(rename = "threadId", skip_serializing_if = "Option::is_none")]
+    pub thread_id: Option<String>,
 }
 
 /// What `limit` of a problem says: the name of a limit of a role, or the number of a limit of cloud
@@ -172,6 +175,18 @@ impl Problem {
             in_use: Some(u64::from(in_use)),
             ..ProblemExt::default()
         }));
+        self
+    }
+
+    /// The same problem naming the chat to go on in (`cloud_agent_one_chat`), when there is one.
+    #[must_use]
+    pub fn with_thread(mut self, thread: Option<String>) -> Self {
+        if thread.is_some() {
+            self.ext = Some(Box::new(ProblemExt {
+                thread_id: thread,
+                ..ProblemExt::default()
+            }));
+        }
         self
     }
 
@@ -310,6 +325,10 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
             coded(StatusCode::CONFLICT).with_cloud_agent_limit(*limit, *in_use),
             None,
         ),
+        R::OneChat { chat } => (
+            coded(StatusCode::CONFLICT).with_thread(chat.map(|c| c.0.to_string())),
+            None,
+        ),
         R::Busy | R::InvitationLimit | R::NotShareable | R::OfAccount | R::NotOfAccount => {
             (coded(StatusCode::CONFLICT), None)
         }
@@ -412,7 +431,7 @@ fn model_key_problem(refusal: &orch_app::ModelKeyRefusal) -> (Problem, Option<u6
 /// | something well formed that cannot be done: a tool server that is unknown or not offered for the thread's agent, or too many (`AppError::Unprocessable`) | 422 |
 /// | a model or a reasoning effort the agent's live card does not offer (`AppError::PickNotOffered`, ADR 0086) | 422 with `code: model_not_offered` or `reasoning_not_offered` and `offered` |
 /// | a change of the person's list that cannot be made (`AppError::Arrangement`), a fork or a share of a child session's thread, or what a person asks of a helper session that its state or the card does not allow (ADR 0072) | 422 with `code: bad_anchor`, `code: nested_row`, `code: child_thread`, `child_mentions`, `session_closes_on_stop`, `not_child_thread`, `no_child_sessions`, `unknown_helper`, `bad_description`, `not_team_thread` or `bad_redirect` |
-/// | a helper session that is closed, a start the agent has no context for, or four starts that wait, or a thread that notes 256 sessions (`AppError::Blocked`) | 409 with `code: session_closed`, `no_context`, `too_many_starts` or `too_many_sessions`; a team's hand-off or checkpoint that no longer waits for the person's answer (ADR 0074), 409 `no_pending_handoff`, `stale_handoff`, `no_pending_checkpoint` or `stale_checkpoint` |
+/// | a helper session that is closed or that only its agent writes to, a start the agent has no context for, or four starts that wait, or a thread that notes 256 sessions (`AppError::Blocked`) | 409 with `code: session_closed`, `session_agent_only`, `no_context`, `too_many_starts` or `too_many_sessions`; a team's hand-off or checkpoint that no longer waits for the person's answer (ADR 0074), 409 `no_pending_handoff`, `stale_handoff`, `no_pending_checkpoint` or `stale_checkpoint` |
 /// | a message while a Stop & send holds one, when either carries a prompt signature (`AppError::Blocked`, ADR 0087) | 409 with `code: stop_pending` |
 /// | a cut the thread does not allow (`AppError::Fork`) | 422 for a point that is not in the log or not a person's message, 409 with `code: turn_open` for a turn that is still going on |
 /// | sharing under a `disabled` cap (`AppError::SharingDisabled`) | 403 with `code: sharing_disabled` |

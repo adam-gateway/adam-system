@@ -849,6 +849,7 @@ pub fn build_under(actions: &[Action], gate: &GatePolicy) -> Vec<Event> {
                         description: format!("work {session}"),
                         keep_open: true,
                         by: Some(orch_core::SessionBy::Agent),
+                        agent_only: None,
                         state: if *closed {
                             orch_core::SessionState::Closed
                         } else if *round > 0

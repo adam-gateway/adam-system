@@ -59,6 +59,7 @@ impl<P: Ports> App<P> {
             release: None,
         };
         self.validate_target(&access, &target).await?;
+        self.check_one_chat(user, &target.agent_id).await?;
         self.check_block(&access, who).await?;
         self.check_signup(&access, who).await?;
         let title = match title.map(str::trim).filter(|t| !t.is_empty()) {

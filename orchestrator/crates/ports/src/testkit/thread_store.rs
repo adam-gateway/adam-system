@@ -3882,6 +3882,7 @@ fn busy_job() -> Job {
             session: "s0".to_owned(),
             agent: "planner".to_owned(),
             keep_open: true,
+            agent_only: false,
             state: orch_core::SessionState::Idle,
             closing: false,
             followed: 3,
@@ -9502,6 +9503,7 @@ fn child_first(n: u128, session: &str) -> Commit {
             session: session.to_owned(),
             agent: "helper".to_owned(),
             keep_open: true,
+            agent_only: false,
             state: orch_core::SessionState::Working,
             closing: false,
             followed: 1,
@@ -11126,6 +11128,50 @@ pub async fn a_main_thread_is_one_per_owner_and_agent<S: ThreadStore>(store: S) 
     )
     .0;
     assert_eq!(remade.id, thread_id(5));
+}
+
+/// `newest_chat_with` names the owner's newest thread with the agent: not another person's, not one with another
+/// agent, not a GitHub run, and not one that is deleted.
+pub async fn the_newest_chat_with_an_agent_is_the_owners_and_no_github_run<S: ThreadStore>(
+    store: S,
+) {
+    let coder = AgentId::new("coder");
+    let first = || commit(ThreadState::Done, vec![], vec![]);
+    let with = |owner: &UserId, n: u128, agent: &str, minutes: i64| {
+        let mut new = new_thread(owner, n);
+        new.target.agent_id = AgentId::new(agent);
+        new.now = t0() + jiff::SignedDuration::from_mins(minutes);
+        new
+    };
+    let newest = async || store.newest_chat_with(&alice(), &coder).await.unwrap();
+    assert_eq!(newest().await, None);
+    // made out of the order of their times
+    let mut versions = Vec::new();
+    for new in [
+        with(&alice(), 2, "coder", 2),
+        with(&alice(), 1, "coder", 1),
+        with(&alice(), 3, "writer", 3),
+        with(&bob(), 4, "coder", 4),
+    ] {
+        versions.push(store.create_thread(new, first()).await.unwrap().0.version);
+    }
+    let mut run = with(&alice(), 5, "coder", 5);
+    run.hook = Some(hook_origin(
+        orch_core::HookEvent::of_github_event("issues"),
+        Some(1),
+    ));
+    store.create_thread(run, first()).await.unwrap();
+    assert_eq!(newest().await, Some(thread_id(2)));
+    store
+        .delete_threads(
+            &alice(),
+            &[(thread_id(2), versions[0])],
+            crate::Removal::Deleted,
+            t0(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(newest().await, Some(thread_id(1)));
 }
 
 /// Only `open_main_thread` makes a main thread, and it makes nothing else: the other makers refuse

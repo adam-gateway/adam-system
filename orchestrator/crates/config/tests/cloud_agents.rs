@@ -182,6 +182,10 @@ fn a_coder_form_says_where_its_commands_run_and_names_no_app() {
         &env(),
     )
     .unwrap();
+    for days in ["1d", "30d", "365d"] {
+        let keeps = CODER.replace("workers: 1", &format!("keepFiles: {days}"));
+        load(&with(JWT_SUB, &keeps), &env()).unwrap();
+    }
     let at = "cloudAgents.forms.coder.agent";
     for (from, to, key, words) in [
         (
@@ -210,6 +214,10 @@ fn a_coder_form_says_where_its_commands_run_and_names_no_app() {
             "every person's coder",
         ),
         ("workers: 1", "files: { mcp.json: x }", "files", "skills/"),
+        ("workers: 1", "keepFiles: always", "keepFiles", "1d to 365d"),
+        ("workers: 1", "keepFiles: 0d", "keepFiles", "1d to 365d"),
+        ("workers: 1", "keepFiles: 366d", "keepFiles", "1d to 365d"),
+        ("workers: 1", "keepFiles: 30", "keepFiles", "1d to 365d"),
     ] {
         let got = lines(load(&with(JWT_SUB, &CODER.replace(from, to)), &env()));
         assert!(

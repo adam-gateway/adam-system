@@ -1079,3 +1079,37 @@ async fn the_persons_github_setting_replaces_the_deployments_and_gives_nothing_t
         assert_eq!(agent.get(key).and_then(|v| v.as_str()), sent, "{asked:?}");
     }
 }
+
+#[tokio::test]
+async fn how_long_a_coder_keeps_a_chats_files_is_the_persons_word_where_the_deployment_keeps_them()
+{
+    let keeps = |days: Option<&str>| {
+        let mut form = coder_defaults();
+        if let Some(days) = days {
+            form["agent"]["keepFiles"] = json!(days);
+        }
+        form
+    };
+    for (deployment, one_chat, days, sent) in [
+        (Some("30d"), None, None, Some("30d")),
+        (Some("30d"), Some(false), Some(7), Some("7d")),
+        (Some("30d"), Some(true), Some(7), Some("always")),
+        // a platform that does not know the field is sent none
+        (None, Some(true), Some(7), None),
+    ] {
+        let (url, platform) = serve();
+        let p = PlatformProvisioner::new(
+            config(&url).with_cloud_agent_form(CloudAgentKind::Coder, keeps(deployment)),
+        )
+        .unwrap();
+        let mut form = form("Helper");
+        form.kind = CloudAgentKind::Coder;
+        form.one_chat = one_chat;
+        form.keep_files_days = days;
+        p.create(&owner(1), &account(1), &id(1, "aaaaaa"), &form, None)
+            .await
+            .unwrap();
+        let agent = platform.bodies.with(|b| b[0]["agent"].clone());
+        assert_eq!(agent.get("keepFiles").and_then(|v| v.as_str()), sent);
+    }
+}

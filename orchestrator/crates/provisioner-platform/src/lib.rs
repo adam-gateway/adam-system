@@ -900,6 +900,19 @@ fn github_of(agent: &mut serde_json::Map<String, Value>, form: &CloudAgentForm) 
     }
 }
 
+/// Writes how long the person lets the agent keep a chat's files over what the deployment's form says. A deployment that
+/// keeps none for the kind keeps none here either.
+fn files_of(agent: &mut serde_json::Map<String, Value>, form: &CloudAgentForm) {
+    let Some(kept) = agent.get_mut("keepFiles") else {
+        return;
+    };
+    if form.one_chat == Some(true) {
+        *kept = json!("always");
+    } else if let Some(days) = form.keep_files_days {
+        *kept = json!(format!("{days}d"));
+    }
+}
+
 /// The slug of a problem body (`urn:vymalo:agents:problem:<slug>`).
 fn slug_of(body: &Value) -> Option<&str> {
     body.get("type")?
@@ -968,6 +981,7 @@ impl PlatformProvisioner {
             .ok_or(CloudAgentsError::Invalid)?;
         agent.insert("kind".into(), json!(form.kind.as_str()));
         github_of(agent, form);
+        files_of(agent, form);
         let files = agent
             .entry("files")
             .or_insert_with(|| json!({}))

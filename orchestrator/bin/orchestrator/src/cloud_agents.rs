@@ -50,6 +50,9 @@ pub struct CloudAgentsSettings {
     pub platform_models: Vec<orch_config::CloudAgentModel>,
 }
 
+// The configuration's bound is the form's.
+const _: () = assert!(orch_config::MAX_KEEP_FILES_DAYS == orch_core::MAX_KEEP_FILES_DAYS);
+
 /// What an agent of `kind` whose person set nothing may do on GitHub, by the deployment's form; `None` for no GitHub.
 fn github_of(kind: CloudAgentKind, agent: &serde_json::Value) -> Option<CloudAgentGithub> {
     let text = |key: &str| agent.get(key).and_then(serde_json::Value::as_str);
@@ -91,6 +94,14 @@ impl CloudAgentsSettings {
             github: forms
                 .iter()
                 .filter_map(|(kind, form)| Some((*kind, github_of(*kind, form.get("agent")?)?)))
+                .collect(),
+            files: forms
+                .iter()
+                .filter(|(kind, _)| **kind == CloudAgentKind::Coder)
+                .filter_map(|(kind, form)| {
+                    let keep = form.get("agent")?.get("keepFiles")?;
+                    Some((*kind, orch_config::keep_files_days(keep)?))
+                })
                 .collect(),
             per_agent_tool_servers: valid
                 .config

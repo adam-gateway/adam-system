@@ -32,7 +32,7 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{CloudAgentOfferView, CloudAgentView};
-use orch_core::{CloudAgentForm, CloudAgentGithub};
+use orch_core::{CloudAgentFiles, CloudAgentForm, CloudAgentGithub, MAX_KEEP_FILES_DAYS};
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
@@ -112,6 +112,10 @@ struct AgentView<'a> {
     state: &'static str,
     #[serde(skip_serializing_if = "Option::is_none")]
     github: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    one_chat: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    keep_files_days: Option<u16>,
 }
 
 impl<'a> AgentView<'a> {
@@ -138,6 +142,8 @@ impl<'a> AgentView<'a> {
             role: record.role.as_str(),
             state: record.state.as_str(),
             github: record.github.map(CloudAgentGithub::as_str),
+            one_chat: record.files.map(|kept| kept == CloudAgentFiles::OneChat),
+            keep_files_days: record.keep_files_days,
         }
     }
 }
@@ -152,6 +158,16 @@ struct OfferView<'a> {
     skills: SkillLimitsView,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     github: BTreeMap<&'static str, GithubView>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    files: BTreeMap<&'static str, FilesView>,
+}
+
+/// How long an agent of one kind may keep the files of a quiet chat.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct FilesView {
+    initial_days: u16,
+    max_days: u16,
 }
 
 /// What an agent of one kind may be allowed on its person's GitHub.
@@ -219,6 +235,17 @@ impl<'a> OfferView<'a> {
                     let view = GithubView {
                         levels: levels.iter().map(|l| l.as_str()).collect(),
                         initial: initial.as_str(),
+                    };
+                    (kind.as_str(), view)
+                })
+                .collect(),
+            files: offer
+                .files
+                .iter()
+                .map(|(kind, days)| {
+                    let view = FilesView {
+                        initial_days: *days,
+                        max_days: MAX_KEEP_FILES_DAYS,
                     };
                     (kind.as_str(), view)
                 })

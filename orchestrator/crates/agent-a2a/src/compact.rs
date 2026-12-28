@@ -34,6 +34,8 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value, json};
 
+use crate::stream_item::{StreamItem, status_of};
+
 /// The kind a call names when the edge saw none (a message that did not come through it).
 const UNKNOWN_KIND: &str = "unknown";
 
@@ -160,6 +162,30 @@ fn unmapped(e: convert::ConvertError) -> A2AError {
     A2AError::new(error_code::INTERNAL_ERROR, e.to_string())
 }
 
+/// The A2A error of an answer that refuses `method` with an HTTP `status` and the agent's own `message`.
+fn refusal(method: &str, status: u16, message: String) -> A2AError {
+    let code = match status {
+        404 => error_code::TASK_NOT_FOUND,
+        409 if method == "CancelTask" => error_code::TASK_NOT_CANCELABLE,
+        409 => error_code::UNSUPPORTED_OPERATION,
+        400 | 413 | 415 | 422 => error_code::INVALID_PARAMS,
+        // the bare-HTTP spellings the classifier knows: a refusal of who the orchestrator is, a
+        // slow-down, an outage
+        401 | 403 | 408 | 429 | 500..=599 => {
+            let reason = reqwest::StatusCode::from_u16(status)
+                .ok()
+                .and_then(|status| status.canonical_reason())
+                .unwrap_or("");
+            return A2AError::new(
+                error_code::INTERNAL_ERROR,
+                format!("HTTP {status} {reason}"),
+            );
+        }
+        _ => error_code::INTERNAL_ERROR,
+    };
+    A2AError::new(code, message)
+}
+
 /// What a failed call means in the SDK's own terms, so that [`crate::errors::classify`] reads it as it reads
 /// the standard wire's. The status class of a refusal follows the A2A code the agent had (`not found` for an
 /// unknown task, `conflict` for a task that cannot be cancelled or an operation it does not support, `bad
@@ -167,29 +193,7 @@ fn unmapped(e: convert::ConvertError) -> A2AError {
 /// of a transport failure. `method` is the A2A method that was called.
 fn refused(method: &str, e: ClientError) -> A2AError {
     match e {
-        ClientError::Remote(remote) => {
-            let (status, message) = (remote.status, remote.body.message);
-            let code = match status.as_u16() {
-                404 => error_code::TASK_NOT_FOUND,
-                409 if method == "CancelTask" => error_code::TASK_NOT_CANCELABLE,
-                409 => error_code::UNSUPPORTED_OPERATION,
-                400 | 413 | 415 | 422 => error_code::INVALID_PARAMS,
-                // the bare-HTTP spellings the classifier knows: a refusal of who the orchestrator is, a
-                // slow-down, an outage
-                401 | 403 | 408 | 429 | 500..=599 => {
-                    return A2AError::new(
-                        error_code::INTERNAL_ERROR,
-                        format!(
-                            "HTTP {} {}",
-                            status.as_u16(),
-                            status.canonical_reason().unwrap_or("")
-                        ),
-                    );
-                }
-                _ => error_code::INTERNAL_ERROR,
-            };
-            A2AError::new(code, message)
-        }
+        ClientError::Remote(remote) => refusal(method, remote.status.as_u16(), remote.body.message),
         ClientError::Transport(_) | ClientError::HttpTransport(_) | ClientError::Envelope(_) => {
             A2AError::new(
                 error_code::INTERNAL_ERROR,
@@ -212,13 +216,18 @@ fn unsupported(what: &str) -> A2AError {
 
 /// The stream of a `@stream` procedure (a receiver of decoded items), as the SDK's stream of events.
 fn events(
-    rx: tokio::sync::mpsc::Receiver<Result<schema::StreamEvent, ClientError>>,
+    method: &'static str,
+    rx: tokio::sync::mpsc::Receiver<Result<StreamItem, ClientError>>,
 ) -> BoxStream<'static, Result<StreamResponse, A2AError>> {
-    Box::pin(futures::stream::unfold(rx, |mut rx| async move {
-        let item = rx.recv().await?;
-        let item = match item {
-            Ok(event) => convert::to_a2a::<StreamResponse>(&event).map_err(unmapped),
-            Err(e) => Err(refused("stream", e)),
+    Box::pin(futures::stream::unfold(rx, move |mut rx| async move {
+        let item = match rx.recv().await? {
+            Ok(StreamItem::Event(event)) => {
+                convert::to_a2a::<StreamResponse>(&event).map_err(unmapped)
+            }
+            Ok(StreamItem::Error { code, message }) => {
+                Err(refusal(method, status_of(&code), message))
+            }
+            Err(e) => Err(refused(method, e)),
         };
         Some((item, rx))
     }))
@@ -251,11 +260,11 @@ impl Transport for CompactTransport {
         let args: procedures::send_streaming_message::Args = args_of(&input)?;
         let rx = self
             .client
-            .procedures()
-            .send_streaming_message(&args)
+            .rpc()
+            .call_streaming("procedure.sendStreamingMessage", &args)
             .await
             .map_err(|e| refused("SendStreamingMessage", e))?;
-        Ok(events(rx))
+        Ok(events("SendStreamingMessage", rx))
     }
 
     async fn get_task(
@@ -315,11 +324,11 @@ impl Transport for CompactTransport {
         let args: procedures::subscribe_to_task::Args = args_of(&input)?;
         let rx = self
             .client
-            .procedures()
-            .subscribe_to_task(&args)
+            .rpc()
+            .call_streaming("procedure.subscribeToTask", &args)
             .await
             .map_err(|e| refused("SubscribeToTask", e))?;
-        Ok(events(rx))
+        Ok(events("SubscribeToTask", rx))
     }
 
     async fn create_push_config(

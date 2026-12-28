@@ -66,6 +66,8 @@ fn form(binding: Option<&str>) -> CloudAgentForm {
         role: None,
         tool_bindings: binding.map(|b| [("messages".to_owned(), b.to_owned())].into()),
         github: None,
+        one_chat: None,
+        keep_files_days: None,
         removed_github_call: orch_core::IgnoredKey,
     }
 }
@@ -88,6 +90,7 @@ async fn rig() -> Rig {
         models: ["m1".to_owned()].into(),
         tool_servers: ["messages".to_owned()].into(),
         github: Default::default(),
+        files: Default::default(),
         per_agent_tool_servers: ["messages".to_owned()].into(),
         skills: SkillLimits::default(),
     };

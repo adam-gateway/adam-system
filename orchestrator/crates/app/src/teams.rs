@@ -187,6 +187,7 @@ impl<P: Ports> App<P> {
                 .visible_agent(&access, Permission::AgentInvoke, &id)
                 .await?
                 .is_none()
+                || self.works_in_one_chat(&id).await?
             {
                 return Err(refused());
             }
