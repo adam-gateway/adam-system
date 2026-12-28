@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.75.0](https://github.com/vymalo/another-agentic-system/compare/v0.74.0...v0.75.0) (2026-12-28)
+
+
+### Features
+
+* **embed:** adam-rs with calls that send and receive only what is new ([#1457](https://github.com/vymalo/another-agentic-system/issues/1457)) ([8ae72c0](https://github.com/vymalo/another-agentic-system/commit/8ae72c01ef69753f5d57e423d3af298abd1f1278))
+* **orchestrator:** a person may pay for their own message in an account's chat ([#1458](https://github.com/vymalo/another-agentic-system/issues/1458)) ([4c62b23](https://github.com/vymalo/another-agentic-system/commit/4c62b235cb1e3d19585d2d0c2d240fa6cc39d26b))
+* projects and cloud agents of an account are opened to its members (ADR 0149, 0150) ([#1454](https://github.com/vymalo/another-agentic-system/issues/1454)) ([762b50d](https://github.com/vymalo/another-agentic-system/commit/762b50ddf753547b19570ac7abb39f9ce0d95450))
+* **sharing:** show links under an origin of their own ([#1460](https://github.com/vymalo/another-agentic-system/issues/1460)) ([a322d1a](https://github.com/vymalo/another-agentic-system/commit/a322d1ac406c0f62e2f921e6f20b61238b25ba54))
+
 ## [0.74.0](https://github.com/vymalo/another-agentic-system/compare/v0.73.0...v0.74.0) (2026-12-28)
 
 
