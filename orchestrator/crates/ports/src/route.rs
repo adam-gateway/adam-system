@@ -120,6 +120,19 @@ impl<A: AgentClient, L: AgentClient> AgentClient for ByTransport<A, L> {
         }
     }
 
+    async fn erase_context(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &IdentityGrant,
+        context: &str,
+    ) -> Result<Option<u64>, AgentError> {
+        match route(ep) {
+            Route::A2a => self.a2a.erase_context(ep, person, grant, context).await,
+            Route::Local => self.local.erase_context(ep, person, grant, context).await,
+        }
+    }
+
     async fn schedule_call(
         &self,
         ep: &AgentEndpoint,
@@ -201,6 +214,7 @@ mod tests {
                 | Call::Find { .. }
                 | Call::ForgetProject { .. }
                 | Call::Lessons { .. }
+                | Call::EraseContext { .. }
                 | Call::Schedule { .. }
                 | Call::Firings { .. } => None,
             })
@@ -228,6 +242,32 @@ mod tests {
             let grant = IdentityGrant::main(thread, 1, ep.id.clone(), owner.clone());
             let forgot = both.forget_project(ep, &person, &grant).await.unwrap();
             assert_eq!(forgot, went);
+        }
+        assert_eq!(both.a2a.calls().len(), 1);
+        assert!(both.local.calls().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_conversation_is_erased_by_the_client_that_serves_the_agent() {
+        let both = ByTransport {
+            a2a: ScriptedAgent::new(),
+            local: ScriptedAgent::new(),
+        };
+        let remote = AgentEndpoint::a2a(AgentId::new("remote"), "https://r.example/card", None);
+        let inside = AgentEndpoint::local(AgentId::new("inside"), "echo");
+        both.a2a.erase_contexts("remote");
+        let thread = orch_core::ThreadId(uuid::Uuid::nil());
+        let owner = orch_core::UserId::new("ada@example.test");
+        let person = PersonStamp {
+            thread,
+            sub: owner.as_str().to_owned(),
+            device: None,
+            kind: None,
+        };
+        for (ep, went) in [(&remote, Some(1)), (&inside, None)] {
+            let grant = IdentityGrant::main(thread, 1, ep.id.clone(), owner.clone());
+            let erased = both.erase_context(ep, &person, &grant, "c").await.unwrap();
+            assert_eq!(erased, went);
         }
         assert_eq!(both.a2a.calls().len(), 1);
         assert!(both.local.calls().is_empty());

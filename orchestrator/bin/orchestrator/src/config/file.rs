@@ -1515,6 +1515,7 @@ fn retention_of(r: &orch_config::Retention) -> orch_app::RetentionSettings {
         files_days: days(r.files_days),
         files_in_bucket: r.files == orch_config::RetentionFiles::Bucket,
         sweep_interval: std::time::Duration::from_secs(r.sweep_interval_secs),
+        agent_copies: r.agent_copies,
     }
 }
 
@@ -4016,7 +4017,7 @@ tasks:
             orch_app::RetentionSettings::default()
         );
         let file = format!(
-            "{FILE}retention:\n  inboxDays: forever\n  agentJournalDays: 30\n  filesDays: 365\n  sweepIntervalSecs: 60\n"
+            "{FILE}retention:\n  inboxDays: forever\n  agentJournalDays: 30\n  filesDays: 365\n  sweepIntervalSecs: 60\n  agentCopies: true\n"
         );
         let r = load_file_only(&base(), &file)
             .unwrap()
@@ -4029,6 +4030,7 @@ tasks:
         assert_eq!(r.orphan_files_days, Some(90));
         assert!(!r.files_in_bucket);
         assert_eq!(r.sweep_interval, std::time::Duration::from_secs(60));
+        assert!(r.agent_copies);
     }
 
     /// ADR 0065: a file with no `usage` section keeps 24 months and prices nothing, and one that has it

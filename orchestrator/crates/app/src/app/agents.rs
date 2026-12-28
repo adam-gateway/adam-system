@@ -65,6 +65,30 @@ impl<P: Ports> App<P> {
         Ok(None)
     }
 
+    /// Wakes the person's own agent a recorded `route` names, when there still is one: `false` when there is
+    /// not, and it is never made again. `true` too for a route that the registry alone decides.
+    pub(crate) async fn wake_existing_agent(
+        &self,
+        user: &UserId,
+        agent: &AgentId,
+        route: &AgentId,
+    ) -> Result<bool, AppError> {
+        let names = self.agent_names(agent);
+        let backend = match self.private_provisioner_for(user, Some(route)) {
+            Some(private) => &private.backend,
+            None if PrivateProvisioning::is_route(route) => return Ok(false),
+            None => match &self.cfg.provisioning {
+                Some(backend) => backend,
+                None => return Ok(true),
+            },
+        };
+        if backend.is_absent(user, &names).await? {
+            return Ok(false);
+        }
+        backend.ensure(user, &names).await?;
+        Ok(true)
+    }
+
     fn private_provisioner_for(
         &self,
         user: &UserId,

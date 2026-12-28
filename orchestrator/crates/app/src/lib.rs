@@ -37,6 +37,7 @@ mod user_tools;
 mod voice;
 mod workers;
 
+pub use app::AgentCopyStats;
 pub use app::ImportedThread;
 pub use app::PendingApproval;
 pub use app::RetentionStats;

@@ -48,10 +48,11 @@ use orch_ports::{
 };
 use orch_store_postgres::{PgRunBindings, PgStore, PgWakeup};
 use orch_workers::{
-    CloudAgentAuditConfig, CloudAgentAuditWorker, CloudAgentRefreshConfig, CloudAgentRefreshWorker,
-    FileSweepConfig, FileSweepWorker, InboxSweepConfig, InboxSweepWorker, OrphanSweepConfig,
-    OrphanSweepWorker, PurgeConfig, PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig,
-    ThreadSweepWorker, UsageSweepConfig, UsageSweepWorker,
+    AgentCopyConfig, AgentCopyWorker, CloudAgentAuditConfig, CloudAgentAuditWorker,
+    CloudAgentRefreshConfig, CloudAgentRefreshWorker, FileSweepConfig, FileSweepWorker,
+    InboxSweepConfig, InboxSweepWorker, OrphanSweepConfig, OrphanSweepWorker, PurgeConfig,
+    PurgeWorker, ScheduleConfig, ScheduleWorker, ThreadSweepConfig, ThreadSweepWorker,
+    UsageSweepConfig, UsageSweepWorker,
 };
 use secrecy::ExposeSecret as _;
 use tokio::net::TcpListener;
@@ -2028,9 +2029,9 @@ impl Drop for MarkStopping {
 ///
 /// | role | components |
 /// |---|---|
-/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep, the orphan sweep and the local agents' worker and journal sweep (workers) |
+/// | `all` | the HTTP server (control plane), the dispatcher, the inbox worker, the purge sweep, the agent copy sweep (with `retention.agentCopies`), the usage retention sweep, the inbox sweep, the file age sweep, the orphan sweep and the local agents' worker and journal sweep (workers) |
 /// | `control-plane` | the HTTP server; no dispatcher, no inbox worker, no purge sweep, no usage retention sweep, no inbox sweep, no file age sweep, no orphan sweep, no local agents' worker |
-/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the usage retention sweep, the inbox sweep, the file age sweep, the orphan sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
+/// | `worker` | the dispatcher, the inbox worker, the purge sweep, the agent copy sweep (with `retention.agentCopies`), the usage retention sweep, the inbox sweep, the file age sweep, the orphan sweep, the local agents' worker, and the health-only router on `LISTEN_ADDR` |
 ///
 /// The local agents' worker exists only in a build with the feature `agent-local`, and only
 /// when `AGENTS_FILE` lists a `transport: local` agent (see [`crate::local`]).
@@ -2168,6 +2169,19 @@ pub async fn run(cfg: Config, shutdown: impl Future<Output = ()>) -> anyhow::Res
         purge.run(stop).await;
         Ok(())
     });
+
+    // What agents keep of deleted threads (ADR 0144): nobody is asked while the switch is off.
+    let host = if app.erases_agent_copies() {
+        let copies = AgentCopyWorker::new(Arc::clone(&app), AgentCopyConfig::default());
+        let mark = MarkStopping(Arc::clone(&app));
+        host.worker("the agent copy sweep", move |stop| async move {
+            let _mark = mark;
+            copies.run(stop).await;
+            Ok(())
+        })
+    } else {
+        host
+    };
 
     let usage_sweep = usage_sweep_worker(&app);
     let mark = MarkStopping(Arc::clone(&app));

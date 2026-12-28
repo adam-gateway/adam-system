@@ -217,6 +217,14 @@ impl<P: Ports> App<P> {
                     ));
                 }
             }
+            // what its agent keeps outlives the binding
+            if self.erases_agent_copies()
+                && let Some(binding) = self.ports.store().get_member_binding(thread, &name).await?
+                && let Some(context) = &binding.context_id
+            {
+                self.note_agent_context(thread, &binding.agent_id, context)
+                    .await;
+            }
             // its A2A binding goes with it; a member added again under the name starts afresh
             if let Err(error) = self.ports.store().unbind_member(thread, &name).await {
                 tracing::warn!(thread = %thread, %error, "a removed member's binding was kept");

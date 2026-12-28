@@ -109,7 +109,7 @@ use serde_json::{Map, Value};
 use super::limits::Busy;
 use super::{
     CLIENT_GRACE, Ended, Live, Presented, RelayTools, answered, canceled, definition, error_result,
-    failure, finish, first_line, relayed_name,
+    failure, finish, first_line, relayed_name, say_eager,
 };
 use crate::ToolCtx;
 use orch_core::StepState;
@@ -122,6 +122,29 @@ pub const NEEDS_SIGN_IN: &str = "the MCP server needs the person to sign in agai
 /// up (a person cannot set it yet): 60 seconds, plus [`TIMEOUT_MARGIN`](super::TIMEOUT_MARGIN) in the
 /// tool's `timeoutSecs`.
 pub const USER_SERVER_TIMEOUT: Duration = Duration::from_secs(60);
+
+/// How many bytes of definitions, as JSON, the tools of a thread's own servers may add to every request of the
+/// model: about 4,000 tokens. Past it a server's tools wait behind the agent's loader.
+pub const MAX_OWN_EAGER_BYTES: usize = 16 * 1024;
+
+/// Marks the tools of the servers that fit in [`MAX_OWN_EAGER_BYTES`] with `loading: "eager"`, in the order the
+/// servers are attached. A server is in with all its tools or with none: half a server would read as all of it.
+/// The person picked the server for this chat, and a small model that finds a tool only behind a loader says
+/// that it has none. The bound is there because the size of a listing is the stranger's choice.
+fn keep_what_fits(servers: &mut [Vec<Tool>]) {
+    let mut left = MAX_OWN_EAGER_BYTES;
+    for tools in servers {
+        let size = tools
+            .iter()
+            .map(|tool| serde_json::to_vec(tool).map_or(usize::MAX, |json| json.len()))
+            .fold(0, usize::saturating_add);
+        if size > left {
+            continue;
+        }
+        left -= size;
+        tools.iter_mut().for_each(say_eager);
+    }
+}
 
 /// Why a server of a person's cannot be used for this request. Not an error type: each case is a
 /// decision of the relay with its own words.
@@ -263,7 +286,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
                 return Vec::new();
             }
         };
-        let listed = join_all(attached.iter().map(|id| {
+        let mut listed = join_all(attached.iter().map(|id| {
             let stored = rows.iter().find(|row| row.server().id().as_str() == *id);
             async move {
                 match stored {
@@ -280,6 +303,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             }
         }))
         .await;
+        keep_what_fits(&mut listed);
         listed.into_iter().flatten().collect()
     }
 
@@ -342,6 +366,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             icon: None,
             timeout: USER_SERVER_TIMEOUT,
             trusted: false,
+            // `list_own` says it, once it knows the size of every server attached
             eager: false,
         };
         let mut seen: Vec<&str> = Vec::new();

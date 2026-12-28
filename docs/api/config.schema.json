@@ -2676,6 +2676,11 @@
       "additionalProperties": false,
       "description": "What the orchestrator keeps and for how long (ADR 0094). Every age is a number of days or `forever`; an absent key is 90 days.",
       "properties": {
+        "agentCopies": {
+          "default": false,
+          "description": "Whether each agent a deleted thread used is asked to erase its own copy of it (ADR 0144; default false). A thread deleted while this is off is never asked for.",
+          "type": "boolean"
+        },
         "agentJournalDays": {
           "$ref": "#/$defs/RetentionAge",
           "default": 90,
@@ -4351,6 +4356,7 @@
     "retention": {
       "$ref": "#/$defs/Retention",
       "default": {
+        "agentCopies": false,
         "agentJournalDays": 90,
         "files": "orchestrator",
         "filesDays": 90,

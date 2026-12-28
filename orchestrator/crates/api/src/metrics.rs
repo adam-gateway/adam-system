@@ -10,8 +10,8 @@ use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use jiff::Timestamp;
 use orch_app::{
-    AnswerReportStats, ChildSessionStats, ClientStats, DeleteStats, HistoryStats, LoadStats,
-    PoolReading, RetentionStats, SafetyStopStats, SharingStats, TierStats, UsageStats,
+    AgentCopyStats, AnswerReportStats, ChildSessionStats, ClientStats, DeleteStats, HistoryStats,
+    LoadStats, PoolReading, RetentionStats, SafetyStopStats, SharingStats, TierStats, UsageStats,
 };
 use orch_ports::{OutboxStats, Ports};
 
@@ -93,6 +93,26 @@ pub(crate) fn render_deleting(stats: &DeleteStats, pending: Option<u64>) -> Stri
             "# HELP thread_purges_pending Deleted threads whose files are still to be erased.\n\
              # TYPE thread_purges_pending gauge\n\
              thread_purges_pending {pending}\n"
+        ));
+    }
+    out
+}
+
+/// What agents erased of deleted threads (ADR 0144): `agent_copies_total{outcome}`, this process's own, and
+/// `agent_copies_pending`, over every replica's rows, left out when the store cannot say. They name nobody.
+pub(crate) fn render_agent_copies(stats: AgentCopyStats, pending: Option<u64>) -> String {
+    let mut out = format!(
+        "# HELP agent_copies_total What became of the copies agents were asked to erase of deleted threads.\n\
+         # TYPE agent_copies_total counter\n\
+         agent_copies_total{{outcome=\"erased\"}} {}\n\
+         agent_copies_total{{outcome=\"given_up\"}} {}\n",
+        stats.erased, stats.given_up
+    );
+    if let Some(pending) = pending {
+        out.push_str(&format!(
+            "# HELP agent_copies_pending Copies of deleted threads that agents still have to erase.\n\
+             # TYPE agent_copies_pending gauge\n\
+             agent_copies_pending {pending}\n"
         ));
     }
     out
@@ -421,6 +441,14 @@ pub(crate) async fn serve<P: Ports>(State(state): State<ApiState<P>>) -> Respons
                 }
             };
             text.push_str(&render_deleting(&state.app.delete_stats(), pending));
+            let copies = state.app.agent_copies_pending().await;
+            let copies = copies.inspect_err(|e| {
+                tracing::warn!(error = %orch_core::report(e), "cannot read what agents still have to erase for /metrics");
+            });
+            text.push_str(&render_agent_copies(
+                state.app.agent_copy_stats(),
+                copies.ok(),
+            ));
             text.push_str(&render_accounts(state.app.accounts_erased()));
             text.push_str(&render_usage(&state.app.usage_stats()));
             text.push_str(&render_retention(&state.app.retention_stats()));
@@ -788,6 +816,19 @@ shared_reads_total{visibility=\"public\"} 9
         assert_eq!(render_cloud_agents(None), "");
         assert!(render_cloud_agents(Some(0)).ends_with("\ncloud_agents_without_row 0\n"));
         assert!(render_cloud_agents(Some(2)).ends_with("\ncloud_agents_without_row 2\n"));
+    }
+
+    #[test]
+    fn the_agent_copies_have_their_outcomes_and_a_gauge_the_store_can_leave_out() {
+        let stats = AgentCopyStats {
+            erased: 3,
+            given_up: 1,
+        };
+        let text = render_agent_copies(stats, Some(2));
+        assert!(text.contains("\nagent_copies_total{outcome=\"erased\"} 3\n"));
+        assert!(text.contains("\nagent_copies_total{outcome=\"given_up\"} 1\n"));
+        assert!(text.ends_with("\nagent_copies_pending 2\n"));
+        assert!(!render_agent_copies(stats, None).contains("agent_copies_pending"));
     }
 
     #[test]

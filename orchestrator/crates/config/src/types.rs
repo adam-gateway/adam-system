@@ -1926,6 +1926,10 @@ pub struct Retention {
     #[serde(default = "default_sweep_interval_secs")]
     #[schemars(range(min = 1, max = 86400))]
     pub sweep_interval_secs: u64,
+    /// Whether each agent a deleted thread used is asked to erase its own copy of it (ADR 0144; default
+    /// false). A thread deleted while this is off is never asked for.
+    #[serde(default)]
+    pub agent_copies: bool,
 }
 
 fn default_sweep_interval_secs() -> u64 {
@@ -1942,6 +1946,7 @@ impl Default for Retention {
             files_days: RetentionAge::default(),
             files: RetentionFiles::default(),
             sweep_interval_secs: DEFAULT_SWEEP_INTERVAL_SECS,
+            agent_copies: false,
         }
     }
 }

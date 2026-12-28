@@ -347,6 +347,16 @@ impl<C: AgentClient> AgentClient for MeteredAgentClient<C> {
         self.inner.lesson_call(ep, person, grant, call)
     }
 
+    fn erase_context(
+        &self,
+        ep: &AgentEndpoint,
+        person: &PersonStamp,
+        grant: &orch_core::IdentityGrant,
+        context: &str,
+    ) -> impl Future<Output = Result<Option<u64>, AgentError>> + Send {
+        self.inner.erase_context(ep, person, grant, context)
+    }
+
     fn schedule_call(
         &self,
         ep: &AgentEndpoint,

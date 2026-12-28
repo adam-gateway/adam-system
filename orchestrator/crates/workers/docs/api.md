@@ -10,3 +10,4 @@
 | `OrphanSweepWorker`, `OrphanSweepConfig` | `OrphanSweep` | `orphan_files_retention_days()` (`None` for `forever`), `removed(objects)` |
 | `CloudAgentRefreshWorker`, `CloudAgentRefreshConfig` | `CloudAgentRefresher` | `refresh(pause)`: one pass that writes a changed deployment to the cloud agents made before it; the first waits a whole interval |
 | `PurgeWorker`, `PurgeConfig` | `FilePurge` | `purge_files(thread, owner)` |
+| `AgentCopyWorker`, `AgentCopyConfig` | `AgentCopyEraser` | `erase_agent_copy(copy)` |

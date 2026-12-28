@@ -18,6 +18,7 @@ use orch_ports::{
 mod child_sessions;
 pub use child_sessions::{ChildSessionDrop, ChildSessionStats};
 mod access;
+mod agent_copies;
 mod agents;
 mod attachments;
 mod commit;
@@ -35,6 +36,7 @@ pub use thread_artifacts::{
     ARTIFACT_LIST_WINDOW, ThreadArtifact, ThreadArtifactVersion, ThreadArtifacts, fold_artifacts,
 };
 mod delete;
+pub use agent_copies::AgentCopyStats;
 pub use delete::{DeleteStats, LateSource};
 mod downloads;
 pub use downloads::{DownloadMode, DownloadModeError, ReadableFile};
@@ -459,6 +461,8 @@ pub struct RetentionSettings {
     pub files_in_bucket: bool,
     /// `retention.sweepIntervalSecs`: how long a sweep waits between two passes.
     pub sweep_interval: Duration,
+    /// `retention.agentCopies`: each agent a deleted thread used is asked to erase its own copy (ADR 0144).
+    pub agent_copies: bool,
 }
 
 impl Default for RetentionSettings {
@@ -470,6 +474,7 @@ impl Default for RetentionSettings {
             files_days: Some(DEFAULT_RETENTION_DAYS),
             files_in_bucket: false,
             sweep_interval: Duration::from_secs(600),
+            agent_copies: false,
         }
     }
 }
@@ -911,6 +916,7 @@ pub struct App<P: Ports> {
     shutting_down: AtomicBool,
     sharing_counters: SharingCounters,
     delete_counters: DeleteCounters,
+    agent_copy_counters: agent_copies::AgentCopyCounters,
     account_counters: account::AccountCounters,
     usage_counters: UsageCounters,
     retention_counters: retention_counters::RetentionCounters,
@@ -1064,6 +1070,7 @@ impl<P: Ports> App<P> {
             shutting_down: AtomicBool::new(false),
             sharing_counters: SharingCounters::default(),
             delete_counters: DeleteCounters::default(),
+            agent_copy_counters: agent_copies::AgentCopyCounters::default(),
             account_counters: account::AccountCounters::default(),
             usage_counters: UsageCounters::default(),
             retention_counters: retention_counters::RetentionCounters::default(),
