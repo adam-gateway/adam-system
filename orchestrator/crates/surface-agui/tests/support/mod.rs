@@ -582,10 +582,13 @@ impl Harness {
                     account_erase: Some(
                         orch_app::AccountEraseSettings::new(30, "", &[7; 32]).unwrap(),
                     ),
-                    key_pledges: Some(orch_app::KeyPledgeSettings::new(
-                        orch_ports::memory::MemoryKeyPledges::new(),
-                        key_payer.clone(),
-                    )),
+                    key_pledges: Some(
+                        orch_app::KeyPledgeSettings::new(
+                            orch_ports::memory::MemoryKeyPledges::new(),
+                            key_payer.clone(),
+                        )
+                        .with_schedules(true),
+                    ),
                     kombi_sharing: Some(orch_app::KombiSharing::new(cloud_agents.clone())),
                     projects: Some(
                         orch_app::Projects::new(projects.clone())

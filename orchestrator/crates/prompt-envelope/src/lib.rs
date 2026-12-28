@@ -42,6 +42,7 @@ mod jcs;
 mod key_pledge;
 mod pledge;
 mod presence;
+mod unattended;
 
 pub use binding::{Binding, Received};
 pub use jcs::{canonical, hash_of, props_hash, sha256};
@@ -50,4 +51,7 @@ pub use pledge::{PLEDGE_TYPE, Pledge, PledgeError, read_pledge};
 pub use presence::{
     Checked, MAX_AGE_SECS, MAX_AHEAD_SECS, MAX_BINDING_LEN, MAX_ENVELOPE_LEN, PresenceError,
     check_presence, requires_signature,
+};
+pub use unattended::{
+    MAX_UNATTENDED_LIFE_SECS, Unattended, When, github_pledge_id, schedule_pledge_id,
 };

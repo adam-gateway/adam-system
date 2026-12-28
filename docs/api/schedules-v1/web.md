@@ -4,7 +4,7 @@ Part of [A person's schedules (v1)](../schedules-v1.md).
 
 **My schedules** (account menu) lists a person's schedules, narrowed to one agent. It adds one from an agent, a prompt, and a cron with a zone or one instant, and deletes one after a confirmation. Each refusal appears beside its field, chosen by `code` and `at`. A schedule with a thread links to it. A fired `at` schedule says "Done, it fired once". A stopped one says "Never: it is stopped".
 
-A note under a schedule says what differs from the timetable, with a word and an icon, never a colour alone. **Stopped** gives the `stoppedReason` in words and says it never sends again. **Held** (`blocked`, `roles_stale`) says what the person can do. **Skipped** (`allowance`, `agent_unavailable`, `other`) says the last time was lost. A refusal older than the last firing is not shown.
+A note under a schedule says what differs from the timetable, with a word and an icon, never a colour alone. **Stopped** gives the `stoppedReason` in words and says it never sends again. **Held** (`blocked`, `roles_stale`, `unsigned`) says what the person can do. **Skipped** (`allowance`, `agent_unavailable`, `other`) says the last time was lost. A refusal older than the last firing is not shown.
 
 The thread marks a scheduled message with a **Scheduled** badge, read from `metadata["vymalo.origin"] = "schedule"` on its `TEXT_MESSAGE_START`. The AG-UI projection writes it for a schedule's message, and `mcp` for an MCP client's.
 

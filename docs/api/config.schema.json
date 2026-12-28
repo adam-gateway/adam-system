@@ -1357,6 +1357,14 @@
         "gateway": {
           "$ref": "#/$defs/ProjectsGateway",
           "description": "The model gateway, which checks what a person signed for a key and counts what the key uses."
+        },
+        "githubEvents": {
+          "description": "Whether a person may sign a monthly limit for their GitHub App, which pays for what its events start (ADR 0145). Off by default: what an event starts waits for the person.",
+          "type": "boolean"
+        },
+        "schedules": {
+          "description": "Whether a schedule needs a signed monthly limit of its own, which pays for what it starts (ADR 0145). Off by default: a schedule is made without one, and what it starts waits for the person.",
+          "type": "boolean"
         }
       },
       "required": [

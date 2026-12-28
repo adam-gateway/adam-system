@@ -64,6 +64,13 @@ impl Rig {
     }
 
     fn with(model_keys: Option<orch_app::ModelKeyService>) -> Self {
+        Self::of(model_keys, None)
+    }
+
+    fn of(
+        model_keys: Option<orch_app::ModelKeyService>,
+        key_pledges: Option<orch_app::KeyPledgeSettings>,
+    ) -> Self {
         let store = MemoryStore::new();
         let agent = ScriptedAgent::new();
         let clock = FixedClock::new("2026-01-01T00:00:00Z".parse::<Timestamp>().unwrap());
@@ -77,6 +84,7 @@ impl Rig {
             },
             github_targets: Some(Arc::new(ByKombi)),
             model_keys,
+            key_pledges,
             ..AppConfig::default()
         };
         let app = Arc::new(
@@ -300,6 +308,7 @@ async fn a_run_an_app_started_is_a_hook_thread_and_no_row_of_the_list() {
     assert_eq!(
         hooks[0].hook,
         Some(HookOrigin {
+            limit_key: None,
             repository: "o/r".to_owned(),
             number: Some(5),
             event: HookEvent::Comment,
@@ -857,4 +866,72 @@ async fn a_comment_on_an_own_model_thread_fails(key_removed: bool) {
         log.contains("choose another model for this schedule or thread"),
         "{log}"
     );
+}
+
+/// With `keyPledges.githubEvents`, what the owner signed for the App goes with the message that starts a run and with the
+/// next one to it. For another App, or with the switch off, nothing does.
+#[tokio::test]
+async fn a_run_carries_what_the_owner_signed_for_the_app() {
+    use orch_ports::KeyPledges as _;
+    use orch_ports::memory::{Call, MemoryKeyPayer, MemoryKeyPledges};
+    let signed_for = async |hook: &str, on: bool| {
+        let pledges = MemoryKeyPledges::new();
+        let settings = orch_app::KeyPledgeSettings::new(pledges.clone(), MemoryKeyPayer::new());
+        let rig = Rig::of(None, Some(settings.with_github_events(on)));
+        let id = orch_prompt_envelope::github_pledge_id(hook);
+        let pledge = orch_core::KeptKeyPledge {
+            key: orch_core::EdgeKeyId::parse(&id).unwrap(),
+            statement: "what alice signed".to_owned(),
+            device: "dev-1".to_owned(),
+            revision: 1,
+            monthly_limit: 5_000_000,
+            currency: "EUR".to_owned(),
+            ends_at: rig.now() + jiff::SignedDuration::from_hours(24),
+            signed_at: rig.now(),
+        };
+        pledges.put(&alice(), &pledge, rig.now()).await.unwrap();
+        let running = dispatch(&rig.app);
+        let mut seen = Vec::new();
+        for (n, delivery) in ["d-1", "d-2"].into_iter().enumerate() {
+            let mut event = comment(Decision::Start, "gh-issue:77#5", "@bot fix it");
+            event.delivery = delivery.to_owned();
+            rig.deliver(delivery, event).await;
+            assert_eq!(rig.worker.tick().await, 1);
+            seen = eventually("the agent has the message", || async {
+                let sent: Vec<_> = rig
+                    .agent
+                    .sends()
+                    .into_iter()
+                    .filter_map(|call| match call {
+                        Call::Send(call) => Some(call.signed_prompt.map(|s| s.envelope)),
+                        _ => None,
+                    })
+                    .collect();
+                (sent.len() > n).then_some(sent)
+            })
+            .await;
+        }
+        running.shutdown().await;
+        // the run names what to sign for, so that the owner's app can offer it
+        let named = rig.hooks(&alice()).await[0].hook.clone().unwrap().limit_key;
+        let asked = on.then(|| orch_prompt_envelope::github_pledge_id("hook-1"));
+        assert_eq!(named, asked);
+        seen.into_iter()
+            .map(|s| s.map(orch_core::PromptSignature::into_string))
+            .collect::<Vec<_>>()
+    };
+    let statement = Some("what alice signed".to_owned());
+    assert_eq!(
+        signed_for("hook-1", true).await,
+        [statement.clone(), statement]
+    );
+    assert_eq!(signed_for("hook-2", true).await, [None, None]);
+    assert_eq!(signed_for("hook-1", false).await, [None, None]);
+}
+
+fn dispatch(app: &Arc<App<Ports>>) -> Running {
+    let token = tokio_util::sync::CancellationToken::new();
+    let dispatcher = orch_app::Dispatcher::new(Arc::clone(app), fast(), "d1");
+    let handle = tokio::spawn(dispatcher.run(token.clone()));
+    Running { handle, token }
 }

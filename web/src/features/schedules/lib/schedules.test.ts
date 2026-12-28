@@ -227,6 +227,9 @@ describe("how a schedule is told", () => {
       noticeOf(schedule({ lastRefusal: "roles_stale", credential: { kind: "person" } }), 36)
         ?.reason,
     ).toContain("for 36 hours");
+    const unsigned = noticeOf(schedule({ lastRefusal: "unsigned" }));
+    expect(unsigned).toMatchObject({ tone: "held", word: "Held" });
+    expect(unsigned?.advice).toContain("Sign a new limit");
     expect(noticeOf(schedule({ lastRefusal: "allowance" }))).toMatchObject({ tone: "skipped" });
     // a refusal older than the last firing was answered by it
     expect(

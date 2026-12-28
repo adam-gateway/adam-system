@@ -3,6 +3,7 @@
 
 use orch_leaf::Signing;
 use orch_model_keys_gateway::{GatewayConfig, HttpKeyPayer};
+use orch_ports::KeyPledges;
 
 use crate::config::ConfigError;
 
@@ -29,6 +30,13 @@ impl KeyPledgesSettings {
             section: valid.config.key_pledges.clone()?,
             gateway_ca: ca.map(|ca| ca.expose().to_owned()),
         })
+    }
+
+    /// `kept` and `payer`, with what the section switches on.
+    pub fn over(&self, kept: impl KeyPledges, payer: HttpKeyPayer) -> orch_app::KeyPledgeSettings {
+        orch_app::KeyPledgeSettings::new(kept, payer)
+            .with_schedules(self.section.schedules)
+            .with_github_events(self.section.github_events)
     }
 }
 

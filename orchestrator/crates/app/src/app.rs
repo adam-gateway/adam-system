@@ -105,6 +105,7 @@ mod safety_stops;
 mod settings;
 mod signup;
 mod skill_library;
+mod unattended;
 mod uploads;
 pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, EraseStores,

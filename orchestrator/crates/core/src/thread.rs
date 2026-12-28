@@ -175,6 +175,10 @@ pub struct HookOrigin {
     pub number: Option<i64>,
     /// The kind of event.
     pub event: HookEvent,
+    /// The id the owner signs a monthly limit for, which pays for what the App's events start (ADR 0145). A digest: it does
+    /// not tell the App's own id. Only on a thread's origin, and only where such limits are switched on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit_key: Option<String>,
 }
 
 /// `owner/name` as a delivery names a repository: both parts non-empty ASCII letters, digits, `.`, `_` or `-`, at most

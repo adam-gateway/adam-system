@@ -54,6 +54,26 @@ fn they_need_the_edge_a_leaf_and_people_named_by_their_sub() {
 }
 
 #[test]
+fn limits_for_unattended_work_are_off_until_each_is_switched_on() {
+    let of = |more: &str| {
+        let section = SECTION.replace("{ gateway:", &format!("{{ {more}gateway:"));
+        let file = format!("{MINIMAL}{EDGE}{LEAF}{section}");
+        load(&file, &env()).unwrap().config
+    };
+    let off = of("");
+    let json = serde_json::to_value(off.effective()).unwrap();
+    assert_eq!(json["keyPledges"].as_object().unwrap().len(), 1);
+    for (more, expected) in [
+        ("", (false, false)),
+        ("schedules: true, ", (true, false)),
+        ("githubEvents: true, ", (false, true)),
+    ] {
+        let section = of(more).key_pledges.unwrap();
+        assert_eq!((section.schedules, section.github_events), expected);
+    }
+}
+
+#[test]
 fn a_mistake_is_named_by_its_key() {
     let address = "http://gateway.internal:3013";
     let name = "audience: gateway.internal";
@@ -72,6 +92,11 @@ fn a_mistake_is_named_by_its_key() {
         ),
         (", audience: gateway.internal", "", "keyPledges.gateway"),
         ("{ gateway: {", "{ mode: on, gateway: {", "keyPledges"),
+        (
+            "{ gateway: {",
+            "{ schedules: soon, gateway: {",
+            "keyPledges",
+        ),
     ] {
         let file = format!("{MINIMAL}{EDGE}{LEAF}{}", SECTION.replace(good, bad));
         let errors = lines(load(&file, &env()));

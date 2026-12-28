@@ -33,7 +33,7 @@ pub struct Received<'a> {
 pub struct Binding(Vec<u8>);
 
 /// A CBOR head in the shortest form.
-fn head(out: &mut Vec<u8>, major: u8, argument: usize) {
+pub(crate) fn head(out: &mut Vec<u8>, major: u8, argument: usize) {
     let major = major << 5;
     // the casts are exact: each arm bounds the argument
     #[allow(clippy::cast_possible_truncation)]
@@ -55,7 +55,7 @@ fn head(out: &mut Vec<u8>, major: u8, argument: usize) {
     }
 }
 
-fn text(out: &mut Vec<u8>, value: &str) {
+pub(crate) fn text(out: &mut Vec<u8>, value: &str) {
     head(out, 3, value.len());
     out.extend(value.as_bytes());
 }

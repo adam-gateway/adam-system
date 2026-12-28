@@ -34,11 +34,12 @@
 //! The typed part (repository, number, login, association, link) is checked against its shape and written by this
 //! code. What a person wrote is quoted with [`quote_untrusted`] after a line that says it is data, and cannot
 //! close its quote. The message carries the idempotency key `github-app:<hook>:<delivery>`, so a row applied twice
-//! writes once.
+//! writes once. Nobody signed it: with `keyPledges.githubEvents` it carries what the owner signed for the App
+//! ([`unattended`](super::unattended)), and without such a statement the run waits for its person.
 
 use orch_core::{
-    AgentTarget, HookEvent, HookOrigin, Input, Origin, ThreadId, UserId, WatchKey, is_commit_hash,
-    quote_untrusted, repo_key,
+    AgentId, AgentTarget, HookEvent, HookOrigin, Input, Origin, ThreadId, UserId, WatchKey,
+    is_commit_hash, quote_untrusted, repo_key,
 };
 use orch_ports::{Decision, GithubEvent, GithubTarget, Ports, ThreadStore};
 use sha2::{Digest, Sha256};
@@ -79,8 +80,8 @@ impl<P: Ports> App<P> {
         let key = format!("{GITHUB_APP_KEY_PREFIX}{}:{}", event.hook, event.delivery);
         let text = github_message(event);
 
-        if let Some(thread) = existing {
-            self.send_github(&owner, thread, text, key, delivery_origin(event))
+        if let Some((thread, agent)) = existing {
+            self.send_github(&owner, thread, &agent, text, key, event)
                 .await?;
             return Ok(GithubRouted::Delivered);
         }
@@ -96,49 +97,61 @@ impl<P: Ports> App<P> {
             ));
         };
         let id = github_thread_id(&owner, &event.hook, &event.key);
+        let agent = self.canonical_agent(&agent);
+        let signed = self
+            .sign_github(&owner, &event.hook, id, &agent, &text)
+            .await?;
+        let (message_id, signed_prompt) = signed.map(|s| (s.message_id, s.prompt)).unzip();
         let req = NewThread {
             title: github_title(event),
             target: AgentTarget {
-                agent_id: agent,
+                agent_id: agent.clone(),
                 release: None,
             },
             text: text.clone(),
         };
+        let limit_key = self.github_limit_key(&event.hook);
         let inbound = Inbound {
             origin: Origin::default(),
             key: Some(key.clone()),
+            message_id,
+            signed_prompt,
             team,
             // a run an App delivery started is a hook thread (a GitHub run), whatever the repository name looked like
-            hook: Some(delivery_origin(event).unwrap_or_else(|| HookOrigin {
-                repository: "unknown".to_owned(),
-                number: None,
-                event: HookEvent::of_github_event(&event.event),
-            })),
+            hook: Some(HookOrigin {
+                limit_key,
+                ..delivery_origin(event).unwrap_or_else(|| HookOrigin {
+                    limit_key: None,
+                    repository: "unknown".to_owned(),
+                    number: None,
+                    event: HookEvent::of_github_event(&event.event),
+                })
+            }),
             ..Inbound::default()
         };
         match self.create_thread_as(&owner, id, req, inbound).await? {
             Creation::Created { .. } => Ok(GithubRouted::Started),
             // A concurrent delivery made it first: this message goes to it.
             Creation::Exists => {
-                self.send_github(&owner, id, text, key, delivery_origin(event))
+                self.send_github(&owner, id, &agent, text, key, event)
                     .await?;
                 Ok(GithubRouted::Delivered)
             }
         }
     }
 
-    /// The owner's thread this delivery is about, if there is one.
+    /// The owner's thread this delivery is about and the agent it is with, if there is one.
     async fn github_thread(
         &self,
         owner: &UserId,
         event: &GithubEvent,
-    ) -> Result<Option<ThreadId>, AppError> {
+    ) -> Result<Option<(ThreadId, AgentId)>, AppError> {
         let store = self.ports.store();
         let made = github_thread_id(owner, &event.hook, &event.key);
         if let Some(thread) = store.get_thread(None, made).await?
             && &thread.owner == owner
         {
-            return Ok(Some(made));
+            return Ok(Some((made, thread.target.agent_id)));
         }
         if !event.key.starts_with("gh-pr:") {
             return Ok(None);
@@ -161,23 +174,28 @@ impl<P: Ports> App<P> {
             .get_thread(None, id)
             .await?
             .filter(|t| &t.owner == owner)
-            .map(|t| t.id))
+            .map(|t| (t.id, t.target.agent_id)))
     }
 
-    /// The message, as the owner's, to a thread of theirs.
+    /// The message, as the owner's, to a thread of theirs with `agent`.
     async fn send_github(
         &self,
         owner: &UserId,
         thread: ThreadId,
+        agent: &AgentId,
         text: String,
         key: String,
-        hook: Option<HookOrigin>,
+        event: &GithubEvent,
     ) -> Result<(), AppError> {
+        let signed = self
+            .sign_github(owner, &event.hook, thread, agent, &text)
+            .await?;
+        let (message_id, signed_prompt) = signed.map(|s| (s.message_id, s.prompt)).unzip();
         let input = Input::UserMessage {
             parts: Vec::new(),
             user: owner.clone(),
             text,
-            message_id: None,
+            message_id,
             run_id: None,
             origin: Origin::default(),
             catalog: None,
@@ -187,13 +205,20 @@ impl<P: Ports> App<P> {
             network: orch_core::NetworkPin::default(),
             locale: None,
             pick: None,
-            signed_prompt: None,
+            signed_prompt,
             client: None,
             subject: None,
             edge: None,
         };
         match self
-            .submit_with_hook(owner, thread, input, Some(key), hook, true)
+            .submit_with_hook(
+                owner,
+                thread,
+                input,
+                Some(key),
+                delivery_origin(event),
+                true,
+            )
             .await?
         {
             ApplyOutcome::Applied { .. } | ApplyOutcome::Duplicate => Ok(()),
@@ -227,6 +252,7 @@ fn github_thread_id(owner: &UserId, hook: &str, key: &str) -> ThreadId {
 fn delivery_origin(event: &GithubEvent) -> Option<HookOrigin> {
     let repository = safe_repository(&event.repository)?;
     Some(HookOrigin {
+        limit_key: None,
         repository: repository.to_owned(),
         number: event
             .number

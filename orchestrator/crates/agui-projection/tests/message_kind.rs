@@ -157,6 +157,7 @@ fn an_old_notification_records_nothing_and_shows_no_origin_unless_it_is_certain(
     // an old later message of a GitHub run: the run's `hook` is the first trigger, not this delivery
     let mut meta = meta();
     meta.hook = Some(orch_core::HookOrigin {
+        limit_key: None,
         repository: "o/r".to_owned(),
         number: Some(5),
         event: orch_core::HookEvent::Issue,

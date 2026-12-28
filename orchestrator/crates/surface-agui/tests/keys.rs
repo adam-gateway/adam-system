@@ -56,6 +56,10 @@ fn stamped(
 
 /// What `person` signs on `device` so that `key` may use `limit` a month.
 fn signed(key: &str, person: &str, device: &str, revision: u64) -> String {
+    signed_until(key, person, device, revision, now() + 90 * 86_400)
+}
+
+fn signed_until(key: &str, person: &str, device: &str, revision: u64, end: u64) -> String {
     let int = |n: u64| Cbor::Integer(n.into());
     let text = |t: &str| Cbor::Text(t.to_owned());
     let payload = Cbor::Array(vec![
@@ -64,7 +68,7 @@ fn signed(key: &str, person: &str, device: &str, revision: u64) -> String {
         text(person),
         text(device),
         int(revision),
-        int(now() + 90 * 86_400),
+        int(end),
         int(5_000_000),
         text("EUR"),
     ]);
@@ -100,7 +104,11 @@ impl Keys {
     }
 
     async fn sign(&self, who: Who<'_>, statement: &str) -> Resp {
-        let path = format!("/api/me/key-pledges/{KEY}");
+        self.sign_for(who, KEY, statement).await
+    }
+
+    async fn sign_for(&self, who: Who<'_>, key: &str, statement: &str) -> Resp {
+        let path = format!("/api/me/key-pledges/{key}");
         let body = json!({"statement": statement});
         self.call(who, "PUT", &path, Some(body)).await
     }
@@ -397,4 +405,27 @@ async fn only_the_persons_own_word_for_this_key_on_this_device_is_kept() {
     let older = signed(KEY, ANA, PHONE, now() - 5);
     let older = k.sign(ANAS_PHONE, &older).await;
     assert_eq!(code(&older), of(409, "stale_revision"));
+}
+
+#[tokio::test]
+async fn a_limit_for_unattended_work_holds_for_90_days_and_only_where_it_is_on() {
+    let k = Keys::start().await;
+    let when = orch_prompt_envelope::When::At(1_900_000_000);
+    let schedule = orch_prompt_envelope::schedule_pledge_id("plain", "news", when);
+    let signed = |key: &str, days: u64, revision: u64| {
+        signed_until(key, ANA, PHONE, revision, now() + days * 86_400)
+    };
+    // an API key's limit may run for a year, a schedule's may not
+    let year = signed(KEY, 360, 1);
+    assert_eq!(k.sign(ANAS_PHONE, &year).await.status, 200);
+    let year = signed(&schedule, 92, 1);
+    let refused = k.sign_for(ANAS_PHONE, &schedule, &year).await;
+    assert_eq!(code(&refused), of(422, "bad_statement"));
+    let kept = signed(&schedule, 90, 1);
+    let kept = k.sign_for(ANAS_PHONE, &schedule, &kept).await;
+    assert_eq!(kept.status, 200, "{:?}", kept.json());
+    // the harness switches schedules on, and GitHub events not
+    let app = orch_prompt_envelope::github_pledge_id("hk_1");
+    let refused = k.sign_for(ANAS_PHONE, &app, &signed(&app, 90, 1)).await;
+    assert_eq!(code(&refused), of(404, "key_pledges_off"));
 }

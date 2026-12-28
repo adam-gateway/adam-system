@@ -85,6 +85,11 @@ impl KeyPledges for MemoryKeyPledges {
         }))
     }
 
+    async fn remove(&self, owner: &UserId, key: &EdgeKeyId) -> Result<bool, KeyPledgesError> {
+        let at = (owner.clone(), key.clone());
+        Ok(self.up()?.with(|state| state.rows.remove(&at).is_some()))
+    }
+
     async fn erase_person(&self, person: &UserId) -> Result<u64, KeyPledgesError> {
         Ok(self.up()?.with(|state| {
             let before = state.rows.len();

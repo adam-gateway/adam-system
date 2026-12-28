@@ -91,6 +91,16 @@ pub trait KeyPledges: Send + Sync + 'static {
         owner: &UserId,
     ) -> impl Future<Output = Result<Vec<KeptKeyPledge>, KeyPledgesError>> + Send;
 
+    /// Deletes the pledge of `key`; whether there was one. Idempotent.
+    ///
+    /// # Errors
+    /// [`KeyPledgesError::Unavailable`].
+    fn remove(
+        &self,
+        owner: &UserId,
+        key: &EdgeKeyId,
+    ) -> impl Future<Output = Result<bool, KeyPledgesError>> + Send;
+
     /// Deletes every pledge of `person`; how many. Idempotent.
     ///
     /// # Errors

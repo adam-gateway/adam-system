@@ -41,6 +41,6 @@ mod service;
 
 pub use error::{ScheduleError, schedule_store_error};
 pub use firing::firing_thread;
-pub use host::ScheduleHost;
+pub use host::{ScheduleHost, Signed};
 pub use requests::{NewSchedule, TimetableInput};
 pub use service::ScheduleService;
