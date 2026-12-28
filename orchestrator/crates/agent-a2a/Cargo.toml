@@ -22,6 +22,7 @@ adam-a2a = { workspace = true, features = ["client"] }
 # the adam-rs pin.
 cratestack = { package = "cratestack-client", version = "=0.25.0", default-features = false, features = ["cbor-field-paths", "codec-json", "decimal-rust-decimal"] }
 serde.workspace = true
+minicbor-serde.workspace = true
 secrecy.workspace = true
 a2a-lf.workspace = true
 a2a-client-lf.workspace = true
