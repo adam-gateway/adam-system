@@ -1,5 +1,29 @@
 # Changelog
 
+## [0.70.0](https://github.com/vymalo/another-agentic-system/compare/v0.69.0...v0.70.0) (2026-12-28)
+
+
+### Features
+
+* **api:** a file sent in parts is joined with joinFile ([#1433](https://github.com/vymalo/another-agentic-system/issues/1433)) ([9ad5f87](https://github.com/vymalo/another-agentic-system/commit/9ad5f87ac12477333a79cbc4d934b705baf2074e))
+* **chart:** people can add tool servers of their own ([#1436](https://github.com/vymalo/another-agentic-system/issues/1436)) ([02d8f22](https://github.com/vymalo/another-agentic-system/commit/02d8f22d5524522ec3c48e82e10cce5b710c43c8))
+
+
+### Bug Fixes
+
+* **projects:** an older Kombi's refusal no longer asks its owner to save it ([#1434](https://github.com/vymalo/another-agentic-system/issues/1434)) ([2f26d6b](https://github.com/vymalo/another-agentic-system/commit/2f26d6b3fdb4dbee31e54f3768594aee853d1ca6))
+* **web:** the mock knows joinFile, and main's checks can pass again ([#1435](https://github.com/vymalo/another-agentic-system/issues/1435)) ([1660446](https://github.com/vymalo/another-agentic-system/commit/1660446d4486a27d607a9a62bcb6cfa7b4d39d1d))
+
+
+### Continuous Integration
+
+* on main, a newer commit's extra checks replace the older ones ([#1431](https://github.com/vymalo/another-agentic-system/issues/1431)) ([5a38520](https://github.com/vymalo/another-agentic-system/commit/5a38520514cebf223fd1363f6fa5b006228c776a))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-2f26d6b ([b9f8d6c](https://github.com/vymalo/another-agentic-system/commit/b9f8d6c27c5b79346a5a40e13af38a40cd7c4c94))
+
 ## [0.69.0](https://github.com/vymalo/another-agentic-system/compare/v0.68.0...v0.69.0) (2026-12-27)
 
 
