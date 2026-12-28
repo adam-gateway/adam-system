@@ -717,7 +717,6 @@ impl<P: Ports> App<P> {
     /// is [`AccountRefusal::Busy`]. Returns how many threads went and how many of them have files the
     /// purge sweep still has to erase.
     pub(super) async fn erase_all_threads(&self, owner: &UserId) -> Result<(u64, u64), AppError> {
-        let store = self.ports.store();
         let mut erased = 0_u64;
         let mut pending = 0_u64;
         // only a read that lost to another writer spends an attempt: a long account takes many rounds
