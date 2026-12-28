@@ -2978,7 +2978,8 @@ export function createMockServer(options: MockOptions = {}): http.Server {
 
     if (path === "/api/threads" && method === "GET") return listThreads(req, res, url);
     if (path === "/api/thread-changes" && method === "GET") return listThreadChanges(req, res);
-    if (path === "/api/thread-changes/removed" && method === "POST") return checkRemovedThreads(req, res);
+    if (path === "/api/thread-changes/removed" && method === "POST")
+      return checkRemovedThreads(req, res);
     if (path === "/api/hook-threads" && method === "GET") return listHookThreads(req, res);
     if (path === "/api/search/threads" && method === "POST") return searchThreadsRoute(req, res);
 
