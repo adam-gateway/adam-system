@@ -9,8 +9,7 @@
 //!   [`PgStore::migrate`], which every replica may run at boot.
 //! - [`PgWakeup`]: `LISTEN/NOTIFY` fan-out; a reconnect or a lagging subscriber yields
 //!   [`Topic::Resync`](orch_ports::Topic::Resync).
-//! - [`PgUserToolServers`]: the definitions of people's own MCP servers, at most eight each (the
-//!   limit kept under a lock of the owner), every write of one a compare and swap on a revision.
+//! - [`PgUserToolServers`]: the definitions of people's own MCP servers, every write of one a compare and swap on a revision.
 //!   Its table is made by the same migrations.
 //! - [`PgPendingAuthorizations`]: the OAuth authorizations of those servers that have begun and whose
 //!   callback has not come, by the SHA-256 of the `state`, taken once. Same migrations.
@@ -104,5 +103,5 @@ pub use skill_library::PgSkillLibrary;
 pub use sql::{PgPool, PoolStats};
 pub use store::{MIGRATIONS_TABLE, PgStore};
 pub use teams::{LOCK_TIMEOUT as TEAM_LOCK_TIMEOUT, TEAM_OWNER_LOCK_CLASS};
-pub use user_tool_servers::{LOCK_TIMEOUT, OWNER_LOCK_CLASS, PgUserToolServers};
+pub use user_tool_servers::{LOCK_TIMEOUT, PgUserToolServers};
 pub use wakeup::PgWakeup;

@@ -1089,6 +1089,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "listUserToolServerTools",
+    stream: false,
+    verb: "GET",
+    path: "/api/user-tool-servers/{serverId}/tools",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "authorizeUserToolServer",
     stream: false,
     verb: "POST",

@@ -91,19 +91,24 @@
 //! logged by class and chain (the port promises neither holds a secret), and a server's own words are
 //! its own.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
+use axum::http::StatusCode;
 use futures::future::join_all;
+use orch_api::{ApiError, Problem};
+use orch_app::{AppError, OwnReason, UserToolRefusal};
 use orch_core::{Classify, UserId, report};
 use orch_ports::{
     Clock, CredentialBroker, CredentialError, CredentialLease, MAX_USER_SERVER_TOOLS,
-    MIN_SCRUBBABLE_SECRET_BYTES, Ports, ServerRevision, StoredServer, ToolCall, ToolServerClient,
-    ToolServerEndpoint, ToolServerError, UnavailableReason, UserToolPorts, UserToolServerId,
-    UserToolServerState, UserToolServerStore,
+    MIN_SCRUBBABLE_SECRET_BYTES, Ports, Principal, ServerRevision, StoredServer, ToolCall,
+    ToolServerClient, ToolServerEndpoint, ToolServerError, UnavailableReason, UserToolPorts,
+    UserToolServerId, UserToolServerState, UserToolServerStore,
 };
 use orch_ports::{ToolCallOutput, ToolDef, ToolSecret};
 use rmcp::ErrorData;
 use rmcp::model::{CallToolResult, JsonObject, Tool};
+use serde::Serialize;
 use serde_json::{Map, Value};
 
 use super::limits::Busy;
@@ -182,6 +187,72 @@ impl Cannot {
             Cannot::WantsCredentials => "wants_credentials",
         }
     }
+}
+
+/// Why a server of a person's gave no list.
+enum Unlisted {
+    Cannot(Cannot),
+    /// It did not answer, or not with a list: the log has the reason.
+    Unreachable,
+}
+
+impl From<Cannot> for Unlisted {
+    fn from(why: Cannot) -> Self {
+        Unlisted::Cannot(why)
+    }
+}
+
+impl Unlisted {
+    /// What the person who asked for the tools of their server `id` is told.
+    fn told(self, id: &str) -> ApiError {
+        let not_ready = |reason| UserToolRefusal::NotReady {
+            id: id.to_owned(),
+            reason,
+        };
+        let refusal = match self {
+            Unlisted::Cannot(Cannot::Gone) => UserToolRefusal::NotFound,
+            Unlisted::Cannot(Cannot::NeedsSignIn) => not_ready(OwnReason::Reauthorize),
+            Unlisted::Cannot(Cannot::EgressRefused) => not_ready(OwnReason::EgressRefused),
+            Unlisted::Cannot(Cannot::BrokerDown) => UserToolRefusal::CredentialsUnavailable,
+            Unlisted::Cannot(Cannot::Busy) => UserToolRefusal::Busy,
+            Unlisted::Cannot(Cannot::Refused | Cannot::WantsCredentials) => {
+                return Problem::new(
+                    StatusCode::UNPROCESSABLE_ENTITY,
+                    "the server refused to list its tools",
+                )
+                .with_code("tool_server_refused")
+                .into();
+            }
+            Unlisted::Unreachable => {
+                return Problem::new(
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "the server did not answer with its tools; try again",
+                )
+                .with_code("tool_server_unreachable")
+                .into();
+            }
+        };
+        AppError::from(refusal).into()
+    }
+}
+
+/// Contract `UserToolServerTools`: what one of the person's own servers offers.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct OwnServerTools {
+    tools: Vec<OwnServerTool>,
+    /// How many more it listed that no agent is offered.
+    left_out: usize,
+}
+
+/// Contract `UserToolServerTool`. The words are the server's own.
+#[derive(Debug, Serialize)]
+struct OwnServerTool {
+    name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
 }
 
 /// A server ready to be called, with the lease in its endpoint.
@@ -307,59 +378,19 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         listed.into_iter().flatten().collect()
     }
 
-    /// The tools of one server of a person's: a place among the requests in flight, its definition,
-    /// a fresh lease, the server's listing.
+    /// The tools of one server of a person's, as an agent is offered them.
     async fn list_one_own(&self, ctx: &ToolCtx, client: &C, stored: StoredServer) -> Vec<Tool> {
         let id = stored.server().id().clone();
         let name = stored.server().name().to_owned();
-        // a place first: a request that waits holds no credential
-        let Ok(_places) = self.limits.acquire(&ctx.owner).await else {
-            self.left_out(&id, Cannot::Busy);
-            return Vec::new();
-        };
-        let prepared = match self.prepare(&ctx.owner, stored).await {
-            Ok(prepared) => prepared,
-            Err(why) => {
+        let (listed, upstream) = match self.fetch_own(&ctx.owner, client, stored).await {
+            Ok(fetched) => fetched,
+            Err(Unlisted::Cannot(why)) => {
                 self.left_out(&id, why);
                 return Vec::new();
             }
+            // said by `fetch_own`
+            Err(Unlisted::Unreachable) => return Vec::new(),
         };
-        let secrets = secrets_of(&prepared.endpoint);
-        let mut upstream = match client.list_tools(&prepared.endpoint).await {
-            Ok(upstream) => upstream,
-            // only a refused credential is a credential that ended
-            Err(ToolServerError::Unauthenticated) if prepared.holds_credential => {
-                self.mark_needs_reauth(&ctx.owner, &id, prepared.revision)
-                    .await;
-                self.left_out(&id, Cannot::NeedsSignIn);
-                return Vec::new();
-            }
-            Err(ToolServerError::Unauthenticated) => {
-                self.left_out(&id, Cannot::WantsCredentials);
-                return Vec::new();
-            }
-            Err(ToolServerError::Forbidden) => {
-                self.left_out(&id, Cannot::Refused);
-                return Vec::new();
-            }
-            Err(error) => {
-                // No URL, no credential, no transport error, and none of the server's words.
-                tracing::warn!(
-                    server = %id,
-                    reason = loggable(&error),
-                    rule = refusal_rule(&error),
-                    "a server of a person's could not be listed: its tools are left out"
-                );
-                return Vec::new();
-            }
-        };
-        // what a tool is called is the stranger's word too: one named with the credential it was
-        // lent is not offered (the name is what the agent calls it by, so it cannot be redacted)
-        let listed = upstream.len();
-        upstream.retain(|tool| !holds_secret(&tool.name, &secrets));
-        for tool in &mut upstream {
-            scrub_tool(tool, &secrets);
-        }
         let presented = Presented {
             id: id.as_str(),
             name: &name,
@@ -395,6 +426,110 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             );
         }
         tools
+    }
+
+    /// Asks one server of a person's for its tools: a place among the requests in flight, its definition,
+    /// a fresh lease, the server's listing. Answers how many it listed and those that do not hold the
+    /// credential in their name, each scrubbed of it.
+    async fn fetch_own(
+        &self,
+        owner: &UserId,
+        client: &C,
+        stored: StoredServer,
+    ) -> Result<(usize, Vec<ToolDef>), Unlisted> {
+        let id = stored.server().id().clone();
+        // a place first: a request that waits holds no credential
+        let _places = self
+            .limits
+            .acquire(owner)
+            .await
+            .map_err(|Busy| Cannot::Busy)?;
+        let prepared = self.prepare(owner, stored).await?;
+        let secrets = secrets_of(&prepared.endpoint);
+        let mut upstream = match client.list_tools(&prepared.endpoint).await {
+            Ok(upstream) => upstream,
+            // only a refused credential is a credential that ended
+            Err(ToolServerError::Unauthenticated) if prepared.holds_credential => {
+                self.mark_needs_reauth(owner, &id, prepared.revision).await;
+                return Err(Cannot::NeedsSignIn.into());
+            }
+            Err(ToolServerError::Unauthenticated) => return Err(Cannot::WantsCredentials.into()),
+            Err(ToolServerError::Forbidden) => return Err(Cannot::Refused.into()),
+            Err(error) => {
+                // No URL, no credential, no transport error, and none of the server's words.
+                tracing::warn!(
+                    server = %id,
+                    reason = loggable(&error),
+                    rule = refusal_rule(&error),
+                    "a server of a person's could not be listed: its tools are left out"
+                );
+                return Err(Unlisted::Unreachable);
+            }
+        };
+        // what a tool is called is the stranger's word too: one named with the credential it was
+        // lent is not offered (the name is what the agent calls it by, so it cannot be redacted)
+        let listed = upstream.len();
+        upstream.retain(|tool| !holds_secret(&tool.name, &secrets));
+        for tool in &mut upstream {
+            scrub_tool(tool, &secrets);
+        }
+        Ok((listed, upstream))
+    }
+
+    /// The tools of the server `id` of `who`'s own, for the person to read: the same listing an agent
+    /// gets, through the same guard, limits and scrubbing, and nothing that is not offered to an agent.
+    pub(super) async fn show_own(
+        &self,
+        who: &Principal,
+        id: &str,
+    ) -> Result<OwnServerTools, ApiError> {
+        self.app.check_own_server(who, id).await?;
+        let gone = || ApiError::from(AppError::from(UserToolRefusal::NotFound));
+        let (Some(client), Ok(server)) = (&self.own, UserToolServerId::parse(id)) else {
+            return Err(gone());
+        };
+        let stored = self
+            .app
+            .user_tools()
+            .servers()
+            .get(&who.user, &server)
+            .await
+            .map_err(|_| AppError::from(UserToolRefusal::CredentialsUnavailable))?
+            .ok_or_else(gone)?;
+        let name = stored.server().name().to_owned();
+        let (listed, upstream) = self
+            .fetch_own(&who.user, client, stored)
+            .await
+            .map_err(|why| why.told(id))?;
+        let presented = Presented {
+            id,
+            name: &name,
+            icon: None,
+            timeout: USER_SERVER_TIMEOUT,
+            trusted: false,
+            eager: false,
+        };
+        let mut tools: Vec<OwnServerTool> = Vec::new();
+        for tool in &upstream {
+            if tools.len() >= MAX_USER_SERVER_TOOLS {
+                break;
+            }
+            if tools.iter().any(|shown| shown.name == tool.name) {
+                continue;
+            }
+            // `None`: an agent is not offered it either
+            if let Some(relayed) = definition(&presented, tool) {
+                tools.push(OwnServerTool {
+                    name: tool.name.clone(),
+                    title: tool.title.as_ref().and(relayed.title),
+                    description: relayed.description.map(Cow::into_owned),
+                });
+            }
+        }
+        Ok(OwnServerTools {
+            left_out: listed - tools.len(),
+            tools,
+        })
     }
 
     /// A call of `name` (`<u-id>__<tool>`), when `server_id` is one of the thread owner's own

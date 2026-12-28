@@ -21,7 +21,7 @@ use orch_ports::{
     MAX_PROMPTS, PromptScope, PromptStore, PromptStoreError, PromptViewer, StoredPrompt,
 };
 use orch_store_postgres::{
-    OWNER_LOCK_CLASS, PROMPT_LOCK_TIMEOUT, PROMPT_OWNER_LOCK_CLASS, PgStore, prompt_list_sql,
+    PROMPT_LOCK_TIMEOUT, PROMPT_OWNER_LOCK_CLASS, PgStore, TEAM_OWNER_LOCK_CLASS, prompt_list_sql,
 };
 use support::TestDb;
 use uuid::Uuid;
@@ -219,17 +219,17 @@ async fn an_insert_waits_for_the_lock_of_its_owner_and_counts_after_it() {
     );
 }
 
-/// The lock is in a key space of its own: the tool servers' lock of the same owner does not block a
+/// The lock is in a key space of its own: the teams' lock of the same owner does not block a
 /// prompt insert.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn the_tool_servers_lock_of_the_same_owner_does_not_block_a_prompt() {
+async fn the_team_lock_of_the_same_owner_does_not_block_a_prompt() {
     let Some(db) = TestDb::new().await else {
         return;
     };
     let store = db.store().await;
     let holder = db.pool("holder", 2).await;
     let alice = owner("alice");
-    let tx = hold_lock(&holder, OWNER_LOCK_CLASS, &alice).await;
+    let tx = hold_lock(&holder, TEAM_OWNER_LOCK_CLASS, &alice).await;
     let started = Instant::now();
     save(&store, &alice, &prompt("free", &[])).await;
     assert!(

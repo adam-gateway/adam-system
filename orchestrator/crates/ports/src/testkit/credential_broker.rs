@@ -1675,13 +1675,10 @@ pub async fn a_callback_without_iss_is_refused_when_the_server_advertised_it<F: 
     .await;
 }
 
-/// A server that did not advertise the parameter and whose callback has an `iss` anyway is refused
-/// (RFC 9207, section 2.4: "SHOULD discard"; this broker does not relax it), spending nothing.
-pub async fn a_callback_with_iss_is_refused_when_the_server_did_not_advertise_it<
-    F: BrokerFixture,
->(
-    f: F,
-) {
+/// A server that did not advertise the parameter and whose callback has an `iss` anyway is held to it
+/// (RFC 9207, section 2.4 leaves it to the client's policy): another issuer is refused, spending nothing,
+/// and the one the flow began with completes it.
+pub async fn an_iss_the_server_did_not_advertise_must_still_be_the_issuer<F: BrokerFixture>(f: F) {
     within(async {
         f.set_iss_parameter(IssParameter::SentNotAdvertised);
         let owner = owner();
@@ -1696,16 +1693,22 @@ pub async fn a_callback_with_iss_is_refused_when_the_server_did_not_advertise_it
                 server.id(),
                 &start.state,
                 &consent.code,
-                consent.iss.as_deref(),
+                Some("https://another-issuer.example"),
             )
             .await;
-        assert_unknown(result, "an iss from a server that did not advertise it");
+        assert_unknown(result, "an iss that is not the issuer");
         assert_eq!(f.requests().code_exchanges, 0, "the code was spent");
 
         f.broker()
-            .complete_oauth(&owner, server.id(), &start.state, &consent.code, None)
+            .complete_oauth(
+                &owner,
+                server.id(),
+                &start.state,
+                &consent.code,
+                consent.iss.as_deref(),
+            )
             .await
-            .expect("nothing was spent");
+            .expect("the issuer the flow began with");
     })
     .await;
 }

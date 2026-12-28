@@ -322,6 +322,7 @@ trait Erased: Send + Sync {
         who: &'a Principal,
         stamp: Option<&'a str>,
         form: &'a CloudAgentForm,
+        own_servers: &'a BTreeSet<String>,
         draw: CloudAgentDraw,
     ) -> BoxFuture<'a, Result<CloudAgentView, AppError>>;
 
@@ -338,7 +339,13 @@ trait Erased: Send + Sync {
         who: &'a Principal,
         id: &'a str,
         form: &'a CloudAgentForm,
+        own_servers: &'a BTreeSet<String>,
     ) -> BoxFuture<'a, Result<CloudAgentView, AppError>>;
+
+    fn tool_servers_of<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<BTreeSet<String>, AppError>>;
 
     fn offer(&self) -> CloudAgentOfferView;
 
@@ -407,7 +414,24 @@ impl CloudAgentService {
         form: &CloudAgentForm,
         draw: CloudAgentDraw,
     ) -> Result<CloudAgentView, AppError> {
-        self.inner.create(who, stamp, form, draw).await
+        self.create_with(who, stamp, form, &BTreeSet::new(), draw)
+            .await
+    }
+
+    /// [`create`](Self::create) for a person whose own tool servers are `own_servers`, by id: the form
+    /// may name them beside the deployment's.
+    ///
+    /// # Errors
+    /// As [`create`](Self::create).
+    pub async fn create_with(
+        &self,
+        who: &Principal,
+        stamp: Option<&str>,
+        form: &CloudAgentForm,
+        own_servers: &BTreeSet<String>,
+        draw: CloudAgentDraw,
+    ) -> Result<CloudAgentView, AppError> {
+        self.inner.create(who, stamp, form, own_servers, draw).await
     }
 
     /// The agents of `who`, oldest first, with the platform's state of each.
@@ -430,7 +454,30 @@ impl CloudAgentService {
         id: &str,
         form: &CloudAgentForm,
     ) -> Result<CloudAgentView, AppError> {
-        self.inner.update(who, id, form).await
+        self.update_with(who, id, form, &BTreeSet::new()).await
+    }
+
+    /// [`update`](Self::update) for a person whose own tool servers are `own_servers`, by id.
+    ///
+    /// # Errors
+    /// As [`update`](Self::update).
+    pub async fn update_with(
+        &self,
+        who: &Principal,
+        id: &str,
+        form: &CloudAgentForm,
+        own_servers: &BTreeSet<String>,
+    ) -> Result<CloudAgentView, AppError> {
+        self.inner.update(who, id, form, own_servers).await
+    }
+
+    /// The tool servers the form of the cloud agent `id` names, whoever asks; none for an id that is no
+    /// cloud agent. What the person who talks to it may use of them is the caller's to decide.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn tool_servers_of(&self, id: &str) -> Result<BTreeSet<String>, AppError> {
+        self.inner.tool_servers_of(id).await
     }
 
     /// What the deployment offers a form: a read of the configuration.
@@ -550,9 +597,10 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         who: &Principal,
         stamp: Option<&str>,
         form: &CloudAgentForm,
+        own_servers: &BTreeSet<String>,
         draw: CloudAgentDraw,
     ) -> Result<CloudAgentView, AppError> {
-        self.check(who, form).await?;
+        self.check(who, form, own_servers).await?;
         // the row keeps no field that holds its default
         let form = &form.clone().normalized();
         let owner = Provisioning::owner_of(&who.user);
@@ -707,13 +755,14 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
         who: &Principal,
         id: &str,
         form: &CloudAgentForm,
+        own_servers: &BTreeSet<String>,
     ) -> Result<CloudAgentView, AppError> {
         let owner = Provisioning::owner_of(&who.user);
         let id = CloudAgentId::parse(id)
             .ok()
             .filter(|id| id.owner() == owner.as_str())
             .ok_or(CloudAgentRefusal::NotFound)?;
-        self.check(who, form).await?;
+        self.check(who, form, own_servers).await?;
         let _lock = self
             .store
             .lock(&who.user, self.settings.lock_wait)
@@ -779,9 +828,16 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
 
     /// The form against the offer, once. A form that names an `own.` model passes for the person whose ready
     /// key unlocks it; for anyone else, or for a key that is gone, the issue is `own_key_missing`.
-    async fn check(&self, who: &Principal, form: &CloudAgentForm) -> Result<(), AppError> {
+    async fn check(
+        &self,
+        who: &Principal,
+        form: &CloudAgentForm,
+        own_servers: &BTreeSet<String>,
+    ) -> Result<(), AppError> {
+        let mut offer = self.settings.offer.clone();
+        offer.tool_servers.extend(own_servers.iter().cloned());
         if !is_own_model(&form.model) {
-            return check_form(form, &self.settings.offer)
+            return check_form(form, &offer)
                 .map_err(|issues| CloudAgentRefusal::Invalid(issues).into());
         }
         let unlocked = match &self.settings.own_models {
@@ -789,12 +845,11 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             None => false,
         };
         if unlocked {
-            let mut offer = self.settings.offer.clone();
             offer.models.insert(form.model.clone());
             return check_form(form, &offer)
                 .map_err(|issues| CloudAgentRefusal::Invalid(issues).into());
         }
-        match check_form(form, &self.settings.offer) {
+        match check_form(form, &offer) {
             Ok(()) => Ok(()),
             Err(mut issues) => {
                 for issue in &mut issues {
@@ -817,6 +872,14 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Service<S, C, T> {
             .await
             .map_err(store_error)?
             .map(|(owner, form)| (owner, form.model)))
+    }
+
+    async fn tool_servers_of(&self, id: &str) -> Result<BTreeSet<String>, AppError> {
+        let Ok(id) = CloudAgentId::parse(id) else {
+            return Ok(BTreeSet::new());
+        };
+        let found = self.store.find(&id).await.map_err(store_error)?;
+        Ok(found.map(|(_, form)| form.tool_servers).unwrap_or_default())
     }
 
     async fn tool_bindings(&self, id: &str) -> Result<ToolBindings, AppError> {
@@ -906,9 +969,10 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         who: &'a Principal,
         stamp: Option<&'a str>,
         form: &'a CloudAgentForm,
+        own_servers: &'a BTreeSet<String>,
         draw: CloudAgentDraw,
     ) -> BoxFuture<'a, Result<CloudAgentView, AppError>> {
-        Box::pin(Service::create(self, who, stamp, form, draw))
+        Box::pin(Service::create(self, who, stamp, form, own_servers, draw))
     }
 
     fn list<'a>(
@@ -931,8 +995,16 @@ impl<S: CloudAgentStore, C: CloudAgents, T: TierSource> Erased for Service<S, C,
         who: &'a Principal,
         id: &'a str,
         form: &'a CloudAgentForm,
+        own_servers: &'a BTreeSet<String>,
     ) -> BoxFuture<'a, Result<CloudAgentView, AppError>> {
-        Box::pin(Service::update(self, who, id, form))
+        Box::pin(Service::update(self, who, id, form, own_servers))
+    }
+
+    fn tool_servers_of<'a>(
+        &'a self,
+        id: &'a str,
+    ) -> BoxFuture<'a, Result<BTreeSet<String>, AppError>> {
+        Box::pin(Service::tool_servers_of(self, id))
     }
 
     fn kombi_of<'a>(

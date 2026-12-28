@@ -321,17 +321,20 @@ impl PendingFlow {
     /// | yes | equal to the issuer | accepted |
     /// | yes | another | `mismatch` |
     /// | yes | none | `missing` |
-    /// | no | one | `unexpected` |
+    /// | no | equal to the issuer | accepted |
+    /// | no | another | `mismatch` |
     /// | no | none | accepted |
+    ///
+    /// RFC 9207 leaves an `iss` that was not advertised to the client's policy. Ours: servers in use send it
+    /// and do not advertise it, and one that names the issuer the flow began with is what the check wants.
     ///
     /// The comparison is `==` on the strings: RFC 9207 asks for simple string comparison
     /// (RFC 3986, section 6.2.1), and a lookalike issuer is a different issuer.
     pub(crate) fn check_issuer(&self, iss: Option<&str>) -> Result<(), &'static str> {
         match (self.iss_advertised, iss) {
-            (true, Some(iss)) if iss == self.issuer => Ok(()),
-            (true, Some(_)) => Err("mismatch"),
+            (_, Some(iss)) if iss == self.issuer => Ok(()),
+            (_, Some(_)) => Err("mismatch"),
             (true, None) => Err("missing"),
-            (false, Some(_)) => Err("unexpected"),
             (false, None) => Ok(()),
         }
     }
@@ -380,8 +383,12 @@ mod tests {
 
         let silent = flow(false);
         assert_eq!(silent.check_issuer(None), Ok(()));
-        assert_eq!(silent.check_issuer(Some(issuer)), Err("unexpected"));
-        assert_eq!(silent.check_issuer(Some("")), Err("unexpected"));
+        assert_eq!(silent.check_issuer(Some(issuer)), Ok(()));
+        assert_eq!(silent.check_issuer(Some("")), Err("mismatch"));
+        assert_eq!(
+            silent.check_issuer(Some("https://evil.example")),
+            Err("mismatch")
+        );
     }
 
     fn grant() -> OAuthGrant {

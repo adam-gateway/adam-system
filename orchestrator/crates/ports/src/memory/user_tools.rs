@@ -9,8 +9,8 @@ use std::sync::Arc;
 use orch_core::UserId;
 
 use crate::{
-    MAX_USER_TOOL_SERVERS, ServerRevision, StoredServer, UserToolServer, UserToolServerId,
-    UserToolServerState, UserToolServerStore, UserToolServerStoreError,
+    ServerRevision, StoredServer, UserToolServer, UserToolServerId, UserToolServerState,
+    UserToolServerStore, UserToolServerStoreError,
 };
 
 #[derive(Debug, Default)]
@@ -80,12 +80,6 @@ impl UserToolServerStore for MemoryUserToolServers {
             let key = (owner.clone(), server.id().clone());
             if state.servers.contains_key(&key) {
                 return Err(UserToolServerStoreError::Exists);
-            }
-            let held = state.servers.keys().filter(|(o, _)| o == owner).count();
-            if held >= MAX_USER_TOOL_SERVERS {
-                return Err(UserToolServerStoreError::TooMany {
-                    limit: MAX_USER_TOOL_SERVERS,
-                });
             }
             let revision = state.next_revision();
             state

@@ -654,7 +654,6 @@ mod tests {
             AppError::blocked("session_closed", "closed"),
             AppError::UserTool(UserToolRefusal::Off),
             AppError::UserTool(UserToolRefusal::NotFound),
-            AppError::UserTool(UserToolRefusal::TooMany { limit: 8 }),
             AppError::UserTool(UserToolRefusal::StaleRevision),
             AppError::UserTool(UserToolRefusal::NoCredentials),
             AppError::UserTool(UserToolRefusal::UrlRefused {

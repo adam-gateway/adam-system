@@ -54,7 +54,7 @@ use orch_app::{
     AddUserToolServer, AppError, EditUserToolServer, OwnServers, OwnToolServer,
     StartedAuthorization, UserToolRefusal,
 };
-use orch_ports::{MAX_USER_TOOL_SERVERS, Ports, Principal, ServerRevision, ToolSecret, UserAuth};
+use orch_ports::{Ports, Principal, ServerRevision, ToolSecret, UserAuth};
 use serde::Serialize;
 use serde_json::{Map, Value};
 
@@ -67,6 +67,10 @@ type ApiResult<T> = Result<T, ApiError>;
 /// The largest body of these routes: a secret of 4 KiB, a URL of 2 KiB, 32 scopes of 128 bytes and
 /// the rest, with room.
 const MAX_BODY_BYTES: usize = 32 * 1024;
+
+/// `limit` of the list. Nothing holds a person to it: it stays for clients made when there was a limit of
+/// eight, which cannot read a list without it, write "2 of `limit`" and offer no more once it is reached.
+const LIMIT_FOR_OLD_CLIENTS: i32 = 1000;
 
 const ADD_MEMBERS: &str = "`name`, `url`, `auth` and `secret`";
 const EDIT_MEMBERS: &str = "`name`, `url`, `auth`, `secret` and `revision`";
@@ -364,7 +368,7 @@ impl<'a> UserToolServerView<'a> {
 #[serde(rename_all = "camelCase")]
 struct ListView<'a> {
     servers: Vec<UserToolServerView<'a>>,
-    limit: usize,
+    limit: i32,
     kinds: &'static [&'static str],
     #[serde(skip_serializing_if = "Option::is_none")]
     error: Option<ListError>,
@@ -393,7 +397,7 @@ fn no_store(status: StatusCode, body: impl Serialize) -> Response {
 ///
 /// 400 for a body or a value that cannot be used (and for a URL the egress guard refuses, with
 /// `code: url_refused` and the guard's public reason), 403 without `tools.user.add`, 404 when the
-/// feature is off, 409 `too_many_servers` at the limit of eight, 422 `credentials_not_kept` when the
+/// feature is off, 422 `credentials_not_kept` when the
 /// deployment keeps no credentials and the server wants one, 503 `broker_down` (with `Retry-After`)
 /// when the broker cannot keep the secret now; nothing is left behind then.
 pub(crate) async fn create<P: Ports>(
@@ -412,7 +416,7 @@ pub(crate) async fn create<P: Ports>(
 }
 
 /// `GET /api/user-tool-servers` (`listUserToolServers`): the caller's own servers, sorted by name,
-/// each with `status` and `reason`, the limit, and the kinds this deployment accepts. Needs no
+/// each with `status` and `reason`, and the kinds this deployment accepts. Needs no
 /// permission beyond the access every route needs. When a definition of theirs does not read back,
 /// 200 with no servers and an `error` (`unreadable`): each server can still be deleted by its id.
 /// 404 when the feature is off.
@@ -425,7 +429,7 @@ pub(crate) async fn list<P: Ports>(
             StatusCode::OK,
             ListView {
                 servers: servers.iter().map(UserToolServerView::of).collect(),
-                limit: MAX_USER_TOOL_SERVERS,
+                limit: LIMIT_FOR_OLD_CLIENTS,
                 kinds: state.app.user_tool_kinds(),
                 error: None,
             },
@@ -434,7 +438,7 @@ pub(crate) async fn list<P: Ports>(
             StatusCode::OK,
             ListView {
                 servers: Vec::new(),
-                limit: MAX_USER_TOOL_SERVERS,
+                limit: LIMIT_FOR_OLD_CLIENTS,
                 kinds: state.app.user_tool_kinds(),
                 error: Some(ListError {
                     code: "unreadable",

@@ -26,9 +26,7 @@
 //! [`get`](UserToolServerStore::get), [`list`](UserToolServerStore::list),
 //! [`replace`](UserToolServerStore::replace), [`set_state`](UserToolServerStore::set_state) and
 //! [`delete`](UserToolServerStore::delete) by `(owner, id)`. Everything is the owner's: another
-//! person's definition is simply not there, for every call. At most [`MAX_USER_TOOL_SERVERS`] per
-//! owner, **enforced by the store** with [`UserToolServerStoreError::TooMany`], so every adapter
-//! refuses the same way.
+//! person's definition is simply not there, for every call. A person may hold as many as they add.
 //!
 //! Several writers touch one definition: the API (an edit, a delete), the broker (a state, a
 //! credential reference) and the relay (a state after a 401). A write that is an unconditional
@@ -49,9 +47,6 @@ use serde::{Deserialize, Serialize};
 use crate::credentials::CredentialRef;
 use crate::egress::{EgressTarget, MAX_URL_BYTES};
 use crate::tools::{ToolSecret, is_reserved_header};
-
-/// The most servers one person holds: 8 (ADR 0046). The existing 16 attached to one thread stand.
-pub const MAX_USER_TOOL_SERVERS: usize = 8;
 
 /// The most characters of a server's name.
 pub const MAX_NAME_CHARS: usize = 80;
@@ -123,8 +118,8 @@ impl Classify for DefinitionError {
 ///
 /// The `u-` is what tells it from a deployment's `toolServers[].id`, which the configuration
 /// refuses to start with `u-` when the feature is on, so the two never collide in the relayed name
-/// `<id>__<tool>`. Ten characters of 36 are about 51 bits: a person holds at most eight, so a
-/// collision among one person's ids is a matter of luck on the order of 10^-14, and the store is
+/// `<id>__<tool>`. Ten characters of 36 are about 51 bits: a
+/// collision among one person's hundred ids is a matter of luck on the order of 10^-12, and the store is
 /// keyed by `(owner, id)`, so another person's id never matters.
 #[derive(Clone, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -799,13 +794,6 @@ impl StoredServer {
 #[derive(Debug, thiserror::Error)]
 #[non_exhaustive]
 pub enum UserToolServerStoreError {
-    /// The owner already holds [`MAX_USER_TOOL_SERVERS`] and the definition is not one of them.
-    /// Nothing was written.
-    #[error("a person holds at most {limit} servers of their own")]
-    TooMany {
-        /// The limit.
-        limit: usize,
-    },
     /// [`insert`](UserToolServerStore::insert) of an id the owner already holds. Nothing was
     /// written.
     #[error("the person already has a server with that id")]
@@ -854,8 +842,7 @@ impl UserToolServerStoreError {
                     source: Some(source.into()),
                 }
             }
-            other @ (UserToolServerStoreError::TooMany { .. }
-            | UserToolServerStoreError::Exists
+            other @ (UserToolServerStoreError::Exists
             | UserToolServerStoreError::NotFound
             | UserToolServerStoreError::Conflict
             | UserToolServerStoreError::Corrupt(_)) => other,
@@ -866,9 +853,7 @@ impl UserToolServerStoreError {
 impl Classify for UserToolServerStoreError {
     fn class(&self) -> ErrorClass {
         match self {
-            UserToolServerStoreError::TooMany { .. } | UserToolServerStoreError::Exists => {
-                ErrorClass::Rejected
-            }
+            UserToolServerStoreError::Exists => ErrorClass::Rejected,
             UserToolServerStoreError::NotFound => ErrorClass::NotFound,
             UserToolServerStoreError::Conflict => ErrorClass::Conflict,
             UserToolServerStoreError::Unavailable { .. } => ErrorClass::Transient,
@@ -886,20 +871,9 @@ impl Classify for UserToolServerStoreError {
 ///
 /// # What an implementation owes
 ///
-/// - **The limit is the store's, and atomic.** [`insert`](Self::insert) refuses an owner's ninth
-///   ([`MAX_USER_TOOL_SERVERS`] is 8) with [`TooMany`](UserToolServerStoreError::TooMany), and
-///   writers that race for the last places never pass it. A count read and then an insert is not
-///   enough: two writers both count seven. A SQL adapter serializes the inserts of one owner, with a
-///   transaction-scoped advisory lock keyed by the owner or `SELECT … FOR UPDATE` on a row of the
-///   owner, then counts, then inserts. **On Postgres the advisory lock is the two-`int4` form, with a
-///   class of the adapter's own: `pg_advisory_xact_lock(class, hashtext(owner))`.** The one-`bigint`
-///   form `pg_advisory_xact_lock(hashtext(owner))` shares a key space with every other one-`bigint`
-///   lock of the database, and no number can promise to differ from another's: adam-rs, which shares
-///   the orchestrator's database under the feature `agent-local`, takes
-///   `pg_advisory_xact_lock(hashtext($1))` (`crates/adam-store-postgres/src/lib.rs`, at the revision
-///   the workspace pins), and a person's e-mail can hash to the number of its migration key. Postgres
-///   keeps the two forms apart, so the two-`int4` lock is structurally another lock. The testkit races
-///   sixteen adds for the last places, twenty times over.
+/// - **An id is added once.** Of writers that race to [`insert`](Self::insert) one id for one owner,
+///   one wins and the others are told [`Exists`](UserToolServerStoreError::Exists). There is no limit
+///   on how many servers an owner holds.
 /// - **Revisions are compare and swap.** Every write of a definition gives it a new
 ///   [`ServerRevision`] (never given twice for a key, even across a `delete`: see its docs), and
 ///   [`replace`](Self::replace) and [`set_state`](Self::set_state) write only when the stored
@@ -914,8 +888,7 @@ pub trait UserToolServerStore: Send + Sync + 'static {
     ///
     /// # Errors
     /// [`UserToolServerStoreError::Exists`] when the owner holds a definition with that id (use
-    /// [`replace`](Self::replace)); [`UserToolServerStoreError::TooMany`] when this would be the
-    /// owner's ninth; [`UserToolServerStoreError::Unavailable`] or
+    /// [`replace`](Self::replace)); [`UserToolServerStoreError::Unavailable`] or
     /// [`UserToolServerStoreError::Corrupt`] when the store fails.
     fn insert(
         &self,

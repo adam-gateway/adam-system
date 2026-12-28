@@ -930,22 +930,14 @@ async fn a_deployment_that_keeps_no_credentials_takes_only_servers_that_want_non
 }
 
 #[tokio::test]
-async fn the_ninth_server_is_refused_and_a_failed_add_does_not_cost_a_place() {
+async fn a_person_adds_as_many_as_they_like_and_a_failed_add_leaves_nothing() {
     let rig = Rig::full();
-    for n in 0..8 {
+    for n in 0..30 {
         rig.add(&alice(), none(&format!("s{n}"), URL)).await;
     }
-    let error = rig.try_add(&alice(), none("ninth", URL)).await.unwrap_err();
-    assert!(
-        is(&error, &UserToolRefusal::TooMany { limit: 8 }),
-        "{error:?}"
-    );
-    assert_eq!(error.class(), ErrorClass::Rejected);
-    assert_eq!(rig.listed(&alice()).await.len(), 8);
-    // another person has their own eight
-    rig.add(&bob(), none("mine", URL)).await;
+    assert_eq!(rig.listed(&alice()).await.len(), 30);
 
-    // a failed add: the broker cannot keep the key, and the place is given back
+    // a failed add: the broker cannot keep the key
     let rig = Rig::full();
     for n in 0..7 {
         rig.add(&alice(), none(&format!("s{n}"), URL)).await;

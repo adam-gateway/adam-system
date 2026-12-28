@@ -845,7 +845,7 @@ macro_rules! user_tool_server_store_conformance {
             a_stale_set_state_is_a_conflict_and_changes_nothing
             a_write_after_a_delete_is_not_found_and_brings_nothing_back
             revisions_are_new_with_every_write_and_never_given_twice
-            at_most_eight_servers_per_owner concurrent_inserts_never_pass_the_limit
+            there_is_no_limit_on_how_many_a_person_holds
             concurrent_inserts_of_one_id_have_one_winner
             concurrent_replaces_from_one_revision_have_one_winner
             a_replace_racing_a_delete_never_brings_the_server_back
@@ -1486,7 +1486,7 @@ macro_rules! credential_broker_conformance {
             a_callback_with_the_issuer_of_the_flow_completes_it
             a_callback_with_another_issuer_is_refused_and_spends_nothing
             a_callback_without_iss_is_refused_when_the_server_advertised_it
-            a_callback_with_iss_is_refused_when_the_server_did_not_advertise_it
+            an_iss_the_server_did_not_advertise_must_still_be_the_issuer
             a_server_that_takes_no_part_in_rfc_9207_is_served
             a_code_of_another_authorization_server_is_refused
             a_flow_is_for_the_definition_it_began_with

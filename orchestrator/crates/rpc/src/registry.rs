@@ -358,6 +358,7 @@ pub mod agents_table {
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;
         unary update_user_tool_server = "updateUserToolServer" Patch "/api/user-tool-servers/{serverId}" query [] headers [] body true;
         unary delete_user_tool_server = "deleteUserToolServer" Delete "/api/user-tool-servers/{serverId}" query ["revision"] headers [] body false;
+        unary list_user_tool_server_tools = "listUserToolServerTools" Get "/api/user-tool-servers/{serverId}/tools" query [] headers [] body false;
         unary authorize_user_tool_server = "authorizeUserToolServer" Post "/api/user-tool-servers/{serverId}/authorize" query [] headers [] body false;
     }
 }

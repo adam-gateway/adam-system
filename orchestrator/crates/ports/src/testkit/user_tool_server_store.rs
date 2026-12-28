@@ -18,8 +18,8 @@ use orch_core::{Classify, ErrorClass, UserId};
 use uuid::Uuid;
 
 use crate::{
-    CredentialRef, EgressPolicy, MAX_USER_TOOL_SERVERS, ServerRevision, UserAuth, UserToolServer,
-    UserToolServerId, UserToolServerState, UserToolServerStore, UserToolServerStoreError,
+    CredentialRef, EgressPolicy, ServerRevision, UserAuth, UserToolServer, UserToolServerId,
+    UserToolServerState, UserToolServerStore, UserToolServerStoreError,
 };
 
 /// How long a case may take before it fails.
@@ -251,27 +251,6 @@ pub async fn insert_of_an_id_that_exists_is_refused_and_changes_nothing<S: UserT
         assert_eq!(error.class(), ErrorClass::Rejected);
         let kept = store.get(&owner, first.id()).await.unwrap().unwrap();
         assert_eq!((kept.server(), kept.revision()), (&first, revision));
-
-        // at the limit it is still "exists", and writes nothing
-        for n in 1..MAX_USER_TOOL_SERVERS {
-            store.insert(&owner, &server(&id_of(n))).await.unwrap();
-        }
-        assert_eq!(
-            servers_of(&store, &owner).await.len(),
-            MAX_USER_TOOL_SERVERS
-        );
-        let error = store
-            .insert(&owner, &again)
-            .await
-            .expect_err("the id is taken");
-        assert!(
-            matches!(error, UserToolServerStoreError::Exists),
-            "{error:?}"
-        );
-        assert_eq!(
-            servers_of(&store, &owner).await.len(),
-            MAX_USER_TOOL_SERVERS
-        );
     })
     .await;
 }
@@ -544,102 +523,17 @@ pub async fn revisions_are_new_with_every_write_and_never_given_twice<S: UserToo
     .await;
 }
 
-/// A person holds at most [`MAX_USER_TOOL_SERVERS`]: the next one is refused (class `Rejected`) and
-/// writes nothing; replacing one at the limit is not adding; removing one makes room; another
-/// person's count is their own.
-pub async fn at_most_eight_servers_per_owner<S: UserToolServerStore>(store: S) {
+/// A person holds as many servers as they add: nothing refuses the hundredth, and all are listed.
+pub async fn there_is_no_limit_on_how_many_a_person_holds<S: UserToolServerStore>(store: S) {
     within(async {
-        assert_eq!(MAX_USER_TOOL_SERVERS, 8, "the limit is the ADR's");
-        let (owner, other) = (owner(), owner());
-        let mut revisions = Vec::new();
-        for n in 0..MAX_USER_TOOL_SERVERS {
-            revisions.push(
-                store
-                    .insert(&owner, &server(&id_of(n)))
-                    .await
-                    .unwrap_or_else(|e| panic!("server {n} is within the limit: {e}")),
-            );
+        let owner = owner();
+        for n in 0..100 {
+            store
+                .insert(&owner, &server(&id_of(n)))
+                .await
+                .unwrap_or_else(|e| panic!("server {n}: {e}"));
         }
-        let ninth = server(&id_of(MAX_USER_TOOL_SERVERS));
-        let error = store
-            .insert(&owner, &ninth)
-            .await
-            .expect_err("a ninth server is refused");
-        assert!(
-            matches!(error, UserToolServerStoreError::TooMany { limit: 8 }),
-            "{error:?}"
-        );
-        assert_eq!(error.class(), ErrorClass::Rejected);
-        assert!(store.get(&owner, ninth.id()).await.unwrap().is_none());
-        assert_eq!(
-            servers_of(&store, &owner).await.len(),
-            MAX_USER_TOOL_SERVERS
-        );
-
-        // an edit of one of the eight is not a ninth
-        let edit = server_with(&id_of(3), UserAuth::Bearer);
-        store
-            .replace(&owner, &edit, revisions[3])
-            .await
-            .expect("an edit at the limit");
-        assert_eq!(
-            servers_of(&store, &owner).await.len(),
-            MAX_USER_TOOL_SERVERS
-        );
-
-        // another person is unaffected, and the first can add again after a removal
-        store
-            .insert(&other, &ninth)
-            .await
-            .expect("another owner's count is their own");
-        store.delete(&owner, edit.id(), None).await.unwrap();
-        store
-            .insert(&owner, &ninth)
-            .await
-            .expect("room after a removal");
-        assert_eq!(
-            servers_of(&store, &owner).await.len(),
-            MAX_USER_TOOL_SERVERS
-        );
-    })
-    .await;
-}
-
-/// Writers that race for the last places never pass the limit: of sixteen concurrent adds, eight
-/// succeed and eight are refused for being too many. Run twenty times, each with an owner of its
-/// own, because a count that is read and then written passes the limit only when the writers
-/// interleave, which is not every time.
-pub async fn concurrent_inserts_never_pass_the_limit<S: UserToolServerStore>(store: S) {
-    within(async {
-        let store = Arc::new(store);
-        for round in 0..RACE_ROUNDS {
-            let owner = owner();
-            let tasks: Vec<_> = (0..2 * MAX_USER_TOOL_SERVERS)
-                .map(|n| {
-                    let store = Arc::clone(&store);
-                    let owner = owner.clone();
-                    tokio::spawn(async move { store.insert(&owner, &server(&id_of(n))).await })
-                })
-                .collect();
-            let (mut ok, mut refused) = (0, 0);
-            for task in tasks {
-                match task.await.expect("the task ran") {
-                    Ok(_) => ok += 1,
-                    Err(UserToolServerStoreError::TooMany { .. }) => refused += 1,
-                    Err(other) => panic!("neither added nor refused for being too many: {other}"),
-                }
-            }
-            assert_eq!(
-                (ok, refused),
-                (MAX_USER_TOOL_SERVERS, MAX_USER_TOOL_SERVERS),
-                "round {round}"
-            );
-            assert_eq!(
-                servers_of(store.as_ref(), &owner).await.len(),
-                MAX_USER_TOOL_SERVERS,
-                "round {round}"
-            );
-        }
+        assert_eq!(servers_of(&store, &owner).await.len(), 100);
     })
     .await;
 }

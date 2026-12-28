@@ -35,7 +35,7 @@ const row = (over: Partial<ApiUserToolServer> = {}): ApiUserToolServer => ({
 });
 
 const listing = (servers: ApiUserToolServer[] = [row()], extra: object = {}) => ({
-  data: { servers, limit: 8, kinds: ["none", "bearer", "api_key", "oauth2"], ...extra },
+  data: { servers, limit: 1000, kinds: ["none", "bearer", "api_key", "oauth2"], ...extra },
   response: { status: 200, ok: true, headers: new Headers() },
 });
 
@@ -67,13 +67,12 @@ async function ready() {
 }
 
 describe("reading the list", () => {
-  it("is loading, then the servers with the limit and the kinds the answer gave", async () => {
+  it("is loading, then the servers with the kinds the answer gave", async () => {
     const hook = renderHook(() => useUserToolServers());
     expect(hook.result.current.state.status).toBe("loading");
     await waitFor(() => expect(hook.result.current.state.status).toBe("ready"));
     expect(hook.result.current.state).toMatchObject({
       servers: [{ id: "u-abcdefghij" }],
-      limit: 8,
       kinds: ["none", "bearer", "api_key", "oauth2"],
       unreadable: false,
     });
@@ -230,23 +229,6 @@ describe("adding", () => {
       "Search",
     ]);
     expect(JSON.stringify(hook.result.current.state)).not.toContain("tok-123456789");
-  });
-
-  it("tells the ninth refusal by its code with the limit, and reads the list again", async () => {
-    const hook = await ready();
-    client.POST.mockResolvedValueOnce(
-      refused(409, { title: "Conflict", status: 409, code: "too_many_servers" }),
-    );
-    let result: Awaited<ReturnType<typeof hook.result.current.add>> | undefined;
-    await act(async () => {
-      result = await hook.result.current.add({
-        name: "x",
-        url: "https://x.example.com/",
-        auth: { kind: "none" },
-      });
-    });
-    expect(result).toMatchObject({ ok: false, failure: { message: expect.stringContaining("8") } });
-    await waitFor(() => expect(client.GET).toHaveBeenCalledTimes(2));
   });
 
   it("is a failure in words, not an exception, when the connection is lost, and reads the list again", async () => {

@@ -8,7 +8,7 @@
 //!   `pg_advisory_xact_lock(PROMPT_OWNER_LOCK_CLASS, hashtext(owner))` first, then looks whether the
 //!   id is taken, whether the name is, then counts, then inserts, so writers racing for the last
 //!   place take turns and the second counts the first, and the refusals come in the order the port
-//!   promises. The class is `prmp`, a key space of its own: not the `usrv` of tool servers.
+//!   promises. The class is `prmp`, a key space of its own: not the `tprs` of teams.
 //! - **A revision is a number of one sequence** (`user_prompt_revisions`), drawn by the statement
 //!   that writes it. A replace is one `UPDATE … WHERE id = $1 AND owner = $2 AND revision =
 //!   $expected`: the compare and the swap are one statement.

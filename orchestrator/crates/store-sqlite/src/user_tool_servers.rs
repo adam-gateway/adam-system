@@ -5,10 +5,8 @@
 //! not inherit it and deleting a thread erases nothing of it. A definition holds no secret; the
 //! credential column is only the broker's opaque reference.
 //!
-//! - **One writer, one transaction.** Postgres serialises the inserts of one owner with an advisory
-//!   lock before counting; here every write is a `BEGIN IMMEDIATE` transaction on the one connection,
-//!   so the id, the count and the insert happen with nobody between them and the limit of eight holds
-//!   under racing inserts. The refusals come in the port's order: `Exists` first, then `TooMany`.
+//! - **One writer, one transaction.** Every write is a `BEGIN IMMEDIATE` transaction on the one connection,
+//!   so the look for the id and the insert happen with nobody between them.
 //! - **A revision is a number of one counter** (`user_tool_server_counter`), drawn by the statement
 //!   that writes it and never given twice, a delete and a new insert of the same id included.
 //! - **A compare and swap is one transaction**: the stored revision is read, compared with the one
@@ -21,9 +19,8 @@
 
 use orch_core::{Timestamp, UserId};
 use orch_ports::{
-    CredentialRef, MAX_USER_TOOL_SERVERS, ServerRevision, StoreError, StoredServer, UserAuth,
-    UserToolServer, UserToolServerId, UserToolServerState, UserToolServerStore,
-    UserToolServerStoreError,
+    CredentialRef, ServerRevision, StoreError, StoredServer, UserAuth, UserToolServer,
+    UserToolServerId, UserToolServerState, UserToolServerStore, UserToolServerStoreError,
 };
 use rusqlite::{OptionalExtension, params};
 
@@ -58,31 +55,6 @@ impl UserToolServerStore for SqliteStore {
         let revision = self
             .call(move |conn| {
                 write(conn, |tx| {
-                    // The id first, so that at the limit a definition that is there already is
-                    // "exists", and not "too many".
-                    let exists: bool = tx
-                        .query_row(
-                            "SELECT EXISTS (SELECT 1 FROM user_tool_servers \
-                             WHERE owner = ?1 AND id = ?2)",
-                            params![&owner, &fields.id],
-                            |r| r.get(0),
-                        )
-                        .map_err(store_err)?;
-                    if exists {
-                        return Ok(Err(UserToolServerStoreError::Exists));
-                    }
-                    let held: i64 = tx
-                        .query_row(
-                            "SELECT count(*) FROM user_tool_servers WHERE owner = ?1",
-                            [&owner],
-                            |r| r.get(0),
-                        )
-                        .map_err(store_err)?;
-                    if !usize::try_from(held).is_ok_and(|held| held < MAX_USER_TOOL_SERVERS) {
-                        return Ok(Err(UserToolServerStoreError::TooMany {
-                            limit: MAX_USER_TOOL_SERVERS,
-                        }));
-                    }
                     let revision = next_revision(tx)?;
                     let inserted = tx.execute(
                         "INSERT INTO user_tool_servers \
@@ -104,7 +76,7 @@ impl UserToolServerStore for SqliteStore {
                     );
                     match inserted {
                         Ok(_) => Ok(Ok(revision)),
-                        // the row was written by something that did not read the count first
+                        // the owner has a server with that id
                         Err(e) if unique_on(&e, "user_tool_servers.owner") => {
                             Ok(Err(UserToolServerStoreError::Exists))
                         }

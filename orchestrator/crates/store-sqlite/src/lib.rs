@@ -33,7 +33,7 @@
 //! beside the log with a revision per write and the limit of fifty per person.
 //!
 //! **`UserToolServerStore`** (ADR 0046, migration `0005`): the definitions of people's own MCP
-//! servers, one table beside the log, one counter for revisions, the limit of eight and every
+//! servers, one table beside the log, one counter for revisions, every
 //! compare-and-swap kept by the one writing transaction.
 //!
 //! **`PendingAuthorizations`** (ADR 0046, slice 4c, migration `0006`): the OAuth authorizations

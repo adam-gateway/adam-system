@@ -244,20 +244,12 @@ describe("moveWarning: what a change forgets", () => {
 
 describe("failureOf: the words come from the status and the code, never a guessed message", () => {
   const f = (status: number, code?: string, detail?: string, retryAfter: string | null = null) =>
-    failureOf({ status, code, detail }, { retryAfter, limit: 8 });
+    failureOf({ status, code, detail }, { retryAfter });
 
   it("says a stale revision as what to do, and reads the list again", () => {
     const stale = f(409, "stale_revision");
     expect(stale.message).toMatch(/changed since you opened/i);
     expect(stale.reread).toBe(true);
-  });
-
-  it("says the limit with the number the list gave", () => {
-    expect(f(409, "too_many_servers").message).toContain("8");
-    // the number is the list's, not ours
-    expect(
-      failureOf({ status: 409, code: "too_many_servers" }, { retryAfter: null, limit: 5 }).message,
-    ).toContain("5 servers");
   });
 
   it("names the field a code is about, so the screen can tie the words to it", () => {

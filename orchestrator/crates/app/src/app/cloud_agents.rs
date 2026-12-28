@@ -2,16 +2,20 @@
 //! application (ADR 0131): the HTTP handlers call these and nothing else. See
 //! [`CloudAgentService`] for the rules.
 
+use std::collections::BTreeSet;
+
 use orch_core::{CloudAgentForm, CloudAgentSkill, report};
 use orch_ports::{Clock, IdGen, LinkProvider, Ports, Principal};
+use orch_user_tools::is_own_server_id;
 
 use super::App;
 use crate::cloud_agents::{
     CloudAgentDraw, CloudAgentOfferView, CloudAgentRefusal, CloudAgentService, CloudAgentView,
-    ToolBindings,
+    OfferedToolServer, ToolBindings,
 };
 use crate::error::AppError;
 use crate::skill_marketplace::{SkillMarketplace, SkillMarketplacePage};
+use crate::{OwnServers, Requester};
 
 impl<P: Ports> App<P> {
     /// Whether the deployment offers cloud agents (`cloudAgents` is configured).
@@ -97,7 +101,8 @@ impl<P: Ports> App<P> {
             now: self.ports().clock().now(),
             entropy: self.ports().ids().new_token_bytes(),
         };
-        service.create(who, stamp, form, draw).await
+        let own = self.own_servers_for(who, form).await?;
+        service.create_with(who, stamp, form, &own, draw).await
     }
 
     /// `listMyCloudAgents`: the caller's own agents, with the platform's state of each.
@@ -108,7 +113,21 @@ impl<P: Ports> App<P> {
         &self,
         who: &Principal,
     ) -> Result<Vec<CloudAgentView>, AppError> {
-        self.cloud_agent_service()?.list(who).await
+        let mut agents = self.cloud_agent_service()?.list(who).await?;
+        // A server of the person's that they deleted since is not shown: a form that still named it would be
+        // refused, and nothing on the screen could take it away.
+        let names_own =
+            |agent: &CloudAgentView| agent.tool_servers.iter().any(|id| self.is_own(id));
+        if agents.iter().any(names_own)
+            && let OwnServers::Listed(own) = self.list_own_tool_servers(who).await?
+        {
+            for agent in &mut agents {
+                agent.tool_servers.retain(|id| {
+                    !self.is_own(id) || own.iter().any(|server| server.id().as_str() == id)
+                });
+            }
+        }
+        Ok(agents)
     }
 
     /// `updateCloudAgent`: changes the caller's agent `id` to `form` (ADR 0131, decision 11).
@@ -121,7 +140,10 @@ impl<P: Ports> App<P> {
         id: &str,
         form: &CloudAgentForm,
     ) -> Result<CloudAgentView, AppError> {
-        self.cloud_agent_service()?.update(who, id, form).await
+        let own = self.own_servers_for(who, form).await?;
+        self.cloud_agent_service()?
+            .update_with(who, id, form, &own)
+            .await
     }
 
     /// `getCloudAgentOffer`: what the deployment offers a form.
@@ -132,16 +154,101 @@ impl<P: Ports> App<P> {
         Ok(self.cloud_agent_service()?.offer())
     }
 
-    /// `getCloudAgentOffer` for `owner`: what the deployment offers a form, and after the platform's models
-    /// the `own.` models of the person's ready model keys.
+    /// The ids of `who`'s own tool servers, when `form` names one and the person may use them: what a form
+    /// may name beside the deployment's. Empty while people's own servers are off.
+    async fn own_servers_for(
+        &self,
+        who: &Principal,
+        form: &CloudAgentForm,
+    ) -> Result<BTreeSet<String>, AppError> {
+        if !form.tool_servers.iter().any(|id| self.is_own(id)) {
+            return Ok(BTreeSet::new());
+        }
+        Ok(self
+            .usable_own_servers(who)
+            .await?
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect())
+    }
+
+    /// The id and the name of each of `who`'s own tool servers; none without `tools.user.add`, while the
+    /// feature is off, and when a definition does not read back.
+    async fn usable_own_servers(&self, who: &Principal) -> Result<Vec<(String, String)>, AppError> {
+        if !self.may_add_own(who) {
+            return Ok(Vec::new());
+        }
+        Ok(match self.list_own_tool_servers(who).await? {
+            OwnServers::Listed(own) => own
+                .iter()
+                .map(|server| (server.id().as_str().to_owned(), server.name().to_owned()))
+                .collect(),
+            _ => Vec::new(),
+        })
+    }
+
+    /// The servers a new thread of `owner` with the agent `agent` starts with because the agent's form names
+    /// them (ADR 0131): the deployment's that it offers this agent, and of a person's own those that are
+    /// `owner`'s. So somebody a cloud agent is shared with never reaches its maker's servers. One that needs a new
+    /// sign-in is attached all the same: the chat starts, and the server works again once the person signed in.
+    ///
+    /// `alone` is false for a thread that somebody else's words start (a call from GitHub): it gets no server
+    /// of the person's own.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub(super) async fn servers_of_the_agent(
+        &self,
+        who: &impl Requester,
+        owner: &orch_core::UserId,
+        agent: &orch_core::AgentId,
+        alone: bool,
+    ) -> Result<Vec<String>, AppError> {
+        let Some(service) = &self.cfg.cloud_agents else {
+            return Ok(Vec::new());
+        };
+        let mut servers = Vec::new();
+        for id in service.tool_servers_of(agent.as_str()).await? {
+            let given = match self.cfg.tool_servers.iter().find(|s| s.id == id) {
+                Some(server) => !server.per_agent && server.allows(agent),
+                None => {
+                    alone
+                        && self.is_own(&id)
+                        && self.may_add_own(who)
+                        && self.owns_user_tool_server(owner, &id).await?
+                }
+            };
+            if given {
+                servers.push(id);
+            }
+        }
+        Ok(servers)
+    }
+
+    /// Whether `id` is one of a person's own servers and not one the deployment lists.
+    fn is_own(&self, id: &str) -> bool {
+        is_own_server_id(id) && !self.cfg.tool_servers.iter().any(|s| s.id == id)
+    }
+
+    /// `getCloudAgentOffer` for `who`: what the deployment offers a form, after the platform's models
+    /// the `own.` models of the person's ready model keys, and after its tool servers the person's own.
     ///
     /// # Errors
     /// [`CloudAgentRefusal::Off`] with no section, and the store's failures.
     pub async fn cloud_agent_offer_for(
         &self,
-        owner: &orch_core::UserId,
+        who: &Principal,
     ) -> Result<CloudAgentOfferView, AppError> {
-        self.cloud_agent_service()?.offer_for(owner).await
+        let mut offer = self.cloud_agent_service()?.offer_for(&who.user).await?;
+        let own = self.usable_own_servers(who).await?;
+        offer
+            .tool_servers
+            .extend(own.into_iter().map(|(id, name)| OfferedToolServer {
+                id,
+                name,
+                per_agent: false,
+            }));
+        Ok(offer)
     }
 
     /// What the agent `agent` reads on each tool server that has one address per agent

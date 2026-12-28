@@ -219,6 +219,7 @@ import {
   deleteUserToolServer,
   finishAuthorization,
   listUserToolServers,
+  listUserToolServerTools,
   newUserTools,
   notReady,
   ownToolServers,
@@ -2817,7 +2818,7 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           : createUserToolServer(tools, can, await readBody(req)),
       );
     }
-    const own = /^\/api\/user-tool-servers\/(u-[a-z0-9]{10})(\/authorize)?$/.exec(path);
+    const own = /^\/api\/user-tool-servers\/(u-[a-z0-9]{10})(\/authorize|\/tools)?$/.exec(path);
     if (own) {
       const tools = registryOf(sessionOf(req)).userTools;
       const can = holds(meOf(req), "tools.user.add");
@@ -2831,7 +2832,10 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           deleteUserToolServer(tools, id, url.searchParams.get("revision") ?? undefined),
         );
       }
-      if (own[2] && method === "POST") {
+      if (own[2] === "/tools" && method === "GET") {
+        return reply(res, listUserToolServerTools(tools, can, id));
+      }
+      if (own[2] === "/authorize" && method === "POST") {
         const port = (server.address() as { port: number } | null)?.port ?? 4010;
         return reply(
           res,
