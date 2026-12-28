@@ -850,7 +850,10 @@ impl Project {
             ProjectStop::Limit => ProjectPause::LimitReached,
             ProjectStop::OwnerSpent => ProjectPause::AllowanceSpent,
             ProjectStop::PledgeMissing => ProjectPause::NoPledge,
-            ProjectStop::PersonLimit => return,
+            // an account does not pay for a project's chats yet (ADR 0147), and a member's cap stops nobody else
+            ProjectStop::PersonLimit | ProjectStop::MemberLimit | ProjectStop::AccountSpent => {
+                return;
+            }
         };
         self.standing = Some(ProjectStanding { why, until });
     }

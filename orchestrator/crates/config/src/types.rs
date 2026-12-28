@@ -4481,6 +4481,11 @@ pub struct Auth {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     #[schemars(length(max = 64))]
     pub signing_clients: Vec<String>,
+    /// Whether a person may act for an account of several members (ADR 0147): the edge checks the membership and stamps the
+    /// account as `x-account-id`. What a person does there is kept apart from their own, and the account pays for it. Off by
+    /// default: such a request is then a 401. Only with a mode that reads the edge's stamp.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub accounts: bool,
     /// How long the roles a person was last seen with count for an API key that follows its maker (draft ADR
     /// amendment to ADR 0083). Each call a person makes with their own credential records the roles it
     /// carried (never a call made with a key), and such a key is refused when the record is older than

@@ -151,6 +151,11 @@ impl<P: Ports> App<P> {
     /// The projects, for a caller who may read and leave them.
     pub(super) fn projects_of(&self, who: &Principal) -> Result<&Projects, AppError> {
         let projects = self.cfg.projects.as_ref().ok_or(ProjectRefusal::Off)?;
+        // a project of an account comes with sharing in one: until then none is made there, for its owner's statement
+        // would pay and not the account (ADR 0147)
+        if orch_core::AccountMember::is_key(&who.user) {
+            return Err(ProjectRefusal::Off.into());
+        }
         if self.access(who).is_api_key() {
             return Err(ProjectRefusal::Forbidden.into());
         }

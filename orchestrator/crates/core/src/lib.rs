@@ -6,6 +6,7 @@
 //! that it stays pure (ADR 0001, ADR 0004).
 
 mod access_tier;
+mod account_member;
 mod agent;
 mod answer;
 mod approvals;
@@ -78,6 +79,7 @@ mod usage_record;
 mod verify;
 
 pub use access_tier::{ACCESS_TIER_EXTENSION, AccessTier, CapRefusal, TierListing, TierOffer};
+pub use account_member::AccountMember;
 pub use agent::{AgentTaskState, AgentUpdate, FileRefusal};
 pub use answer::{AnswerError, AnswerLedger, MAX_ANSWER_BYTES, check_answer};
 pub use approvals::{

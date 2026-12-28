@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.73.0](https://github.com/vymalo/another-agentic-system/compare/v0.72.1...v0.73.0) (2026-12-28)
+
+
+### Features
+
+* a person's chats in an account are paid by the account (ADR 0147) ([#1453](https://github.com/vymalo/another-agentic-system/issues/1453)) ([70ffedc](https://github.com/vymalo/another-agentic-system/commit/70ffedc39791f3441e291f543b9c82c69f1cab68))
+* **orchestrator:** a person sets what each cloud agent may do with their GitHub ([#1449](https://github.com/vymalo/another-agentic-system/issues/1449)) ([a4b746d](https://github.com/vymalo/another-agentic-system/commit/a4b746da222ac4cf87dbe5375888a202dfc5d572))
+
+
+### Chores
+
+* **deploy:** bump web to sha-a4b746d ([669e83d](https://github.com/vymalo/another-agentic-system/commit/669e83ddbfa9d04712d13c79d3b2112d6cdb4a12))
+
 ## [0.72.1](https://github.com/vymalo/another-agentic-system/compare/v0.72.0...v0.72.1) (2026-12-28)
 
 

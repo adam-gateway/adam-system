@@ -32,6 +32,10 @@ impl<P: Ports> App<P> {
         provider: &str,
         key: &SecretMaterial,
     ) -> Result<ModelKeyView, AppError> {
+        // a person's own keys never enter an account of several members (ADR 0147)
+        if orch_core::AccountMember::is_key(&who.user) {
+            return Err(ModelKeyRefusal::Off.into());
+        }
         let now = self.ports().clock().now();
         let entropy = self.ports().ids().new_token_bytes();
         self.model_key_service()?

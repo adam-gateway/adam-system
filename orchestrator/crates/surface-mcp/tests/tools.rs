@@ -603,6 +603,7 @@ async fn answer_takes_the_envelope_header_and_forwards_it_with_its_binding_or_no
             msg,
             content: &content,
             forwarded_props: None,
+            account: None,
         });
         envelope_over(binding.p())
     };

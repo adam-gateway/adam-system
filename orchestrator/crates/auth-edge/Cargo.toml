@@ -9,6 +9,7 @@ description = "Authenticator over the identity the edge in front of the orchestr
 readme = "README.md"
 
 [dependencies]
+jiff.workspace = true
 orch-core.workspace = true
 orch-ports.workspace = true
 

@@ -1651,6 +1651,12 @@ impl Checker<'_> {
     /// named. Who may send a stamp is the network's to say (ADR 0122): `auth.edge.trustedPeers` is
     /// gone, and the agents call `server.agentListener` (checked with the server's keys).
     fn edge(&mut self, auth: &Auth) {
+        if auth.accounts && !auth.mode.reads_edge() {
+            self.invalid(
+                "auth.accounts",
+                "needs auth.mode edge or jwt_or_edge: only the edge says that a person is a member of an account",
+            );
+        }
         if auth.mode.reads_edge() {
             // The edge stamps no role yet, so every person it verifies has the default role and
             // nothing more (fail closed): that role never holds `admin`. When the edge stamps

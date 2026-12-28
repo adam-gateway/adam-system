@@ -37,10 +37,35 @@ fn every_vector_has_its_hashes_preimage_and_p() {
             msg: case["msg"].as_str().unwrap(),
             content,
             forwarded_props: props,
+            account: None,
         });
         assert_eq!(hex(binding.as_bytes()), case["cbor"], "{id}");
         assert_eq!(hex(&binding.p()), case["p"], "{id}");
     }
+}
+
+/// The account is a sixth item, last, and changes nothing else; a prompt that names none has the five items of before.
+#[test]
+fn an_account_is_the_sixth_item() {
+    let content = serde_json::json!("hello");
+    let own = Received {
+        thread: "t",
+        agent: "a",
+        msg: "m",
+        content: &content,
+        forwarded_props: None,
+        account: None,
+    };
+    let own_bytes = Binding::of(&own).as_bytes().to_vec();
+    let paid = Binding::of(&Received {
+        account: Some("team-1"),
+        ..own
+    });
+    assert_eq!(own_bytes[0], 0x85, "an array of five");
+    assert_eq!(paid.as_bytes()[0], 0x86, "an array of six");
+    let sixth = [&[0x66], "team-1".as_bytes()].concat();
+    assert_eq!(paid.as_bytes()[1..], [&own_bytes[1..], &sixth].concat());
+    assert_ne!(Binding::of(&own).p(), paid.p());
 }
 
 /// The API turns a CBOR body into JSON before any handler reads it (`orch_api`'s `cbor` layer), so
@@ -86,6 +111,7 @@ fn each_member_of_the_request_changes_p() {
         msg: "m",
         content: &content,
         forwarded_props: Some(&props),
+        account: None,
     };
     let p = Binding::of(&base).p();
     for changed in [

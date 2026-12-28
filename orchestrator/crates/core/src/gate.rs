@@ -607,6 +607,28 @@ pub struct Job {
     /// Belongs to the conversation: [`Job::next`] keeps it. A ledger stored before the field existed has none.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub project: Option<Box<crate::ProjectChat>>,
+    /// The run a limit of the account that pays stopped (ADR 0147), in a chat that is no project's. It ends with the wait: a
+    /// thread that is not blocked has none. A ledger stored before the field existed has none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<crate::StoppedRun>,
+}
+
+impl Job {
+    /// The run a limit of somebody else stopped: of the project the chat is in, or of the account that pays.
+    pub(crate) fn stopped_run(&mut self) -> Option<&mut crate::StoppedRun> {
+        match &mut self.project {
+            Some(chat) => chat.stopped.as_mut(),
+            None => self.stopped.as_mut(),
+        }
+    }
+
+    /// Forgets the run that stood still.
+    pub(crate) fn forget_stopped(&mut self) {
+        self.stopped = None;
+        if let Some(chat) = &mut self.project {
+            chat.stopped = None;
+        }
+    }
 }
 
 /// Why a job on a person's own model stops where the orchestrator would have had to send the next step itself: the
@@ -684,6 +706,7 @@ impl Default for Job {
             limit_stopped: false,
             rests_idle: false,
             project: None,
+            stopped: None,
         }
     }
 }

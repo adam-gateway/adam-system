@@ -60,7 +60,7 @@ impl ProjectReaders {
 const FIRST_WAIT: SignedDuration = SignedDuration::from_mins(10);
 const LONGEST_WAIT: SignedDuration = SignedDuration::from_mins(60);
 
-/// The limit of a project that stopped a run, by the word of the service that counts its work.
+/// The limit of a project, or of an account of several members, that stopped a run, by the word of the service that counts its work.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum ProjectStop {
     /// The project's month is used.
@@ -75,9 +75,20 @@ pub enum ProjectStop {
     /// No pledge of the owner holds there.
     #[serde(rename = "project_pledge_required")]
     PledgeMissing,
+    /// The cap of this member of the account that pays is reached (ADR 0147).
+    #[serde(rename = "account_member_limit_reached")]
+    MemberLimit,
+    /// The account that pays has nothing left (ADR 0147).
+    #[serde(rename = "account_exhausted")]
+    AccountSpent,
 }
 
 impl ProjectStop {
+    /// Whether it is a limit of the account that pays, and not of a project.
+    pub const fn is_an_accounts(self) -> bool {
+        matches!(self, ProjectStop::MemberLimit | ProjectStop::AccountSpent)
+    }
+
     /// The stop `word` spells.
     pub fn parse(word: &str) -> Option<Self> {
         match word {
@@ -85,6 +96,8 @@ impl ProjectStop {
             "project_person_limit_reached" => Some(ProjectStop::PersonLimit),
             "project_owner_exhausted" => Some(ProjectStop::OwnerSpent),
             "project_pledge_required" => Some(ProjectStop::PledgeMissing),
+            "account_member_limit_reached" => Some(ProjectStop::MemberLimit),
+            "account_exhausted" => Some(ProjectStop::AccountSpent),
             _ => None,
         }
     }

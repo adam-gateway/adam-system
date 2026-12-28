@@ -150,6 +150,7 @@ fn migrator() -> Result<Migrator, StoreError> {
         "0107_agent_copies.sql",
         "0108_thread_removals_aged.sql",
         "0109_schedule_unsigned.sql",
+        "0110_account_stopped.sql",
     )
     .map_err(migrate_err)?;
     Migrator::new(MIGRATIONS_TABLE, migrations).map_err(migrate_err)
@@ -2793,6 +2794,25 @@ impl ThreadStore for PgStore {
         Ok(found.into_iter().map(ThreadId).collect())
     }
 
+    async fn stopped_account_threads(
+        &self,
+        after: Option<ThreadId>,
+        limit: u32,
+    ) -> Result<Vec<ThreadId>, StoreError> {
+        // the conditions are the ones of `threads_account_stopped_idx`
+        let found: Vec<uuid::Uuid> = query_scalar(
+            "SELECT id FROM threads WHERE owner LIKE 'account:%' AND state = 'blocked' \
+               AND (job -> 'stopped') IS NOT NULL AND ($1::uuid IS NULL OR id > $1) \
+             ORDER BY id LIMIT $2",
+        )
+        .bind(after.map(|id| id.0))
+        .bind(i64::from(limit))
+        .fetch_all(&self.pool)
+        .await
+        .map_err(store_err)?;
+        Ok(found.into_iter().map(ThreadId).collect())
+    }
+
     async fn finish_purge(&self, thread: ThreadId) -> Result<(), StoreError> {
         query("DELETE FROM thread_purges WHERE thread_id = $1")
             .bind(thread.0)
@@ -4022,7 +4042,7 @@ mod tests {
             .unwrap();
         let first = &migrator.migrations()[0];
         assert_eq!((first.version(), first.description()), (1, "init"));
-        assert_eq!(migrator.migrations().len(), 109);
+        assert_eq!(migrator.migrations().len(), 110);
     }
 
     /// `orch_watch_arm` and `orch_inbox_park` take one lock for a watch key, in their own text, and
