@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.72.1](https://github.com/vymalo/another-agentic-system/compare/v0.72.0...v0.72.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **user-tools:** a person reads a server's tools also when the agents have their own listener ([#1448](https://github.com/vymalo/another-agentic-system/issues/1448)) ([8d17e80](https://github.com/vymalo/another-agentic-system/commit/8d17e80fe1612f29c93135e93867166b78cc60ff))
+
+
+### Tests
+
+* **xtask:** the tool server scenario expects the answer without the old limit ([#1446](https://github.com/vymalo/another-agentic-system/issues/1446)) ([7735429](https://github.com/vymalo/another-agentic-system/commit/77354294232a7ca5b623db5c1c6be2c0205c4f95))
+
 ## [0.72.0](https://github.com/vymalo/another-agentic-system/compare/v0.71.0...v0.72.0) (2026-12-28)
 
 
