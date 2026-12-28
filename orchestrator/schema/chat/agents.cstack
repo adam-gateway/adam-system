@@ -7,6 +7,13 @@ enum AgentSource {
   registry
 }
 
+/// When a long chat is summarised: sooner, near the end of what the model reads, or as late as it allows.
+enum CompactionPoint {
+  early
+  normal
+  late
+}
+
 enum ReasoningEffort {
   none
   minimal
@@ -41,7 +48,9 @@ type AgentPick {
 }
 
 /// `aliases` and `tags` are lists of text, absent when there are none. `inputModes` is a list of
-/// media types, present only for an agent that takes a file by id (its card lists `file-refs/v1`).
+/// media types, present only for an agent that takes a file by id (its card lists `file-refs/v1`). `compaction` is when the
+/// agent summarises a long chat by itself, present only for one that lets a chat say otherwise (its card lists
+/// `compaction/v1`).
 type Agent {
   id String
   name String
@@ -53,6 +62,7 @@ type Agent {
   releases ReleaseChannels?
   pick AgentPick?
   inputModes Json?
+  compaction CompactionPoint?
 }
 
 type RegistrySource {

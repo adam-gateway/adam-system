@@ -661,6 +661,7 @@ impl AgentClient for EngineAgentClient {
             takes_pledge: false,
             // a local agent is never sent a locale: the card it would list it on is not read
             locale: LocaleListing::Absent,
+            compaction: None,
             pick: PickListings {
                 model: inner
                     .models

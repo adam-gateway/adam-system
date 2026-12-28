@@ -45,6 +45,7 @@ use crate::attachments::attachment_parts;
 use crate::child_sessions::{child_sessions_from_card, session_metadata};
 use crate::commands::commands_from_card;
 use crate::compact::{CompactTransport, PersonEnvelope};
+use crate::compaction::{compaction_from_card, compaction_metadata};
 use crate::context_erase;
 use crate::errors::classify;
 use crate::extensions::{build_from_card, extensions_from_card, sandbox_from_card};
@@ -952,6 +953,7 @@ struct Riders<'a> {
     tier: Option<&'a Value>,
     network: Option<&'a Value>,
     locale: Option<&'a Value>,
+    compaction: Option<&'a Value>,
     model: Option<&'a Value>,
     effort: Option<&'a Value>,
     uploads: Option<&'a Value>,
@@ -1007,6 +1009,9 @@ fn extensions_of(
     }
     if riders.locale.is_some() {
         uris.push(LOCALE_EXTENSION.to_owned());
+    }
+    if riders.compaction.is_some() {
+        uris.push(orch_core::COMPACTION_EXTENSION.to_owned());
     }
     if riders.model.is_some() {
         uris.push(MODEL_PICK_EXTENSION.to_owned());
@@ -1149,6 +1154,13 @@ fn user_message(
     if let Some(locale) = riders.locale {
         metadata.insert(LOCALE_EXTENSION.to_owned(), locale.clone());
     }
+    // When the chat is summarised, by the same rule (`crate::compaction`).
+    if let Some(compaction) = riders.compaction {
+        metadata.insert(
+            orch_core::COMPACTION_EXTENSION.to_owned(),
+            compaction.clone(),
+        );
+    }
     // The model and the reasoning effort the person picked, each under its own extension and only
     // when the message names it (`crate::pick`: the card was checked, a pick is never a hint).
     if let Some(model) = riders.model {
@@ -1200,6 +1212,7 @@ impl AgentClient for A2aAgentClient {
             trusted_components: trusted_components_from_card(&card),
             build: build_from_card(&card),
             locale: locale_from_card(&card),
+            compaction: compaction_from_card(&card),
             pick: pick_from_card(&card),
             schedules_pause: schedules::pause_from_card(&card),
             sandbox: sandbox_from_card(&card),
@@ -1288,6 +1301,7 @@ impl AgentClient for A2aAgentClient {
         // The language of the person's screen, only to an agent that lists the extension
         // (ADR 0085): a hint, so a card without it is sent the plain message, never nothing.
         let locale = locale_metadata(&req, &locale_from_card(&card));
+        let compaction = compaction_metadata(&req, compaction_from_card(&card));
         // A pick is never dropped (ADR 0086): a card that does not offer it is refused here, before
         // anything is sent.
         // An agent that takes its models from the relay is told the pick there, with the token of this
@@ -1329,6 +1343,7 @@ impl AgentClient for A2aAgentClient {
             tier: tier.as_ref(),
             network: network.as_ref(),
             locale: locale.as_ref(),
+            compaction: compaction.as_ref(),
             model: pick.model.as_ref(),
             effort: pick.effort.as_ref(),
             uploads: uploads.as_ref(),

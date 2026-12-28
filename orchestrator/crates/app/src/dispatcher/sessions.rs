@@ -217,6 +217,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tier_cap: plain_cap(sent_tier, tier_cap),
             network,
             locale: None,
+            compaction: None,
             pick: None,
             // the bytes the person's app sent with the start (ADR 0087); `PersonPrompt`, which
             // becomes the child's logged message, has no place for them
@@ -344,6 +345,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tier_cap: None,
             network: orch_core::NetworkPin::default(),
             locale: None,
+            compaction: None,
             pick: None,
             signed_prompt: None,
             identity: None,

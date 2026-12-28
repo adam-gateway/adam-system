@@ -32,7 +32,10 @@ use axum::http::header::CONTENT_TYPE;
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use orch_app::{CloudAgentOfferView, CloudAgentView};
-use orch_core::{CloudAgentFiles, CloudAgentForm, CloudAgentGithub, MAX_KEEP_FILES_DAYS};
+use orch_core::{
+    CloudAgentFiles, CloudAgentForm, CloudAgentGithub, MAX_COMPACTION_KEEP_CHARS,
+    MAX_KEEP_FILES_DAYS,
+};
 use orch_ports::{Ports, Principal};
 use serde::Serialize;
 
@@ -116,6 +119,9 @@ struct AgentView<'a> {
     one_chat: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     keep_files_days: Option<u16>,
+    compaction: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compaction_keep: Option<&'a str>,
 }
 
 impl<'a> AgentView<'a> {
@@ -144,6 +150,8 @@ impl<'a> AgentView<'a> {
             github: record.github.map(CloudAgentGithub::as_str),
             one_chat: record.files.map(|kept| kept == CloudAgentFiles::OneChat),
             keep_files_days: record.keep_files_days,
+            compaction: record.compaction.as_str(),
+            compaction_keep: record.compaction_keep.as_deref(),
         }
     }
 }
@@ -160,6 +168,7 @@ struct OfferView<'a> {
     github: BTreeMap<&'static str, GithubView>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     files: BTreeMap<&'static str, FilesView>,
+    max_compaction_keep_chars: usize,
 }
 
 /// How long an agent of one kind may keep the files of a quiet chat.
@@ -250,6 +259,7 @@ impl<'a> OfferView<'a> {
                     (kind.as_str(), view)
                 })
                 .collect(),
+            max_compaction_keep_chars: MAX_COMPACTION_KEEP_CHARS,
         }
     }
 }

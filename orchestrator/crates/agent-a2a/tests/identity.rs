@@ -104,6 +104,7 @@ fn request(fake: &FakeAgent, message_id: &str, identity: Option<IdentityGrant>) 
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt: None,
         identity,

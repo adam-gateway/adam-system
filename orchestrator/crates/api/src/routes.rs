@@ -410,6 +410,12 @@ pub(crate) async fn get_thread<P: Ports>(
             serde_json::to_value(roster).unwrap_or(serde_json::Value::Null),
         );
     }
+    // when it is summarised, if its person said so (ADR 0153): only here, as the roster is
+    if let Some(point) = state.app.thread_compaction(thread.id).await?
+        && let Some(object) = body.as_object_mut()
+    {
+        object.insert("compaction".to_owned(), point.as_str().into());
+    }
     let mut response = Json(body).into_response();
     if shared {
         // It carries the link: never kept by a cache.
@@ -672,6 +678,8 @@ pub(crate) async fn patch_thread<P: Ports>(
     let (mut title, mut description) = (None, None);
     // The thread's default model and reasoning effort (ADR 0086): absent leaves it, `null` clears it.
     let (mut model, mut effort) = (None, None);
+    // When it is summarised (ADR 0153): absent leaves it, `default` clears it.
+    let mut compaction = None;
     for (member, value) in body {
         match (member.as_str(), value) {
             ("title", serde_json::Value::String(text)) => title = Some(text),
@@ -688,14 +696,30 @@ pub(crate) async fn patch_thread<P: Ports>(
                 effort =
                     Some(orch_app::pick::parse_effort(&value).map_err(orch_app::AppError::from)?);
             }
+            ("compaction", value) => {
+                let word = value.as_str().unwrap_or_default();
+                let point = orch_core::CompactionPoint::parse(word);
+                if point.is_none() && word != orch_core::COMPACTION_DEFAULT {
+                    return Err(Problem::bad_request(
+                        "`compaction` must be `default`, `early`, `normal` or `late`",
+                    )
+                    .into());
+                }
+                compaction = Some(point);
+            }
             (other, _) => {
                 return Err(Problem::bad_request(format!("unknown member `{other}`")).into());
             }
         }
     }
-    if title.is_none() && description.is_none() && model.is_none() && effort.is_none() {
+    if title.is_none()
+        && description.is_none()
+        && model.is_none()
+        && effort.is_none()
+        && compaction.is_none()
+    {
         return Err(Problem::bad_request(
-            "`title`, `description`, `model` or `reasoningEffort` is required",
+            "`title`, `description`, `model`, `reasoningEffort` or `compaction` is required",
         )
         .into());
     }
@@ -716,6 +740,14 @@ pub(crate) async fn patch_thread<P: Ports>(
             .await?;
         (thread, pick) = (Some(record), Some(now));
     }
+    if let Some(point) = compaction {
+        thread = Some(
+            state
+                .app
+                .set_thread_compaction(&principal, id, point)
+                .await?,
+        );
+    }
     if let Some(title) = title {
         thread = Some(state.app.rename_thread(&principal, id, &title).await?);
     }
@@ -729,7 +761,7 @@ pub(crate) async fn patch_thread<P: Ports>(
     }
     let Some(thread) = thread else {
         return Err(Problem::bad_request(
-            "`title`, `description`, `model` or `reasoningEffort` is required",
+            "`title`, `description`, `model`, `reasoningEffort` or `compaction` is required",
         )
         .into());
     };
@@ -741,6 +773,12 @@ pub(crate) async fn patch_thread<P: Ports>(
         object.insert(
             "reasoningEffort".into(),
             serde_json::json!(pick.reasoning_effort),
+        );
+    }
+    if let (Some(point), Some(object)) = (compaction, body.as_object_mut()) {
+        object.insert(
+            "compaction".into(),
+            orch_core::CompactionHint::from(point).as_str().into(),
         );
     }
     Ok(Json(body))

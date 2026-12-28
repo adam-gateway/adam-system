@@ -45,8 +45,8 @@ struct ThreadEntry {
     /// Seqs above `search_through` that a commit indexed (its own events, while it caught the old log up
     /// only in part): the rows beyond the watermark of the Postgres store.
     search_ahead: std::collections::BTreeSet<i64>,
-    /// The thread's default model and reasoning effort (ADR 0086): the `pick` column of the Postgres store.
-    pick: orch_core::ModelPick,
+    /// The thread's defaults (ADR 0086, ADR 0153): the `pick` column of the Postgres store.
+    defaults: orch_core::ThreadDefaults,
     /// The A2A binding of each member of a team thread (ADR 0074): the `team_member_bindings` rows,
     /// which go with the thread as the foreign key of the SQL stores makes them.
     members: std::collections::BTreeMap<orch_core::MemberName, crate::MemberBinding>,
@@ -839,7 +839,7 @@ fn insert_thread(
             search_through: 0,
             search_fold: search::FOLD_VERSION,
             search_ahead: std::collections::BTreeSet::new(),
-            pick: orch_core::ModelPick::default(),
+            defaults: orch_core::ThreadDefaults::default(),
             members: std::collections::BTreeMap::new(),
             agent_contexts: std::collections::BTreeSet::new(),
             comment_rows: super::comments::Rows::default(),
@@ -2339,21 +2339,24 @@ impl ThreadStore for MemoryStore {
         }))
     }
 
-    async fn thread_pick(&self, thread: ThreadId) -> Result<orch_core::ModelPick, StoreError> {
+    async fn thread_defaults(
+        &self,
+        thread: ThreadId,
+    ) -> Result<orch_core::ThreadDefaults, StoreError> {
         Ok(self.inner.with(|state| {
             state
                 .threads
                 .get(&thread)
-                .map(|e| e.pick.clone())
+                .map(|e| e.defaults.clone())
                 .unwrap_or_default()
         }))
     }
 
-    async fn set_thread_pick(
+    async fn set_thread_defaults(
         &self,
         owner: &UserId,
         thread: ThreadId,
-        pick: orch_core::ModelPick,
+        defaults: orch_core::ThreadDefaults,
     ) -> Result<(), StoreError> {
         self.inner.with(|inner| {
             let entry = inner
@@ -2361,7 +2364,7 @@ impl ThreadStore for MemoryStore {
                 .get_mut(&thread)
                 .filter(|e| &e.record.owner == owner)
                 .ok_or(StoreError::NotFound)?;
-            entry.pick = pick;
+            entry.defaults = defaults;
             Ok(())
         })
     }

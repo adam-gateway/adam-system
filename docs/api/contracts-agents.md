@@ -21,6 +21,7 @@ sidebarTitle: "Contracts: agents"
 | [commands-v1](commands-v1.md) | An agent's prompt templates, `/name` | 🧪 experimental |
 | [agent-mode-v1](agent-mode-v1.md) | An agent's mode (`build`, `plan`) | 🚧 planned |
 | [model-pick-v1](model-pick-v1.md) | A model alias picked per thread or message | ✅ built |
+| [compaction-v1](compaction-v1.md) | When a long chat is summarised, as a hint | ✅ built |
 | [access-tier-v1](access-tier-v1.md) | What an agent may do on its own | 🧪 experimental |
 | [network-tier-v1](network-tier-v1.md) | How much network the agent may reach | 🧪 experimental |
 | [person-v1](person-v1.md) | Who the person is, as an agent is told | ⚠️ partial |

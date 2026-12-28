@@ -87,6 +87,7 @@ async fn the_link_is_in_the_message_and_in_no_log_line() {
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt: None,
         identity: None,

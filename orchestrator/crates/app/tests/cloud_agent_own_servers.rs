@@ -223,6 +223,8 @@ fn form(tool_servers: &[&str]) -> CloudAgentForm {
         github: None,
         one_chat: None,
         keep_files_days: None,
+        compaction: None,
+        compaction_keep: None,
         removed_github_call: orch_core::IgnoredKey,
     }
 }

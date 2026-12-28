@@ -1070,8 +1070,8 @@ impl ThreadStore for RacyStore {
             -> Result<(), StoreError>;
         claim_purges(owner: &str, limit: u32, lease: Duration, now: Timestamp)
             -> Result<Vec<orch_ports::PurgeClaim>, StoreError>;
-        thread_pick(thread: ThreadId) -> Result<orch_core::ModelPick, StoreError>;
-        set_thread_pick(owner: &orch_core::UserId, thread: ThreadId, pick: orch_core::ModelPick)
+        thread_defaults(thread: ThreadId) -> Result<orch_core::ThreadDefaults, StoreError>;
+        set_thread_defaults(owner: &orch_core::UserId, thread: ThreadId, defaults: orch_core::ThreadDefaults)
             -> Result<(), StoreError>;
         forget_purge_owner(owner: &orch_core::UserId) -> Result<(), StoreError>;
         redact_events(thread: orch_core::ThreadId, events: &[(i64, orch_core::EventBody)]) -> Result<(), StoreError>;

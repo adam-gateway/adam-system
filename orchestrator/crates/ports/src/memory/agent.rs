@@ -175,6 +175,8 @@ pub struct SendCall {
     /// The interface locale the request carried (ADR 0085): what an adapter would activate
     /// `locale/v1` with, when the card lists it.
     pub locale: Option<orch_core::LocaleHint>,
+    /// When the chat is summarised (ADR 0153): what an adapter would activate `compaction/v1` with.
+    pub compaction: Option<orch_core::CompactionHint>,
     /// The model and reasoning effort picked for the message (ADR 0086), checked against the live card before anything is written, and carried as the tier is.
     pub pick: Option<orch_core::ModelPick>,
     /// The person's prompt signature the request carried (ADR 0087): what an adapter would pass on
@@ -497,6 +499,7 @@ impl ScriptedAgent {
                     network_tier: orch_core::NetworkListing::Absent,
                     takes_pledge: true,
                     locale: LocaleListing::Absent,
+                    compaction: None,
                     pick: PickListings::default(),
                     commands: CommandsListing::Absent,
                     child_sessions: None,
@@ -748,6 +751,17 @@ impl ScriptedAgent {
                 .entry(AgentId::new(agent))
                 .or_insert_with(default_card);
             card.locale = offer.map_or(LocaleListing::Absent, LocaleListing::Offered);
+        })
+    }
+
+    /// Makes `agent`'s card list `compaction/v1` with this offer (`None` removes it). Takes effect on the next read.
+    pub fn set_compaction(&self, agent: &str, offer: Option<orch_core::CompactionOffer>) {
+        self.shared.state.with(|st| {
+            let card = st
+                .cards
+                .entry(AgentId::new(agent))
+                .or_insert_with(default_card);
+            card.compaction = offer;
         })
     }
 
@@ -1047,6 +1061,7 @@ fn default_card() -> AgentCardInfo {
         network_tier: orch_core::NetworkListing::Absent,
         takes_pledge: true,
         locale: LocaleListing::Absent,
+        compaction: None,
         pick: PickListings::default(),
         commands: CommandsListing::Absent,
         child_sessions: None,
@@ -2403,6 +2418,7 @@ impl AgentClient for ScriptedAgent {
                 network_tier: req.network.tier,
                 model_relay: req.model_relay.clone().map(Box::new),
                 locale: req.locale.clone(),
+                compaction: req.compaction,
                 pick: req.pick.clone(),
                 signed_prompt: req.signed_prompt.clone(),
             })));

@@ -4,9 +4,10 @@
 use std::collections::BTreeSet;
 
 use orch_core::{
-    Actor, AgentId, Command, DescriptionSource, EventBody, EventDraft, GatePolicy, Input, Job,
-    MAX_ATTACHED_SERVERS, ModelPick, Snapshot, ThreadId, ThreadRecord, ThreadState, TitleSource,
-    check_description, check_title, start_thread, transition,
+    Actor, AgentId, Command, CompactionHint, CompactionPoint, DescriptionSource, EventBody,
+    EventDraft, GatePolicy, Input, Job, MAX_ATTACHED_SERVERS, ModelPick, Snapshot, ThreadId,
+    ThreadRecord, ThreadState, TitleSource, check_description, check_title, start_thread,
+    transition,
 };
 use orch_ports::{
     Admission, Arrangement, Clock, CommitOutcome, IdGen, MainThread, NewThreadRecord, Ports,
@@ -790,7 +791,8 @@ impl<P: Ports> App<P> {
     ) -> Result<(ThreadRecord, ModelPick), AppError> {
         let thread = self.writable_thread(&self.access(who), id).await?;
         let store = self.ports.store();
-        let mut pick = store.thread_pick(id).await?;
+        let mut defaults = store.thread_defaults(id).await?;
+        let pick = &mut defaults.pick;
         if let Some(model) = model {
             pick.model = model;
         }
@@ -817,8 +819,54 @@ impl<P: Ports> App<P> {
             &ModelPick::default(),
         )
         .await?;
-        store.set_thread_pick(who.user(), id, pick.clone()).await?;
-        Ok((thread, pick))
+        store
+            .set_thread_defaults(who.user(), id, defaults.clone())
+            .await?;
+        Ok((thread, defaults.pick))
+    }
+
+    /// Changes when the thread is summarised (ADR 0153): its own point, which wins over its agent's, or `None`
+    /// for its agent's again. It holds from the next message on. Nothing is asked of the card: an agent
+    /// that does not take it gets the plain message. Nothing is written to the log.
+    ///
+    /// # Errors
+    /// [`AppError::NotFound`] for a thread that is not the user's, [`AppError::Forbidden`] without
+    /// `thread.write`.
+    pub async fn set_thread_compaction(
+        &self,
+        who: &impl Requester,
+        id: ThreadId,
+        point: Option<CompactionPoint>,
+    ) -> Result<ThreadRecord, AppError> {
+        let thread = self.writable_thread(&self.access(who), id).await?;
+        let store = self.ports.store();
+        let mut defaults = store.thread_defaults(id).await?;
+        defaults.compaction = point;
+        store.set_thread_defaults(who.user(), id, defaults).await?;
+        Ok(thread)
+    }
+
+    /// What an agent is told of when the thread is summarised (`compaction/v1`). A hint: a store that cannot be read says
+    /// nothing, and the message goes.
+    pub(crate) async fn compaction_hint(&self, id: ThreadId) -> Option<CompactionHint> {
+        match self.ports.store().thread_defaults(id).await {
+            Ok(defaults) => Some(defaults.compaction.into()),
+            Err(e) => {
+                tracing::warn!(thread = %id, error = %orch_core::report(&e), "the thread's defaults cannot be read; its message says nothing of when it is summarised");
+                None
+            }
+        }
+    }
+
+    /// When the thread is summarised, if its person said so: for a thread the caller may read.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn thread_compaction(
+        &self,
+        id: ThreadId,
+    ) -> Result<Option<CompactionPoint>, AppError> {
+        Ok(self.ports.store().thread_defaults(id).await?.compaction)
     }
 
     /// Requests cancellation of the thread's running work. A finished thread is a no-op.

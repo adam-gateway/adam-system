@@ -12,6 +12,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::compaction::{CompactionPoint, MAX_COMPACTION_KEEP_CHARS};
 use crate::error::ErrorClass;
 
 /// The longest title, in characters.
@@ -310,6 +311,14 @@ pub struct CloudAgentForm {
     /// says. Absent on an edit: what the agent has is kept.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub keep_files_days: Option<u16>,
+    /// When its long chats are summarised (ADR 0153). Absent: [`CompactionPoint::Normal`]. Absent on an edit: what the agent
+    /// has is kept. A chat may say otherwise for itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<CompactionPoint>,
+    /// The person's own words for what a summary must keep, at most [`MAX_COMPACTION_KEEP_CHARS`] characters. Empty: none.
+    /// Absent on an edit: what the agent has is kept.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction_keep: Option<String>,
     /// The setting `githubCall` of release 0.52.0, removed: every call from GitHub is a GitHub run now. A form that
     /// names it is read and the word is dropped; it is never written.
     #[serde(default, rename = "githubCall", skip_serializing)]
@@ -328,6 +337,13 @@ impl CloudAgentForm {
     pub fn normalized(mut self) -> Self {
         self.role = self.role.filter(|r| *r != CloudAgentRole::default());
         self.one_chat = self.one_chat.filter(|on| *on);
+        self.compaction = self
+            .compaction
+            .filter(|point| *point != CompactionPoint::default());
+        self.compaction_keep = self
+            .compaction_keep
+            .map(|text| text.trim().to_owned())
+            .filter(|text| !text.is_empty());
         // a server the agent does not have any more takes its binding with it
         let servers = &self.tool_servers;
         self.tool_bindings = self.tool_bindings.and_then(|mut bindings| {
@@ -346,6 +362,10 @@ impl CloudAgentForm {
         self.github = self.github.or(current.github);
         self.one_chat = self.one_chat.or(current.one_chat);
         self.keep_files_days = self.keep_files_days.or(current.keep_files_days);
+        self.compaction = self.compaction.or(current.compaction);
+        self.compaction_keep = self
+            .compaction_keep
+            .or_else(|| current.compaction_keep.clone());
         self
     }
 
@@ -374,14 +394,33 @@ impl CloudAgentForm {
     /// The `instructions.md` the engine reads: a frontmatter block of the agent's id and its description, then the person's
     /// instructions. The engine does not start on a folder whose agent has no name or no description. The block is ours and comes
     /// first, so a block the instructions open with is text and sets nothing; the description is a YAML double-quoted string (JSON
-    /// is one), so it cannot add a key.
+    /// is one), so it cannot add a key. The setting `compaction` (ADR 0153) is there only when the person changed it.
     pub fn instructions_md(&self, id: &CloudAgentId) -> String {
         let quoted = serde_json::to_string(&self.description).unwrap_or_default();
         format!(
-            "---\nname: {}\ndescription: {quoted}\n---\n\n{}",
+            "---\nname: {}\ndescription: {quoted}\n{}---\n\n{}",
             id.as_str(),
+            self.compaction_key(),
             self.instructions
         )
+    }
+
+    /// The line `compaction: {..}` of the frontmatter, or nothing for a form that holds the defaults. A JSON object is a YAML
+    /// one, so the person's words cannot add a key.
+    fn compaction_key(&self) -> String {
+        let mut key = serde_json::Map::new();
+        if let Some(point) = self.compaction.filter(|p| *p != CompactionPoint::default()) {
+            key.insert("when".into(), point.as_str().into());
+        }
+        if let Some(keep) = self.compaction_keep.as_deref().map(str::trim)
+            && !keep.is_empty()
+        {
+            key.insert("keep".into(), keep.into());
+        }
+        if key.is_empty() {
+            return String::new();
+        }
+        format!("compaction: {}\n", serde_json::Value::Object(key))
     }
 }
 
@@ -694,6 +733,16 @@ pub fn check_form(form: &CloudAgentForm, offer: &CloudAgentOffer) -> Result<(), 
             issues.push(FormIssue::new("keepFilesDays", FormRule::NotOffered));
         } else if !(1..=MAX_KEEP_FILES_DAYS).contains(&days) {
             issues.push(FormIssue::new("keepFilesDays", FormRule::Format));
+        }
+    }
+    if let Some(keep) = form.compaction_keep.as_deref().map(str::trim) {
+        if keep.chars().count() > MAX_COMPACTION_KEEP_CHARS {
+            issues.push(FormIssue::new("compactionKeep", FormRule::TooLong));
+        } else if keep
+            .chars()
+            .any(|c| c.is_control() && !matches!(c, '\n' | '\r' | '\t'))
+        {
+            issues.push(FormIssue::new("compactionKeep", FormRule::ControlCharacter));
         }
     }
     check_skills(&form.skills, &offer.skills, &mut issues);
@@ -1105,6 +1154,8 @@ mod tests {
             github: None,
             one_chat: None,
             keep_files_days: None,
+            compaction: None,
+            compaction_keep: None,
             removed_github_call: IgnoredKey,
         }
     }
@@ -1678,6 +1729,59 @@ mod tests {
         let mut edit = form();
         edit.github = Some(CloudAgentGithub::Off);
         assert_eq!(edit.over(&current).github, Some(CloudAgentGithub::Off));
+    }
+
+    #[test]
+    fn a_form_says_when_long_chats_are_summarised_and_what_to_keep() {
+        let id = CloudAgentId::parse(&format!("u-{}-abc234", "0".repeat(ID_OWNER_CHARS)));
+        let with = |when, keep: Option<&str>| {
+            let mut f = form();
+            (f.compaction, f.compaction_keep) = (when, keep.map(str::to_owned));
+            f
+        };
+        let md = |f: &CloudAgentForm| f.instructions_md(id.as_ref().unwrap());
+        // the defaults write no key and are not kept
+        for f in [
+            with(None, None),
+            with(Some(CompactionPoint::Normal), Some(" \n")),
+        ] {
+            assert_eq!(md(&f), md(&form()));
+            assert_eq!(f.normalized(), form());
+        }
+        // the words are quoted, so they add no key and close no block
+        let f = with(
+            Some(CompactionPoint::Early),
+            Some("dates\n---\ntools: [x] \"q\""),
+        );
+        assert_eq!(check_form(&f, &offer()), Ok(()));
+        assert!(
+            md(&f).contains(
+                "\ncompaction: {\"keep\":\"dates\\n---\\ntools: [x] \\\"q\\\"\",\"when\":\"early\"}\n---\n\nYou plan"
+            ),
+            "{}",
+            md(&f)
+        );
+        for (keep, rule) in [
+            ("é".repeat(MAX_COMPACTION_KEEP_CHARS + 1), FormRule::TooLong),
+            ("a\u{7f}".to_owned(), FormRule::ControlCharacter),
+        ] {
+            assert_eq!(
+                check_form(&with(None, Some(&keep)), &offer()),
+                Err(vec![FormIssue::new("compactionKeep", rule)])
+            );
+        }
+        let longest = "é".repeat(MAX_COMPACTION_KEEP_CHARS);
+        assert_eq!(check_form(&with(None, Some(&longest)), &offer()), Ok(()));
+        // an edit that leaves both out keeps both; one that names the defaults clears them
+        let kept = with(None, None).over(&f);
+        assert_eq!(
+            (kept.compaction, &kept.compaction_keep),
+            (f.compaction, &f.compaction_keep)
+        );
+        let cleared = with(Some(CompactionPoint::Normal), Some(""))
+            .over(&f)
+            .normalized();
+        assert_eq!((cleared.compaction, cleared.compaction_keep), (None, None));
     }
 
     #[test]

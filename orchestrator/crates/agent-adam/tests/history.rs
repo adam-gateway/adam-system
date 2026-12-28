@@ -28,6 +28,7 @@ fn request(text: &str, message_id: &str, history: Option<ForkHistory>) -> SendRe
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt: None,
         identity: None,

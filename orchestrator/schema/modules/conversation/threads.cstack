@@ -105,6 +105,8 @@ type ForkedFrom {
 /// default pick (ADR 0086), in the words the request used; only the answer of a `patchThread` that
 /// names one carries them, as the REST answer did. `team` is the roster of a team thread (ADR 0074), folded from its
 /// log, and only `getThread` says it: a listing and the answer of any other procedure leave it out.
+/// `compaction` is when the chat is summarised, if its person said so: only `getThread` and the answer of a `patchThread`
+/// that names it say it.
 /// `stopped` says which limit of an account of several members stopped the run: `account_member_limit_reached`
 /// (the member's own) or `account_exhausted` (the account's). The run goes on by itself after the limit is lifted.
 type Thread {
@@ -132,17 +134,28 @@ type Thread {
   forkedFrom ForkedFrom?
   model String?
   reasoningEffort ReasoningEffort?
+  compaction ChatCompaction?
   team TeamRoster? @no_share
   stopped String? @no_share
 }
 
+/// When a chat is summarised: as its agent does (`default`), or at a point of its own.
+enum ChatCompaction {
+  default
+  early
+  normal
+  late
+}
+
 /// In the REST body `model` and `reasoningEffort` may be null, which clears the thread's default;
-/// here an absent member and a null one are the same.
+/// here an absent member and a null one are the same. `compaction` says when the chat is summarised, from its next
+/// message on, and wins over its agent's own setting; `default` gives the chat back to its agent.
 type ThreadPatch {
   title String?
   description String?
   model String?
   reasoningEffort ReasoningEffort?
+  compaction ChatCompaction?
 }
 
 /// `place` is `"top"`, `{"before": id}` or `{"after": id}`, so it stays JSON. `nested` is only ever

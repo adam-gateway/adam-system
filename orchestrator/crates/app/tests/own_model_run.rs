@@ -105,6 +105,8 @@ async fn rig_with(with_keys: bool) -> App<Ports> {
             github: None,
             one_chat: None,
             keep_files_days: None,
+            compaction: None,
+            compaction_keep: None,
             removed_github_call: orch_core::IgnoredKey,
         },
         at(),

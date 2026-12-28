@@ -59,6 +59,7 @@ fn request(text: &str, message_id: &str, context_id: &str) -> SendRequest {
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt: None,
         identity: None,

@@ -1800,6 +1800,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // hint, so nothing is read from the card here and a card without the extension gets the
             // plain message
             locale,
+            compaction: self.app.compaction_hint(row.thread_id).await,
             pick,
             // the person's envelope, as the row holds it (ADR 0087): byte for byte, never decoded.
             // Cloned because the row's copy is what an adoption hands the core.
@@ -2329,6 +2330,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             network,
             // the language of the screen the message came from, as the row holds it (ADR 0085)
             locale,
+            compaction: None,
             pick,
             // the person's envelope, as the row holds it (ADR 0087): byte for byte
             signed_prompt,

@@ -274,6 +274,7 @@ fn request(ep: &AgentEndpoint, person: Option<PersonStamp>) -> SendRequest {
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt: Some(
             orch_core::SignedPrompt::new(ENVELOPE.to_owned(), BINDING.to_owned())

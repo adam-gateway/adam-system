@@ -460,7 +460,7 @@ impl<P: Ports> App<P> {
                 .await?;
             // The model and effort (ADR 0086): the message's own over the thread's default, checked
             // against the live card, and written on the message as resolved.
-            let default = self.ports.store().thread_pick(id).await?;
+            let default = self.ports.store().thread_defaults(id).await?.pick;
             let named = pick.take();
             let unnamed = named.is_none();
             let by_nobody = from_github || *origin == Origin::Schedule;

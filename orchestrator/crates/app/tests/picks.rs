@@ -220,7 +220,7 @@ async fn the_message_beats_the_thread_which_beats_the_agents_own_default() {
         .unwrap_err();
     assert!(matches!(error, AppError::PickNotOffered(_)), "{error:?}");
     assert_eq!(
-        w.store.thread_pick(thread).await.unwrap(),
+        w.store.thread_defaults(thread).await.unwrap().pick,
         ModelPick::default()
     );
     let (_, set) = app
@@ -506,7 +506,7 @@ mod own_names {
         assert!(matches!(err, AppError::NotFound), "{err:?}");
         // the thread is bob's alone: nothing of alice's came to it
         assert_eq!(
-            w.store.thread_pick(thread).await.unwrap(),
+            w.store.thread_defaults(thread).await.unwrap().pick,
             ModelPick::default()
         );
     }

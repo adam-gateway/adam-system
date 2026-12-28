@@ -264,3 +264,31 @@ async fn a_person_who_may_not_read_threads_is_told_nothing() {
         refused.text
     );
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_says_when_a_chat_is_summarised() {
+    let api = start().await;
+    let chat = api.chat("ana", "coder").await;
+    let path = format!("/api/threads/{chat}");
+    let said = |body: &Value| body.get("compaction").cloned();
+    let before = api.call("ana", "GET", &path, None).await;
+    assert_eq!(said(&before.body), None, "{}", before.text);
+    for (word, kept) in [("late", Some(json!("late"))), ("default", None)] {
+        let set = api
+            .call("ana", "PATCH", &path, Some(&json!({"compaction": word})))
+            .await;
+        assert_eq!((set.status, said(&set.body)), (200, Some(json!(word))));
+        let read = api.call("ana", "GET", &path, None).await;
+        assert_eq!(said(&read.body), kept, "{}", read.text);
+    }
+    for bad in [json!("never"), json!(null), json!(3)] {
+        let refused = api
+            .call("ana", "PATCH", &path, Some(&json!({"compaction": bad})))
+            .await;
+        assert_eq!(refused.status, 400, "{}", refused.text);
+    }
+    let other = api
+        .call("bob", "PATCH", &path, Some(&json!({"compaction": "early"})))
+        .await;
+    assert_eq!(other.status, 404, "{}", other.text);
+}

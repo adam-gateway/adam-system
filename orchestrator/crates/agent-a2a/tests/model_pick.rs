@@ -71,6 +71,7 @@ fn request(fake: &FakeAgent, pick: Option<ModelPick>) -> SendRequest {
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick,
         signed_prompt: None,
         identity: None,

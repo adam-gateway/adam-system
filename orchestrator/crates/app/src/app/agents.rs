@@ -345,7 +345,7 @@ impl<P: Ports> App<P> {
             });
         let access = &access;
         let lookups = entries.map(|entry| async move {
-            let (description, releases, pick, input_modes) =
+            let (description, releases, pick, input_modes, compaction) =
                 match self.live_card(&entry.endpoint).await {
                     Some(card) => {
                         let input_modes = self.file_types_for(&card);
@@ -354,9 +354,15 @@ impl<P: Ports> App<P> {
                             &entry.endpoint.id,
                             &card,
                         ));
-                        (card.description, card.releases, pick, input_modes)
+                        (
+                            card.description,
+                            card.releases,
+                            pick,
+                            input_modes,
+                            card.compaction.map(|offer| offer.default),
+                        )
                     }
-                    None => (None, None, None, None),
+                    None => (None, None, None, None, None),
                 };
             // Only an A2A agent has a card URL; the contract's `cardUrl` is optional for that.
             let card_url = match &entry.endpoint.transport {
@@ -374,6 +380,7 @@ impl<P: Ports> App<P> {
                 tags: entry.tags,
                 pick,
                 input_modes,
+                compaction,
             }
         });
         // `buffered` keeps the registry's order, which is the display order.

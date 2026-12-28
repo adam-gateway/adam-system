@@ -250,6 +250,9 @@ pub struct AgentCardInfo {
     /// never guessed at), or listed well formed with the tag the agent writes in when a message
     /// names none, when it says one. Read live like the rest of the card (ADR 0008).
     pub locale: LocaleListing,
+    /// What the card says about `compaction/v1` (ADR 0153): the agent takes a chat's own point, and has this one by
+    /// itself. `None` when it does not list the extension, or lists it badly. Read live (ADR 0008).
+    pub compaction: Option<orch_core::CompactionOffer>,
     /// What the card says about `model-pick/v1` and `reasoning/v1` (ADR 0086). A pick the card does
     /// not offer is refused, never dropped. Read live like the rest of the card (ADR 0008).
     pub pick: PickListings,
@@ -661,6 +664,9 @@ pub struct SendRequest {
     /// orchestrator sends on the thread's behalf (a rework, an ask, the verifier), which carry no
     /// screen's language.
     pub locale: Option<orch_core::LocaleHint>,
+    /// When the chat is summarised (ADR 0153, `compaction/v1`), as its person set it when the message is sent. A hint, by
+    /// the rule of [`locale`](Self::locale). `None` says nothing: a steer, a child session and the verifier.
+    pub compaction: Option<orch_core::CompactionHint>,
     /// The model and reasoning effort picked for the message (ADR 0086), checked against the live card before anything is written, and carried as the tier is.
     pub pick: Option<orch_core::ModelPick>,
     /// What the agent is given of the model relay (`model-relay/v1`, ADR 0063): the models it may
@@ -718,6 +724,7 @@ impl fmt::Debug for SendRequest {
             .field("tier_cap", &self.tier_cap)
             .field("network", &self.network)
             .field("locale", &self.locale)
+            .field("compaction", &self.compaction)
             .field("pick", &self.pick)
             .field("signed_prompt", &self.signed_prompt)
             .field("person", &self.person)
@@ -1266,6 +1273,7 @@ mod tests {
             tier_cap: None,
             network: orch_core::NetworkPin::default(),
             locale: None,
+            compaction: None,
             pick: None,
             signed_prompt: Some(orch_core::SignedPrompt {
                 envelope: envelope.to_owned().into(),
@@ -1322,6 +1330,7 @@ mod tests {
             tier_cap: None,
             network: orch_core::NetworkPin::default(),
             locale: None,
+            compaction: None,
             pick: None,
             signed_prompt: None,
             identity: None,

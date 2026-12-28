@@ -61,6 +61,7 @@ fn request(fake: &FakeAgent, text: &str, tier: Option<NetworkTier>) -> SendReque
         tier_cap: None,
         network: NetworkPin { tier, cap: None },
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt: None,
         identity: None,
