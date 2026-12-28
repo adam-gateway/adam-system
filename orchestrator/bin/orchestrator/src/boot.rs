@@ -494,14 +494,7 @@ fn with_relay<P: orch_ports::Ports>(
             .map_err(|e| invalid(e.to_string()))?;
     }
     if people {
-        // a person's URL is a stranger's: the client judges the URL and the address of every
-        // connection, with the policy the bundle exposes (the broker's own)
-        let guarded = orch_tools_mcp::McpToolClient::guarded(app.user_tools().egress().clone())
-            .map_err(|e| ConfigError::Invalid {
-                var: "userToolServers",
-                reason: e.to_string(),
-            })?;
-        relay = relay.with_user_servers(guarded);
+        relay = relay.with_user_servers(guarded_client(app)?);
         tracing::info!(
             "the MCP servers people added themselves are relayed on the thread-tools endpoint, \
              through a client that judges every connection"
@@ -511,14 +504,56 @@ fn with_relay<P: orch_ports::Ports>(
         servers = %cfg.tool_servers.iter().map(|s| s.id.as_str()).collect::<Vec<_>>().join(","),
         "the attached MCP servers are relayed on the thread-tools endpoint"
     );
-    let relay = Arc::new(relay);
-    let config = config.with_provider(Arc::clone(&relay));
-    // what a person's own server offers, for the person to read
-    Ok(if people {
-        config.with_people_routes(orch_surface_thread_tools::own_server_tools(relay))
-    } else {
-        config
+    Ok(config.with_provider(relay))
+}
+
+/// The client of the servers people added themselves. A person's URL is a stranger's: the client
+/// judges the URL and the address of every connection, with the policy the bundle exposes (the
+/// broker's own).
+#[cfg(feature = "tool-relay")]
+fn guarded_client<P: orch_ports::Ports>(
+    app: &Arc<App<P>>,
+) -> Result<orch_tools_mcp::McpToolClient, ConfigError> {
+    use orch_ports::UserToolPorts as _;
+
+    orch_tools_mcp::McpToolClient::guarded(app.user_tools().egress().clone()).map_err(|e| {
+        ConfigError::Invalid {
+            var: "userToolServers",
+            reason: e.to_string(),
+        }
     })
+}
+
+/// What a person's own MCP server offers, for the person to read (ADR 0046): `None` while
+/// `userToolServers` is off. It belongs to `server.listen`, behind the identity layer, wherever the
+/// thread tools are served (ADR 0122).
+#[cfg(feature = "tool-relay")]
+fn own_server_tools<P: orch_ports::Ports>(
+    app: &Arc<App<P>>,
+) -> Result<Option<SurfaceRoutes>, ConfigError> {
+    use orch_ports::UserToolPorts as _;
+
+    if !app.user_tools().mode().is_enabled() {
+        return Ok(None);
+    }
+    let guarded = guarded_client(app)?;
+    let relay = orch_surface_thread_tools::RelayTools::new(Arc::clone(app), guarded.clone(), [])
+        .map_err(|e| ConfigError::Invalid {
+            var: "userToolServers",
+            reason: e.to_string(),
+        })?
+        .with_user_servers(guarded);
+    Ok(Some(orch_surface_thread_tools::own_server_tools(Arc::new(
+        relay,
+    ))))
+}
+
+/// Without the relay nothing reads a server's tools, and the route does not exist.
+#[cfg(not(feature = "tool-relay"))]
+fn own_server_tools<P: orch_ports::Ports>(
+    _app: &Arc<App<P>>,
+) -> Result<Option<SurfaceRoutes>, ConfigError> {
+    Ok(None)
 }
 
 /// Without the feature the servers a deployment lists can be attached and no agent can use them:
@@ -1866,6 +1901,7 @@ fn control_plane_router(
             )
         })
         .chain(relay.map(Ok))
+        .chain(own_server_tools(app)?.map(Ok))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(orch_api::router_with_surfaces(
         Arc::clone(app),

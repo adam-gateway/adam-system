@@ -213,8 +213,13 @@ struct Started {
 }
 
 async fn start(db: &pgdb::TestDb) -> Started {
+    start_with(db, "").await
+}
+
+/// [`start`] with more keys of `auth` and sections after it.
+async fn start_with(db: &pgdb::TestDb, more: &str) -> Started {
     let scratch = Scratch::new();
-    let config = config(&scratch, "  agentListener: { listen: 127.0.0.1:0 }", "");
+    let config = config(&scratch, "  agentListener: { listen: 127.0.0.1:0 }", more);
     let database_url = db.pinned_url();
     let direct = pgdb::direct_counterpart(&database_url);
     let mut env = env(&database_url);
@@ -301,4 +306,60 @@ async fn the_thread_tools_are_on_the_agents_listener_and_nowhere_else() {
             "{path} is not on the agents' listener"
         );
     }
+}
+
+/// The tools of a person's own server are for the person: on the API listener behind the identity
+/// layer, also when the agents have a listener of their own, and never on that one.
+#[cfg(feature = "tool-relay")]
+#[tokio::test]
+async fn the_tools_of_a_persons_own_server_stay_on_the_api_listener() {
+    let Some(db) = pgdb::TestDb::new().await else {
+        eprintln!("skipping: ORCH_TEST_DATABASE_URL is not set");
+        return;
+    };
+    // `.invalid` never resolves, so the answer is the relay's own and nothing leaves the machine
+    let started = start_with(
+        &db,
+        "  defaultRole: maker\n  roles: { maker: { permissions: [tools.user.add] } }\nuserToolServers: { enabled: true, egress: { allow: [mcp.example.invalid] } }\n",
+    )
+    .await;
+    let added = stamped(
+        started
+            .client
+            .post(format!("{}/api/user-tool-servers", started.main)),
+    )
+    .json(&serde_json::json!({
+        "name": "Docs", "url": "https://mcp.example.invalid/mcp", "auth": {"kind": "none"},
+    }))
+    .send()
+    .await
+    .unwrap();
+    assert_eq!(added.status().as_u16(), 200);
+    let added: serde_json::Value = added.json().await.unwrap();
+    let path = format!(
+        "/api/user-tool-servers/{}/tools",
+        added["id"].as_str().unwrap()
+    );
+
+    let shown = stamped(started.client.get(format!("{}{path}", started.main)))
+        .send()
+        .await
+        .unwrap();
+    let status = shown.status().as_u16();
+    let body: serde_json::Value = shown.json().await.unwrap();
+    assert_eq!(status, 503, "{body}");
+    assert_eq!(body["code"], "tool_server_unreachable", "{body}");
+
+    let nobody = started
+        .client
+        .get(format!("{}{path}", started.main))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(nobody.status().as_u16(), 401, "behind the identity layer");
+    let elsewhere = stamped(started.client.get(format!("{}{path}", started.agents)))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(elsewhere.status().as_u16(), 404, "not for an agent");
 }

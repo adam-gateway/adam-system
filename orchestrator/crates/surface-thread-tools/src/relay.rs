@@ -84,7 +84,7 @@ use axum::response::{IntoResponse, Response};
 use axum::routing::get;
 use axum::{Extension, Json, Router};
 use futures::future::join_all;
-use orch_api::ApiError;
+use orch_api::{ApiError, SurfaceRoutes};
 use orch_app::{App, AppError, ApplyOutcome, ProjectRun, ToolBindings, ToolServerInfo};
 use orch_core::{
     Actor, AgentId, Caller, CloudAgentId, MAX_STEP_ID_BYTES, ProjectThreads, StepKind, StepOutput,
@@ -1080,15 +1080,20 @@ impl<P: Ports> Drop for CallStep<P> {
 /// Where a person reads the tools of one of their own servers, behind the identity layer.
 pub const OWN_SERVER_TOOLS_ROUTE: &str = "/api/user-tool-servers/{id}/tools";
 
-/// [`OWN_SERVER_TOOLS_ROUTE`] (`listUserToolServerTools`), served by `relay`, for
-/// [`ThreadToolsConfig::with_people_routes`](crate::ThreadToolsConfig::with_people_routes).
+/// [`OWN_SERVER_TOOLS_ROUTE`] (`listUserToolServerTools`), served by `relay`: a route for people, so
+/// it is apart from [`routes`](crate::routes), which an agents' listener serves with no identity layer
+/// (ADR 0122). Mount it where the resource API is.
 ///
 /// 404 for a server that is not the caller's and while the feature is off, 422 `tool_server_needs_auth`,
 /// `tool_server_unavailable` or `tool_server_refused`, 503 `tool_server_unreachable` or `broker_down`.
-pub fn own_server_tools<P: Ports, C: ToolServerClient>(relay: Arc<RelayTools<P, C>>) -> Router {
-    Router::new()
-        .route(OWN_SERVER_TOOLS_ROUTE, get(show_own::<P, C>))
-        .with_state(relay)
+pub fn own_server_tools<P: Ports, C: ToolServerClient>(
+    relay: Arc<RelayTools<P, C>>,
+) -> SurfaceRoutes {
+    SurfaceRoutes::new().plain(
+        Router::new()
+            .route(OWN_SERVER_TOOLS_ROUTE, get(show_own::<P, C>))
+            .with_state(relay),
+    )
 }
 
 async fn show_own<P: Ports, C: ToolServerClient>(

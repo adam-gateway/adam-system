@@ -683,8 +683,7 @@ impl Rig {
         let relay = Arc::new(relay);
         let config = ThreadToolsConfig::new(keys(), ["127.0.0.1", "localhost"])
             .unwrap()
-            .with_provider(Arc::clone(&relay))
-            .with_people_routes(orch_surface_thread_tools::own_server_tools(relay));
+            .with_provider(Arc::clone(&relay));
         let stop = CancellationToken::new();
         tokio::spawn(
             // an owner of its own: two rigs over one store (`start_with`) are two processes, and a dispatcher
@@ -702,7 +701,10 @@ impl Rig {
         let router = orch_api::router_with_surfaces(
             Arc::clone(&app),
             ApiConfig::default(),
-            vec![orch_surface_thread_tools::routes(Arc::clone(&app), config)],
+            vec![
+                orch_surface_thread_tools::routes(Arc::clone(&app), config),
+                orch_surface_thread_tools::own_server_tools(relay),
+            ],
         );
         let server = tokio::spawn(async move {
             axum::serve(listener, router).await.unwrap();
