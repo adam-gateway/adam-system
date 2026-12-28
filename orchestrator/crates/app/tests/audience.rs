@@ -1099,8 +1099,12 @@ impl Shared {
     }
 
     async fn of(kind: CloudAgentKind, role: Option<CloudAgentRole>) -> Self {
+        Self::made_by(person("ann@example.com", &["user"]), kind, role).await
+    }
+
+    /// Of `ann`, whoever they act for.
+    async fn made_by(ann: Principal, kind: CloudAgentKind, role: Option<CloudAgentRole>) -> Self {
         let w = World::new();
-        let ann = person("ann@example.com", &["user"]);
         let mine = kombi(&ann, "abc123");
         let id = mine.endpoint.id.as_str().to_owned();
         let registry = MemoryRegistry::new();
@@ -1187,6 +1191,75 @@ async fn an_invited_member_uses_the_cloud_agent_and_nobody_else_does() {
             }
         }
     }
+}
+
+/// `name` acting for `account`.
+fn member(name: &str, account: &str) -> Principal {
+    let of = orch_core::AccountMember::new(account, &orch_core::UserId::new(name)).unwrap();
+    person(of.owner().as_str(), &["user"])
+}
+
+/// ADR 0150: the members of the account whom it is open to use it, and are out at the next message once it is closed.
+#[tokio::test]
+async fn a_cloud_agent_of_an_account_is_used_by_whom_it_is_open_to() {
+    let s = Shared::made_by(member("ann", "org-1"), CloudAgentKind::Folder, None).await;
+    let (bob, cat) = (member("bob", "org-1"), member("cat", "org-1"));
+    let elsewhere = member("bob", "org-2");
+    for (everyone, people, bob_may, cat_may) in [
+        (false, vec![], false, false),
+        (false, vec!["bob".to_owned()], true, false),
+        (true, vec![], true, true),
+    ] {
+        s.app
+            .share_cloud_agent(&s.ann, &s.id, everyone, &people)
+            .await
+            .unwrap();
+        for (who, may_use) in [
+            (&s.ann, true),
+            (&bob, bob_may),
+            (&cat, cat_may),
+            (&elsewhere, false),
+            (&admin(), false),
+        ] {
+            assert_eq!(s.lists(who).await, may_use, "{everyone} {people:?} {who:?}");
+            let started = s.app.create_thread(who, new_thread(&s.id, "echo hi")).await;
+            assert_eq!(started.is_ok(), may_use, "{everyone} {people:?} {who:?}");
+        }
+    }
+    let t = s
+        .app
+        .create_thread(&bob, new_thread(&s.id, "echo hi"))
+        .await
+        .unwrap();
+    s.app
+        .share_cloud_agent(&s.ann, &s.id, false, &["cat".to_owned()])
+        .await
+        .unwrap();
+    let refused = s
+        .app
+        .post_message(&bob, t.id, "echo more".to_owned(), None)
+        .await
+        .unwrap_err();
+    assert_eq!(refused.class(), ErrorClass::Forbidden, "{refused:?}");
+    s.app.get_thread(&bob, t.id).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_coder_of_an_account_is_its_makers_alone() {
+    let s = Shared::made_by(member("ann", "org-1"), CloudAgentKind::Coder, None).await;
+    let refused = s
+        .app
+        .share_cloud_agent(&s.ann, &s.id, true, &[])
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            refused,
+            AppError::CloudAgent(CloudAgentRefusal::NotShareable)
+        ),
+        "{refused:?}"
+    );
+    assert!(!s.lists(&member("bob", "org-1")).await);
 }
 
 /// A coder pushes with its creator's GitHub App for whoever asks, so a member could change the creator's

@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use std::future::Future;
 use std::sync::Arc;
 
-use orch_core::{AgentId, AgentSource, BoxError, Classify, ErrorClass, UserId};
+use orch_core::{AccountMember, AgentId, AgentSource, BoxError, Classify, ErrorClass, UserId};
 
 use crate::{AgentEndpoint, AgentOwner};
 
@@ -77,6 +77,8 @@ pub enum AgentAudience {
         owner: AgentOwner,
         /// The members the application read. When the agents are listed for one person, only that person.
         members: BTreeSet<UserId>,
+        /// The account whose members it is all open to (ADR 0150). `None` for the members alone.
+        account: Option<String>,
     },
 }
 
@@ -105,8 +107,14 @@ impl AgentAudience {
     pub fn shuts_out(&self, person: &UserId) -> bool {
         match self {
             AgentAudience::Owner(owner) => AgentOwner::of(person) != *owner,
-            AgentAudience::Shared { owner, members } => {
-                AgentOwner::of(person) != *owner && !members.contains(person)
+            AgentAudience::Shared {
+                owner,
+                members,
+                account,
+            } => {
+                let of_the_account =
+                    account.is_some() && AccountMember::account_of(person) == account.as_deref();
+                AgentOwner::of(person) != *owner && !members.contains(person) && !of_the_account
             }
             AgentAudience::Static
             | AgentAudience::AdminsOnly

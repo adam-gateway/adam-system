@@ -1,7 +1,8 @@
 //! Who may use a person's cloud agent, and the invitations that decide it (ADR 0131, amendment 13).
 //!
 //! The creator invites; one person accepts an invitation and is a **member** until the creator revokes it.
-//! Nobody else meets the agent, administrators included. The rows alone answer, never the platform, so a
+//! An agent of an account of several members takes no code: its creator opens it to everyone of the account, or to chosen
+//! members of it (ADR 0150). Nobody else meets the agent, administrators included. The rows alone answer, never the platform, so a
 //! process that serves no routes (a worker that fires a member's schedule) builds this too.
 //!
 //! Every answer about another person's agent that the caller may not use is
@@ -13,11 +14,12 @@ use std::sync::Arc;
 
 use futures::future::BoxFuture;
 use orch_core::{
-    CloudAgentForm, CloudAgentId, CloudAgentKind, FormIssue, FormRule, Timestamp, UserId,
+    AccountMember, CloudAgentForm, CloudAgentId, CloudAgentKind, FormIssue, FormRule, Timestamp,
+    UserId,
 };
 use orch_ports::{
-    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, CloudAgentStore,
-    CloudAgentStoreError, InviteOutcome, KeyDigest, MAX_CLOUD_AGENT_INVITATIONS,
+    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentMembers, CloudAgentSharing,
+    CloudAgentStore, CloudAgentStoreError, InviteOutcome, KeyDigest, MAX_CLOUD_AGENT_INVITATIONS,
     NewCloudAgentInvitation,
 };
 
@@ -26,6 +28,8 @@ use crate::error::AppError;
 
 /// How long an invitation can be accepted after it is made. A membership does not end with it.
 pub const CLOUD_AGENT_INVITATION_DAYS: i64 = 7;
+/// The most members of an account that an agent is opened to by name.
+pub const MAX_CHOSEN_MEMBERS: usize = 100;
 /// The most characters of an invitation's label.
 pub const MAX_INVITATION_LABEL_CHARS: usize = 80;
 
@@ -34,7 +38,7 @@ pub const MAX_INVITATION_LABEL_CHARS: usize = 80;
 pub enum CloudAgentAccess {
     /// The person made it.
     Owner,
-    /// The person accepted an invitation that stands.
+    /// The person accepted an invitation that stands, or is a member of the account whom the agent is open to.
     Member,
 }
 
@@ -46,6 +50,15 @@ impl CloudAgentAccess {
             CloudAgentAccess::Member => "member",
         }
     }
+}
+
+/// Whom an agent of an account is open to, as its creator reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CloudAgentOpenTo {
+    /// Every member of the account, and who joins it later.
+    pub everyone: bool,
+    /// The members who were chosen, by the identity provider's ids. Nobody when everyone is let in.
+    pub people: Vec<String>,
 }
 
 type Answer<'a, T> = BoxFuture<'a, Result<T, CloudAgentStoreError>>;
@@ -76,7 +89,14 @@ trait Rows: Send + Sync {
         person: &'a UserId,
         now: Timestamp,
     ) -> Answer<'a, Option<CloudAgentId>>;
-    fn members<'a>(&'a self, agent: &'a CloudAgentId) -> Answer<'a, BTreeSet<UserId>>;
+    fn share<'a>(
+        &'a self,
+        owner: &'a UserId,
+        agent: &'a CloudAgentId,
+        everyone: bool,
+        people: &'a BTreeSet<UserId>,
+    ) -> Answer<'a, bool>;
+    fn members<'a>(&'a self, agent: &'a CloudAgentId) -> Answer<'a, CloudAgentMembers>;
     fn shared_with<'a>(
         &'a self,
         person: &'a UserId,
@@ -130,7 +150,19 @@ impl<S: CloudAgentStore + CloudAgentSharing> Rows for S {
         Box::pin(self.accept_invitation(digest, person, now))
     }
 
-    fn members<'a>(&'a self, agent: &'a CloudAgentId) -> Answer<'a, BTreeSet<UserId>> {
+    fn share<'a>(
+        &'a self,
+        owner: &'a UserId,
+        agent: &'a CloudAgentId,
+        everyone: bool,
+        people: &'a BTreeSet<UserId>,
+    ) -> Answer<'a, bool> {
+        Box::pin(CloudAgentSharing::share(
+            self, owner, agent, everyone, people,
+        ))
+    }
+
+    fn members<'a>(&'a self, agent: &'a CloudAgentId) -> Answer<'a, CloudAgentMembers> {
         Box::pin(CloudAgentSharing::members(self, agent))
     }
 
@@ -224,7 +256,7 @@ impl KombiSharing {
         if owner == *person {
             return Ok(CloudAgentAccess::Owner);
         }
-        if self.members(&id).await?.contains(person) {
+        if self.members(&id).await?.lets_in(person) {
             return Ok(CloudAgentAccess::Member);
         }
         Err(CloudAgentRefusal::NotFound.into())
@@ -246,22 +278,8 @@ impl KombiSharing {
         Ok(found.and_then(|(maker, form)| (maker == *owner).then_some(form)))
     }
 
-    /// Keeps an invitation of `owner` to their agent `agent`, whose code has the digest `digest`.
-    ///
-    /// # Errors
-    /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's,
-    /// [`CloudAgentRefusal::Invalid`] for a label that breaks its rule,
-    /// [`CloudAgentRefusal::NotShareable`] for a coder, [`CloudAgentRefusal::InvitationLimit`], and the
-    /// store's failures.
-    pub(crate) async fn invite(
-        &self,
-        owner: &UserId,
-        agent: &str,
-        label: &str,
-        id: CloudAgentInvitationId,
-        digest: KeyDigest,
-        now: Timestamp,
-    ) -> Result<CloudAgentInvitation, AppError> {
+    /// The id of the agent `agent`, when `owner` made it and may share it.
+    async fn shareable_of(&self, owner: &UserId, agent: &str) -> Result<CloudAgentId, AppError> {
         let agent = agent_id(agent)?;
         let (creator, form) = self
             .rows
@@ -274,6 +292,98 @@ impl KombiSharing {
         }
         if !shareable(form.kind) {
             return Err(CloudAgentRefusal::NotShareable.into());
+        }
+        Ok(agent)
+    }
+
+    /// Opens the agent `agent` of `owner` to every member of their account, or to `people` alone: the identity provider's
+    /// ids. The owner among them counts for nothing.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's, [`CloudAgentRefusal::NotShareable`] for a
+    /// coder, [`CloudAgentRefusal::NotOfAccount`], [`CloudAgentRefusal::Invalid`] (`people`) for an id that is none and for
+    /// more than [`MAX_CHOSEN_MEMBERS`], and the store's failures.
+    pub(crate) async fn share(
+        &self,
+        owner: &UserId,
+        agent: &str,
+        everyone: bool,
+        people: &[String],
+    ) -> Result<CloudAgentOpenTo, AppError> {
+        let wrong = |rule| {
+            CloudAgentRefusal::Invalid(vec![FormIssue {
+                field: "people".to_owned(),
+                rule,
+            }])
+        };
+        let id = self.shareable_of(owner, agent).await?;
+        let account = AccountMember::account_of(owner).ok_or(CloudAgentRefusal::NotOfAccount)?;
+        if people.len() > MAX_CHOSEN_MEMBERS {
+            return Err(wrong(FormRule::TooMany).into());
+        }
+        let mut chosen = BTreeSet::new();
+        for person in people.iter().filter(|_| !everyone) {
+            let member = AccountMember::new(account, &UserId::new(person))
+                .ok_or_else(|| wrong(FormRule::Format))?;
+            chosen.insert(member.owner());
+        }
+        chosen.remove(owner);
+        let kept = self.rows.share(owner, &id, everyone, &chosen).await;
+        if !kept.map_err(store_error)? {
+            return Err(CloudAgentRefusal::NotFound.into());
+        }
+        tracing::info!(agent = %id, everyone, people = chosen.len(), "whom a cloud agent of an account is open to changed");
+        self.open_to(owner, agent).await
+    }
+
+    /// Whom the agent `agent` of `owner` is open to in their account.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's, a member's included,
+    /// [`CloudAgentRefusal::NotOfAccount`], and the store's failures.
+    pub(crate) async fn open_to(
+        &self,
+        owner: &UserId,
+        agent: &str,
+    ) -> Result<CloudAgentOpenTo, AppError> {
+        // a member may use the agent, and does not see who else does
+        if self.access(owner, agent).await? != CloudAgentAccess::Owner {
+            return Err(CloudAgentRefusal::NotFound.into());
+        }
+        if !AccountMember::is_key(owner) {
+            return Err(CloudAgentRefusal::NotOfAccount.into());
+        }
+        let members = self.members(&agent_id(agent)?).await?;
+        Ok(CloudAgentOpenTo {
+            everyone: members.account.is_some(),
+            people: members
+                .people
+                .iter()
+                .filter_map(AccountMember::parse)
+                .map(|member| member.person().as_str().to_owned())
+                .collect(),
+        })
+    }
+
+    /// Keeps an invitation of `owner` to their agent `agent`, whose code has the digest `digest`.
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::NotFound`] for an agent that is not the caller's,
+    /// [`CloudAgentRefusal::Invalid`] for a label that breaks its rule,
+    /// [`CloudAgentRefusal::NotShareable`] for a coder, [`CloudAgentRefusal::OfAccount`],
+    /// [`CloudAgentRefusal::InvitationLimit`], and the store's failures.
+    pub(crate) async fn invite(
+        &self,
+        owner: &UserId,
+        agent: &str,
+        label: &str,
+        id: CloudAgentInvitationId,
+        digest: KeyDigest,
+        now: Timestamp,
+    ) -> Result<CloudAgentInvitation, AppError> {
+        let agent = self.shareable_of(owner, agent).await?;
+        if AccountMember::is_key(owner) {
+            return Err(CloudAgentRefusal::OfAccount.into());
         }
         let expires_at = now
             .checked_add(jiff::SignedDuration::from_hours(
@@ -360,6 +470,10 @@ impl KombiSharing {
         digest: &KeyDigest,
         now: Timestamp,
     ) -> Result<CloudAgentMemberView, AppError> {
+        // what an account's member does is the account's, so they join nobody's own agent there
+        if AccountMember::is_key(person) {
+            return Err(CloudAgentRefusal::InvitationNotFound.into());
+        }
         let id = self
             .rows
             .accept(digest, person, now)
@@ -394,7 +508,7 @@ impl KombiSharing {
     }
 
     /// The members of the agent `id`, without its creator.
-    pub(crate) async fn members(&self, id: &CloudAgentId) -> Result<BTreeSet<UserId>, AppError> {
+    pub(crate) async fn members(&self, id: &CloudAgentId) -> Result<CloudAgentMembers, AppError> {
         self.rows.members(id).await.map_err(store_error)
     }
 

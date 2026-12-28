@@ -726,6 +726,10 @@ pub fn router_with_surfaces<P: Ports>(
                     get(cloud_agent_sharing::access::<P>),
                 )
                 .route(
+                    "/api/cloud-agents/{id}/sharing",
+                    get(cloud_agent_sharing::open_to::<P>).put(cloud_agent_sharing::share::<P>),
+                )
+                .route(
                     "/api/cloud-agents/{id}/invitations",
                     get(cloud_agent_sharing::invitations::<P>)
                         .post(cloud_agent_sharing::invite::<P>),

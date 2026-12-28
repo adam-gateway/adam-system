@@ -6,6 +6,8 @@ sidebarTitle: "Shared Kombis (v1)"
 
 The creator of a Kombi (a cloud agent) invites people to use it. A person who accepts is a member until the creator revokes the invitation. Nobody else can use the Kombi, administrators included. It is on wherever [`cloudAgents`](config/platform/cloud-agents.md) is.
 
+A Kombi of an account of several members is opened to them [without an invitation](shared-cloud-agents-v1/accounts.md).
+
 ## The calls
 
 Every call takes a signed-in person. None needs a role. An [API key](api-keys.md) cannot make, list, revoke or accept an invitation (403): a membership outlives the key.
@@ -81,7 +83,7 @@ sequenceDiagram
 |---|---|---|
 | 404 | `cloud_agents_off` | the deployment has no `cloudAgents` |
 | 404 | `cloud_agent_not_found` | the caller is neither the creator nor a member, or a member asks what only the creator may |
-| 404 | `cloud_agent_invitation_not_found` | the code is unknown, expired, revoked or taken, or is the creator's own; or no such invitation |
+| 404 | `cloud_agent_invitation_not_found` | the code is unknown, expired, revoked or taken, or is the creator's own; the caller acts for an account of several members; or no such invitation |
 | 409 | `cloud_agent_invitation_limit` | the Kombi has 50 open and accepted invitations |
 | 409 | `cloud_agent_not_shareable` | the Kombi is a coder |
 | 422 | `cloud_agent_invalid` | the `label` is too long or holds a control character |

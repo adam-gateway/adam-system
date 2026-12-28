@@ -29,7 +29,8 @@ const TOPICS = [
   ["notifications", "Notification settings", null, [["chat/devices.cstack", ["getNotificationSettings", "putNotificationSettings", "getNotification", "getThreadNotifications", "putThreadNotifications"]]]],
   ["cloud-agents", "Cloud agents", "A person's own cloud agents. Off unless the deployment sets `cloudAgents`. [The rules](../config/platform/cloud-agents.md). More: [own skills](cloud-agents-skills.md), [an agent's GitHub](cloud-agents-github.md).", [["chat/cloud_agents.cstack", ["listMyCloudAgents", "getCloudAgentOffer", "createCloudAgent", "updateCloudAgent", "deleteCloudAgent", "listSkillMarketplace", "getSkillMarketplaceItem"]]]],
   ["cloud-agents-skills", "My skills", null, ["chat/my_skills.cstack"]],
-  ["shared-agents", "Shared agents", "A person's cloud agent, and the people its creator invites: [the contract](../shared-cloud-agents-v1.md).", [["chat/cloud_agents.cstack", ["getCloudAgentAccess", "listSharedCloudAgents", "acceptCloudAgentInvitation", "listCloudAgentInvitations", "createCloudAgentInvitation", "revokeCloudAgentInvitation"]]]],
+  ["shared-agents", "Shared agents", "A person's cloud agent, and the people its creator invites: [the contract](../shared-cloud-agents-v1.md). More: [accounts](shared-agents-accounts.md).", [["chat/cloud_agents.cstack", ["getCloudAgentAccess", "listSharedCloudAgents", "acceptCloudAgentInvitation", "listCloudAgentInvitations", "createCloudAgentInvitation", "revokeCloudAgentInvitation"]]]],
+  ["shared-agents-accounts", "Agents of an account", "How a cloud agent of an account of several members is opened to them: [the contract](../shared-cloud-agents-v1/accounts.md).", [["chat/cloud_agents.cstack", ["getCloudAgentSharing", "shareCloudAgent"]]]],
   ["shared-projects", "Shared projects", "Not built: [the contract](../shared-projects-v1.md). More: [people](shared-projects-people.md), [chats](shared-projects-chats.md), [pledge](shared-projects-pledge.md), [accounts](shared-projects-accounts.md).", [["chat/projects.cstack", ["listProjects", "createProject", "getProject", "updateProject", "deleteProject", "getProjectAccess", "listProjectAgents", "addProjectAgent", "removeProjectAgent"]]]],
   ["shared-projects-people", "People of a project", "Who is in a project, and how they join: [the contract](../shared-projects-v1.md).", [["chat/projects.cstack", ["listProjectPeople", "setProjectRole", "removeProjectPerson", "listProjectInvitations", "createProjectInvitation", "revokeProjectInvitation", "previewProjectInvitation", "acceptProjectInvitation"]]]],
   ["shared-projects-accounts", "Projects of an account", "How a project of an account of several members is opened to them: [the contract](../shared-projects-v1/accounts.md).", [["chat/projects.cstack", ["enterAccountProjects", "shareProject"]]]],
@@ -115,6 +116,8 @@ const WHAT = {
   listSharedCloudAgents: "Lists the cloud agents other people share with the person.",
   acceptCloudAgentInvitation: "Makes the person a member of a cloud agent, by the code of an invitation.",
   listCloudAgentInvitations: "Lists the invitations to the person's own cloud agent, never who accepted.",
+  getCloudAgentSharing: "Says which members of the person's account use their cloud agent.",
+  shareCloudAgent: "Opens the person's cloud agent to everyone of their account, or to chosen members.",
   createCloudAgentInvitation: "Makes an invitation to the person's own cloud agent; its code is shown once.",
   revokeCloudAgentInvitation: "Ends an invitation, and the membership of who accepted it.",
   listProjects: "Lists the shared projects the person is in.",
@@ -381,7 +384,7 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 
 
 // The pages of a big topic are linked from its first page: the index has no room for them.
-const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "api-keys-for-chats" && slug !== "thread-changes").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && slug !== "shared-agents-accounts" && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "api-keys-for-chats" && slug !== "thread-changes").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---

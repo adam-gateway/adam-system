@@ -182,8 +182,8 @@ pub use bundle::{NoUserTools, PortSet, Ports, UserToolPorts, UserTools, UserTool
 pub use chat_documents::{ChatDocument, ChatDocuments, HandedOver};
 pub use clock::{Clock, IdGen, SystemClock, UuidV7Ids};
 pub use cloud_agent_sharing::{
-    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, InviteOutcome,
-    MAX_CLOUD_AGENT_INVITATIONS, NewCloudAgentInvitation,
+    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentMembers, CloudAgentSharing,
+    InviteOutcome, MAX_CLOUD_AGENT_INVITATIONS, NewCloudAgentInvitation,
 };
 pub use cloud_agent_store::{
     CLOUD_AGENT_LOCK_WAIT, CloudAgentStore, CloudAgentStoreError, StoredCloudAgent,

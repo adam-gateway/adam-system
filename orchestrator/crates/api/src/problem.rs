@@ -310,7 +310,9 @@ fn cloud_agent_problem(refusal: &orch_app::CloudAgentRefusal) -> (Problem, Optio
             coded(StatusCode::CONFLICT).with_cloud_agent_limit(*limit, *in_use),
             None,
         ),
-        R::Busy | R::InvitationLimit | R::NotShareable => (coded(StatusCode::CONFLICT), None),
+        R::Busy | R::InvitationLimit | R::NotShareable | R::OfAccount | R::NotOfAccount => {
+            (coded(StatusCode::CONFLICT), None)
+        }
         R::Unavailable => (
             coded(StatusCode::SERVICE_UNAVAILABLE),
             Some(RETRY_AFTER_UNAVAILABLE),

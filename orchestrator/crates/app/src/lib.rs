@@ -123,7 +123,8 @@ pub use chat_documents::ChatDocumentService;
 pub use cloud_agent_audit::{CLOUD_AGENT_CONFIRM_AFTER, CloudAgentAudit};
 pub use cloud_agent_refresh::CloudAgentRefresh;
 pub use cloud_agent_sharing::{
-    CLOUD_AGENT_INVITATION_DAYS, CloudAgentAccess, KombiSharing, MAX_INVITATION_LABEL_CHARS,
+    CLOUD_AGENT_INVITATION_DAYS, CloudAgentAccess, CloudAgentOpenTo, KombiSharing,
+    MAX_CHOSEN_MEMBERS, MAX_INVITATION_LABEL_CHARS,
 };
 pub use cloud_agents::{
     CloudAgentDraw, CloudAgentMemberView, CloudAgentOfferView, CloudAgentRefusal,

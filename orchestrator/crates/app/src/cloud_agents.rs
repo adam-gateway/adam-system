@@ -158,6 +158,12 @@ pub enum CloudAgentRefusal {
     /// creator's GitHub App, whoever asks.
     #[error("a coder cannot be shared: it would act with its creator's GitHub access")]
     NotShareable,
+    /// The agent belongs to an account, so there are no codes (`cloud_agent_of_account`, ADR 0150).
+    #[error("this cloud agent belongs to an account, whose members are let in without a code")]
+    OfAccount,
+    /// The agent is a person's own (`cloud_agent_not_of_account`).
+    #[error("this cloud agent belongs to a person, so people are invited to it")]
+    NotOfAccount,
     /// The deployment has no skills catalogue (`skill_marketplace_off`).
     #[error("this deployment does not offer a skills catalogue")]
     MarketplaceOff,
@@ -190,6 +196,8 @@ impl CloudAgentRefusal {
                 Some(CloudAgentErrorCode::CloudAgentInvitationLimit)
             }
             CloudAgentRefusal::NotShareable => Some(CloudAgentErrorCode::CloudAgentNotShareable),
+            CloudAgentRefusal::OfAccount => Some(CloudAgentErrorCode::CloudAgentOfAccount),
+            CloudAgentRefusal::NotOfAccount => Some(CloudAgentErrorCode::CloudAgentNotOfAccount),
             CloudAgentRefusal::MarketplaceOff => Some(CloudAgentErrorCode::SkillMarketplaceOff),
             CloudAgentRefusal::MarketplaceItemNotFound => {
                 Some(CloudAgentErrorCode::SkillMarketplaceItemNotFound)

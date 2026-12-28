@@ -342,6 +342,8 @@ pub mod agents_table {
         unary list_shared_cloud_agents = "listSharedCloudAgents" Get "/api/shared-cloud-agents" query [] headers [] body false;
         unary accept_cloud_agent_invitation = "acceptCloudAgentInvitation" Post "/api/shared-cloud-agents" query [] headers [] body true;
         unary list_cloud_agent_invitations = "listCloudAgentInvitations" Get "/api/cloud-agents/{id}/invitations" query [] headers [] body false;
+        unary get_cloud_agent_sharing = "getCloudAgentSharing" Get "/api/cloud-agents/{id}/sharing" query [] headers [] body false;
+        unary share_cloud_agent = "shareCloudAgent" Put "/api/cloud-agents/{id}/sharing" query [] headers [] body true;
         unary create_cloud_agent_invitation = "createCloudAgentInvitation" Post "/api/cloud-agents/{id}/invitations" query [] headers [] body true;
         unary revoke_cloud_agent_invitation = "revokeCloudAgentInvitation" Delete "/api/cloud-agents/{id}/invitations/{invitationId}" query [] headers [] body false;
         unary list_my_skills = "listMySkills" Get "/api/my-skills" query ["query", "limit", "offset"] headers [] body false;

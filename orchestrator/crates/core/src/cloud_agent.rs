@@ -857,6 +857,10 @@ pub enum CloudAgentErrorCode {
     CloudAgentInvitationLimit,
     /// The cloud agent is of a kind that takes no invitation (a coder).
     CloudAgentNotShareable,
+    /// The cloud agent belongs to an account, whose members come in without a code.
+    CloudAgentOfAccount,
+    /// The cloud agent is a person's own, and people come in with a code.
+    CloudAgentNotOfAccount,
     /// The deployment has no `marketplace.skills` catalogue.
     SkillMarketplaceOff,
     /// The skills catalogue holds no skill of that id.
@@ -865,7 +869,7 @@ pub enum CloudAgentErrorCode {
 
 impl CloudAgentErrorCode {
     /// Every code.
-    pub const ALL: [CloudAgentErrorCode; 14] = [
+    pub const ALL: [CloudAgentErrorCode; 16] = [
         CloudAgentErrorCode::CloudAgentsOff,
         CloudAgentErrorCode::CloudAgentInvalid,
         CloudAgentErrorCode::CloudAgentLimit,
@@ -878,6 +882,8 @@ impl CloudAgentErrorCode {
         CloudAgentErrorCode::CloudAgentInvitationNotFound,
         CloudAgentErrorCode::CloudAgentInvitationLimit,
         CloudAgentErrorCode::CloudAgentNotShareable,
+        CloudAgentErrorCode::CloudAgentOfAccount,
+        CloudAgentErrorCode::CloudAgentNotOfAccount,
         CloudAgentErrorCode::SkillMarketplaceOff,
         CloudAgentErrorCode::SkillMarketplaceItemNotFound,
     ];
@@ -897,6 +903,8 @@ impl CloudAgentErrorCode {
             CloudAgentErrorCode::CloudAgentInvitationNotFound => "cloud_agent_invitation_not_found",
             CloudAgentErrorCode::CloudAgentInvitationLimit => "cloud_agent_invitation_limit",
             CloudAgentErrorCode::CloudAgentNotShareable => "cloud_agent_not_shareable",
+            CloudAgentErrorCode::CloudAgentOfAccount => "cloud_agent_of_account",
+            CloudAgentErrorCode::CloudAgentNotOfAccount => "cloud_agent_not_of_account",
             CloudAgentErrorCode::SkillMarketplaceOff => "skill_marketplace_off",
             CloudAgentErrorCode::SkillMarketplaceItemNotFound => "skill_marketplace_item_not_found",
         }
@@ -913,7 +921,9 @@ impl CloudAgentErrorCode {
             }
             CloudAgentErrorCode::CloudAgentLimit
             | CloudAgentErrorCode::CloudAgentInvitationLimit
-            | CloudAgentErrorCode::CloudAgentNotShareable => ErrorClass::Rejected,
+            | CloudAgentErrorCode::CloudAgentNotShareable
+            | CloudAgentErrorCode::CloudAgentOfAccount
+            | CloudAgentErrorCode::CloudAgentNotOfAccount => ErrorClass::Rejected,
             CloudAgentErrorCode::CloudAgentBusy => ErrorClass::Conflict,
             CloudAgentErrorCode::CloudAgentNotFound
             | CloudAgentErrorCode::CloudAgentShareNotFound

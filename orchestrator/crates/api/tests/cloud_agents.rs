@@ -85,6 +85,20 @@ async fn start(on: bool, limit: bool) -> Api {
     auth.allow("ana", principal("ana-sub"));
     auth.allow("ben", principal("ben-sub"));
     auth.allow("eve", principal("eve-sub"));
+    // three members of one account, and somebody of another one
+    for (who, account) in [
+        ("ana", "org-1"),
+        ("ben", "org-1"),
+        ("eve", "org-1"),
+        ("ben", "org-2"),
+    ] {
+        let person = orch_core::UserId::new(&format!("{who}-sub"));
+        let member = orch_core::AccountMember::new(account, &person).unwrap();
+        auth.allow(
+            &format!("{who}@{account}"),
+            principal(member.owner().as_str()),
+        );
+    }
     let policy = Policy::new(
         BTreeMap::from([(Role::new("user"), RoleGrant::user())]),
         Some(Role::new("user")),
@@ -767,4 +781,120 @@ async fn a_person_says_what_their_agent_may_do_on_github_and_an_edit_without_it_
     let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
     assert_eq!(list.body[0]["title"], "Two");
     assert_eq!(list.body[0]["github"], "read");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_kombi_of_an_account_is_opened_to_everyone_or_to_chosen_members() {
+    let api = start(true, false).await;
+    let made = api.create("ana@org-1", form("One")).await;
+    assert_eq!(made.status, 200, "{:?}", made.body);
+    let id = made.body["id"].as_str().unwrap().to_owned();
+    let path = format!("/api/cloud-agents/{id}/sharing");
+    let not_found = Err((404, "cloud_agent_not_found".to_owned()));
+    let member = Ok("member".to_owned());
+
+    // its maker alone, until they say otherwise
+    let now = api.call("ana@org-1", "GET", &path, None).await;
+    assert_eq!(now.status, 200, "{:?}", now.body);
+    assert!(now.no_store());
+    assert_eq!(now.body, json!({"openTo": "chosen", "people": []}));
+    assert_eq!(role(&api, "ben@org-1", &id).await, not_found);
+
+    let chosen = json!({"openTo": "chosen", "people": ["ben-sub"]});
+    let now = api
+        .call("ana@org-1", "PUT", &path, Some(chosen.clone()))
+        .await;
+    assert_eq!(now.status, 200, "{:?}", now.body);
+    assert_eq!(now.body, chosen);
+    assert_eq!(role(&api, "ben@org-1", &id).await, member);
+    // the same person for themselves, or for another account, is somebody else
+    for who in ["eve@org-1", "ben@org-2", "ben", "ana"] {
+        assert_eq!(role(&api, who, &id).await, not_found, "{who}");
+    }
+
+    // a member neither reads nor changes whom it is open to
+    let everyone = json!({"openTo": "everyone", "people": []});
+    for (method, body) in [("GET", None), ("PUT", Some(everyone.clone()))] {
+        let refused = api.call("ben@org-1", method, &path, body).await;
+        assert_eq!(refused.status, 404, "{method}");
+        assert_eq!(refused.body["code"], "cloud_agent_not_found");
+    }
+
+    let now = api.call("ana@org-1", "PUT", &path, Some(everyone)).await;
+    assert_eq!(now.body, json!({"openTo": "everyone", "people": []}));
+    for who in ["ben@org-1", "eve@org-1"] {
+        assert_eq!(role(&api, who, &id).await, member, "{who}");
+        let shared = api.call(who, "GET", "/api/shared-cloud-agents", None).await;
+        assert_eq!(shared.body[0]["id"], id.as_str(), "{who}");
+    }
+    for who in ["ben@org-2", "ben"] {
+        assert_eq!(role(&api, who, &id).await, not_found, "{who}");
+    }
+
+    let closed = json!({"openTo": "chosen", "people": []});
+    let now = api.call("ana@org-1", "PUT", &path, Some(closed)).await;
+    assert_eq!(now.status, 200);
+    assert_eq!(role(&api, "ben@org-1", &id).await, not_found);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_kombi_of_an_account_takes_no_code_and_a_persons_own_no_members() {
+    let api = start(true, false).await;
+    let made = api.create("ana@org-1", form("One")).await;
+    let of_account = made.body["id"].as_str().unwrap().to_owned();
+    let own = anas_agent(&api).await;
+
+    let refused = api
+        .call(
+            "ana@org-1",
+            "POST",
+            &format!("/api/cloud-agents/{of_account}/invitations"),
+            Some(json!({})),
+        )
+        .await;
+    assert_eq!(refused.status, 409);
+    assert_eq!(refused.body["code"], "cloud_agent_of_account");
+
+    let everyone = json!({"openTo": "everyone", "people": []});
+    let path = format!("/api/cloud-agents/{own}/sharing");
+    for (method, body) in [("GET", None), ("PUT", Some(everyone))] {
+        let refused = api.call("ana", method, &path, body).await;
+        assert_eq!(refused.status, 409, "{method}");
+        assert_eq!(refused.body["code"], "cloud_agent_not_of_account");
+    }
+
+    // a code of a person's own Kombi is not taken for an account
+    let issued = api
+        .call(
+            "ana",
+            "POST",
+            &format!("/api/cloud-agents/{own}/invitations"),
+            Some(json!({})),
+        )
+        .await;
+    let accept = json!({"code": issued.body["code"]});
+    let refused = api
+        .call(
+            "ben@org-1",
+            "POST",
+            "/api/shared-cloud-agents",
+            Some(accept.clone()),
+        )
+        .await;
+    assert_eq!(refused.status, 404);
+    assert_eq!(refused.body["code"], "cloud_agent_invitation_not_found");
+    let joined = api
+        .call("ben", "POST", "/api/shared-cloud-agents", Some(accept))
+        .await;
+    assert_eq!(joined.status, 200, "the code is not spent");
+
+    // no more people than an account has, and only ids of people
+    let path = format!("/api/cloud-agents/{of_account}/sharing");
+    let many: Vec<String> = (0..101).map(|n| format!("p{n}")).collect();
+    for people in [json!(many), json!([""]), json!(["account:org-2:ben-sub"])] {
+        let body = json!({"openTo": "chosen", "people": people});
+        let refused = api.call("ana@org-1", "PUT", &path, Some(body)).await;
+        assert_eq!(refused.status, 422, "{people}");
+        assert_eq!(refused.body["code"], "cloud_agent_invalid");
+    }
 }

@@ -1995,7 +1995,9 @@ macro_rules! cloud_agent_sharing_conformance {
             what_cannot_be_accepted_is_one_answer a_member_does_not_spend_another_invitation
             a_revoked_member_is_out only_the_creator_invites_and_lists
             an_agent_has_so_many_invitations a_deleted_agent_has_no_members
-            an_erase_ends_the_memberships_of_one_person);
+            an_erase_ends_the_memberships_of_one_person the_chosen_members_use_an_agent
+            everyone_of_the_account_uses_an_agent only_the_maker_opens_an_agent
+            what_is_erased_is_open_to_nobody);
     };
     (@cases $make:path; $($case:ident)*) => {
         $(

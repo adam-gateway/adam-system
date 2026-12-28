@@ -3,12 +3,13 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use std::time::Duration;
 
-use orch_core::{CloudAgentForm, CloudAgentId, Timestamp, UserId};
+use orch_core::{AccountMember, CloudAgentForm, CloudAgentId, Timestamp, UserId};
 use tokio::sync::{Mutex, OwnedMutexGuard};
 
 use crate::{
-    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentSharing, CloudAgentStore,
-    CloudAgentStoreError, InviteOutcome, KeyDigest, NewCloudAgentInvitation, StoredCloudAgent,
+    CloudAgentInvitation, CloudAgentInvitationId, CloudAgentMembers, CloudAgentSharing,
+    CloudAgentStore, CloudAgentStoreError, InviteOutcome, KeyDigest, NewCloudAgentInvitation,
+    StoredCloudAgent,
 };
 
 /// An invitation and the person who accepted it.
@@ -25,6 +26,8 @@ struct State {
     rows: BTreeMap<(UserId, CloudAgentId), (CloudAgentForm, Timestamp)>,
     written: BTreeMap<CloudAgentId, String>,
     invited: Vec<Invited>,
+    /// Whom an agent of an account is open to: everyone of it, or these.
+    opened: BTreeMap<CloudAgentId, (bool, BTreeSet<UserId>)>,
     locks: HashMap<UserId, Arc<Mutex<()>>>,
     unavailable: bool,
 }
@@ -34,6 +37,22 @@ struct State {
 #[derive(Debug, Clone, Default)]
 pub struct MemoryCloudAgentStore {
     state: Arc<Cell<State>>,
+}
+
+impl State {
+    fn members(&self, agent: &CloudAgentId) -> CloudAgentMembers {
+        let accepted = self.invited.iter().filter(|i| i.agent == *agent);
+        let mut people: BTreeSet<UserId> = accepted.filter_map(|i| i.member.clone()).collect();
+        let owner = self.rows.keys().find(|(_, id)| id == agent);
+        let mut account = None;
+        if let (Some((owner, _)), Some((everyone, chosen))) = (owner, self.opened.get(agent)) {
+            people.extend(chosen.iter().cloned());
+            account = AccountMember::account_of(owner)
+                .filter(|_| *everyone)
+                .map(str::to_owned);
+        }
+        CloudAgentMembers { people, account }
+    }
 }
 
 impl MemoryCloudAgentStore {
@@ -177,6 +196,7 @@ impl CloudAgentStore for MemoryCloudAgentStore {
             let gone = s.rows.remove(&(owner.clone(), id.clone())).is_some();
             if gone {
                 s.invited.retain(|i| i.agent != *id);
+                s.opened.remove(id);
             }
             gone
         }))
@@ -296,18 +316,29 @@ impl CloudAgentSharing for MemoryCloudAgentStore {
         }))
     }
 
+    async fn share(
+        &self,
+        owner: &UserId,
+        agent: &CloudAgentId,
+        everyone: bool,
+        people: &BTreeSet<UserId>,
+    ) -> Result<bool, CloudAgentStoreError> {
+        self.up()?;
+        Ok(self.state.with(|s| {
+            let owned = s.rows.contains_key(&(owner.clone(), agent.clone()));
+            if owned {
+                s.opened.insert(agent.clone(), (everyone, people.clone()));
+            }
+            owned
+        }))
+    }
+
     async fn members(
         &self,
         agent: &CloudAgentId,
-    ) -> Result<BTreeSet<UserId>, CloudAgentStoreError> {
+    ) -> Result<CloudAgentMembers, CloudAgentStoreError> {
         self.up()?;
-        Ok(self.state.with(|s| {
-            s.invited
-                .iter()
-                .filter(|i| i.agent == *agent)
-                .filter_map(|i| i.member.clone())
-                .collect()
-        }))
+        Ok(self.state.with(|s| s.members(agent)))
     }
 
     async fn shared_with(
@@ -316,21 +347,13 @@ impl CloudAgentSharing for MemoryCloudAgentStore {
     ) -> Result<Vec<(CloudAgentId, CloudAgentForm)>, CloudAgentStoreError> {
         self.up()?;
         Ok(self.state.with(|s| {
-            let agents: BTreeSet<&CloudAgentId> = s
-                .invited
-                .iter()
-                .filter(|i| i.member.as_ref() == Some(person))
-                .map(|i| &i.agent)
+            let others = s.rows.iter().filter(|((owner, _), _)| owner != person);
+            let mut shared: Vec<_> = others
+                .filter(|((_, id), _)| s.members(id).lets_in(person))
+                .map(|((_, id), (form, _))| (id.clone(), form.clone()))
                 .collect();
-            agents
-                .into_iter()
-                .filter_map(|agent| {
-                    s.rows
-                        .iter()
-                        .find(|((_, id), _)| id == agent)
-                        .map(|((_, id), (form, _))| (id.clone(), form.clone()))
-                })
-                .collect()
+            shared.sort_by(|(a, _), (b, _)| a.cmp(b));
+            shared
         }))
     }
 
@@ -339,7 +362,11 @@ impl CloudAgentSharing for MemoryCloudAgentStore {
         Ok(self.state.with(|s| {
             let before = s.invited.len();
             s.invited.retain(|i| i.member.as_ref() != Some(person));
-            (before - s.invited.len()) as u64
+            let mut gone = before - s.invited.len();
+            for (_, people) in s.opened.values_mut() {
+                gone += usize::from(people.remove(person));
+            }
+            gone as u64
         }))
     }
 }
