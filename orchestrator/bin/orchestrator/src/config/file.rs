@@ -1481,7 +1481,12 @@ fn sharing_of(
         });
     let settings = SharingSettings::new(mode, keys, public)
         .map_err(|e| document(format!("sharing: {e}")))?
-        .with_base_url(valid.config.server.public_url.clone());
+        .with_base_url(
+            sharing
+                .link_origin
+                .clone()
+                .or_else(|| valid.config.server.public_url.clone()),
+        );
     let limits = sharing.rate_limit.clone().unwrap_or_default();
     let narrow = |n: u64| u32::try_from(n).unwrap_or(u32::MAX);
     Ok((
@@ -3837,6 +3842,23 @@ tasks:
     }
 
     const SHARING_SECRET: &str = "sharing-secret-sharing-secret-sharing-secret-0000";
+
+    /// The links of a deployment whose people read them in another web app point there, not at
+    /// `server.publicUrl`.
+    #[test]
+    fn a_link_is_shown_under_the_origin_the_sharing_section_names() {
+        let mut pairs = base();
+        pairs.push(("SHARING_SECRET", SHARING_SECRET));
+        let file = format!(
+            "{FILE}sharing:\n  mode: internal\n  secret: {{ env: SHARING_SECRET }}\n  linkOrigin: https://app.example.com/\n"
+        )
+        .replace(
+            "listen: 0.0.0.0:9000",
+            "listen: 0.0.0.0:9000\n  publicUrl: https://chat.example.com",
+        );
+        let app = load_file_only(&pairs, &file).unwrap().config.app_config();
+        assert_eq!(app.sharing.url_of("T"), "https://app.example.com/s/T");
+    }
 
     /// ADR 0040: a file with no `sharing` section shares nothing, and one that has it reaches the
     /// application and the API as the cap, the keys, what a public reader sees, the address links

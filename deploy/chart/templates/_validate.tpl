@@ -1635,6 +1635,14 @@ missing identity must fail the render rather than silently serve a link another 
 {{- fail "sharing.mode needs externalSecrets.properties.sharingSecret: the property of the AWS secret that holds the HMAC key of the share links (sharing_secret)" -}}
 {{- end -}}
 {{- end -}}
+{{- with .Values.sharing.linkOrigin -}}
+{{- if not (include "agentic.sharing" $) -}}
+{{- fail "sharing.linkOrigin only applies with a sharing.mode other than disabled (the orchestrator refuses a key that does nothing)" -}}
+{{- end -}}
+{{- if not (regexMatch "^https?://[a-z0-9.-]+(:[0-9]+)?$" (toString .)) -}}
+{{- fail (printf "sharing.linkOrigin must be an origin such as https://app.example.com, with no path, got %q" (toString .)) -}}
+{{- end -}}
+{{- end -}}
 {{- /* `sharing.rateLimit`: the rules of `links.github.leaseRateLimit`, and only with `mode: public` (the orchestrator refuses it otherwise). */ -}}
 {{- $srl := .Values.sharing.rateLimit -}}
 {{- $sbe := include "agentic.sharing.backend" . -}}

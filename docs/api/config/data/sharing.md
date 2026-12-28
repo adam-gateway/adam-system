@@ -5,4 +5,5 @@ A thread can be shared by a revocable link ([ADR 0040](../../../architecture/09-
 | Key | Type, default |
 |---|---|
 | `sharing.mode` | `disabled` \| `internal` \| `public`, `disabled`. `internal`: signed-in people who have the link; `public`: anybody who has it |
+| `sharing.linkOrigin` | origin, `server.publicUrl`; the address a link is shown under, for people who read shared threads in another web app. That app serves `/s/<token>`. Refused with `mode: disabled` |
 | `sharing.secret` | **secret**, ≥ 32 bytes, **never the same as `threadTools.secret`**; required unless `mode` is `disabled`. A link is `base64url(nonce ‖ HMAC-SHA256(secret, "share/v1" ‖ thread_id ‖ nonce)[0..16])`: a copy of the database alone cannot make one, and the owner can copy their link again (recomputed under the current secret). Losing it ends every link until owners copy them again |

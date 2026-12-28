@@ -602,6 +602,10 @@ data:
     sharing:
       mode: {{ .Values.sharing.mode }}
       secret: { file: /run/secrets/orchestrator/sharing-secret }
+      {{- /* Only when named: the default render has no `linkOrigin` key (links are shown under `server.publicUrl`). */}}
+      {{- with .Values.sharing.linkOrigin }}
+      linkOrigin: {{ . | quote }}
+      {{- end }}
       {{- if include "agentic.sharing.public" . }}
       public:
         stepIo: {{ .Values.sharing.public.stepIo }}

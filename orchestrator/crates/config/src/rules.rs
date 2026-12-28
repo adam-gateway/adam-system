@@ -936,6 +936,21 @@ impl Checker<'_> {
                 "needs sharing.secret: the previous secret only verifies",
             );
         }
+        if let Some(origin) = &sharing.link_origin {
+            if !is_origin(origin) {
+                self.invalid(
+                    "sharing.linkOrigin",
+                    "must be an origin such as https://chat.example.com: http or https, a host, no \
+                     credentials, path, query or fragment",
+                );
+            }
+            if sharing.mode == SharingMode::Disabled {
+                self.invalid(
+                    "sharing.linkOrigin",
+                    "only with a sharing.mode other than disabled: it would silently do nothing",
+                );
+            }
+        }
         if sharing.mode != SharingMode::Public {
             for (present, key) in [
                 (sharing.public.is_some(), "sharing.public"),
