@@ -542,6 +542,35 @@ fn the_chosen_people_are_in_and_the_others_go() {
 }
 
 #[test]
+fn a_manager_shares_and_takes_no_other_manager_out() {
+    let mut project = of_account();
+    let ana = member("ana");
+    let all = || vec![chosen("max", 2), chosen("mia", 3), chosen("moe", 4)];
+    project
+        .share(&ana, ProjectOpenTo::Chosen, all(), at(1))
+        .unwrap();
+    for manager in [2, 3] {
+        project
+            .set_role(&ana, person_id(manager), ProjectRole::Manager)
+            .unwrap();
+    }
+    let max = member("max");
+    let mut without_mia = project.clone();
+    assert_eq!(
+        without_mia.share(&max, ProjectOpenTo::Chosen, vec![chosen("moe", 4)], at(2)),
+        Err(ProjectRefusal::Forbidden)
+    );
+    project
+        .share(&max, ProjectOpenTo::Chosen, vec![chosen("mia", 3)], at(2))
+        .unwrap();
+    assert_eq!(names(&project), ["Ana", "max", "mia"]);
+    assert_eq!(
+        project.person_of(&member("mia")).unwrap().role,
+        ProjectRole::Manager
+    );
+}
+
+#[test]
 fn everyone_of_the_account_comes_in_and_nobody_else() {
     let mut project = of_account();
     let ana = member("ana");

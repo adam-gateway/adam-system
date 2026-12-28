@@ -75,8 +75,8 @@ impl Project {
     /// `chosen` counts for nothing when everyone is let in: each comes in with [`enter`](Self::enter).
     ///
     /// # Errors
-    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::Forbidden`], [`ProjectRefusal::NotOfAccount`],
-    /// [`ProjectRefusal::PeopleLimit`], and [`ProjectRefusal::Invalid`] for a name or an id that is none.
+    /// [`ProjectRefusal::NotFound`], [`ProjectRefusal::Forbidden`] for a member, and for a manager who leaves another manager
+    /// out, [`ProjectRefusal::NotOfAccount`], [`ProjectRefusal::PeopleLimit`], and [`ProjectRefusal::Invalid`] for a name or an id that is none.
     pub fn share(
         &mut self,
         by: &UserId,
@@ -84,7 +84,8 @@ impl Project {
         chosen: Vec<ChosenPerson>,
         now: Timestamp,
     ) -> Result<()> {
-        let me = self.allowed(by, ProjectRole::manages)?.id;
+        let me = self.allowed(by, ProjectRole::manages)?;
+        let (me, my_role) = (me.id, me.role);
         let account = self.account.as_mut().ok_or(ProjectRefusal::NotOfAccount)?;
         account.open_to = open_to;
         let id = account.id.clone();
@@ -100,14 +101,18 @@ impl Project {
             self.let_in(&key, person.new_id, &person.name, now)?;
             keys.push(key);
         }
-        let out: Vec<ProjectPersonId> = self
+        let out: Vec<(ProjectPersonId, ProjectRole)> = self
             .present()
             .into_iter()
             .filter(|p| p.role != ProjectRole::Owner && p.id != me)
             .filter(|p| p.user.as_ref().is_none_or(|user| !keys.contains(user)))
-            .map(|p| p.id)
+            .map(|p| (p.id, p.role))
             .collect();
-        for person in out {
+        for (person, role) in out {
+            // the same rule as for `remove`: a manager takes no other manager out
+            if !my_role.removes(role) {
+                return Err(ProjectRefusal::Forbidden);
+            }
             self.put_out(person, now)?;
         }
         if self.present().len() > MAX_ACCOUNT_PROJECT_PEOPLE {

@@ -10,7 +10,7 @@ A project that a person makes while they act for an account belongs to that acco
 | `openTo` | Who opens the project |
 |---|---|
 | `everyone` | All members of the account, and who joins it later |
-| `chosen` | The people of the call, the owner and the caller. An empty list leaves the owner alone |
+| `chosen` | The people of the call, the owner and the caller. A manager cannot leave another manager out (403 `forbidden`) |
 
 - **A member comes in by asking for the list.** `enterAccountProjects` lets the caller into every project that is open to everyone and answers all of theirs. Call it in place of `listProjects`.
 - **People know each other.** `listProjectPeople` answers a `userId` there.

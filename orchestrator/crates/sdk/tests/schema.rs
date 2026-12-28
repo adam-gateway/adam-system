@@ -77,6 +77,8 @@ const CHAT: [&str; 176] = [
     "revokeCloudAgentInvitation",
     "listProjects",
     "createProject",
+    "enterAccountProjects",
+    "shareProject",
     "getProject",
     "updateProject",
     "deleteProject",
