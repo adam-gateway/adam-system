@@ -293,3 +293,14 @@ async fn a_process_with_no_key_service_refuses_an_own_model_run_and_runs_the_oth
     // an agent on a platform model is as it was
     app.create_thread(&bob(), req("coder")).await.unwrap();
 }
+
+#[tokio::test]
+async fn a_kombi_that_cannot_be_looked_up_now_may_be_asked_for_again() {
+    let rows = MemoryCloudAgentStore::new();
+    rows.set_unavailable(true);
+    let failed = orch_app::KombiModels::new(rows)
+        .model_of(KOMBI)
+        .await
+        .unwrap_err();
+    assert!(orch_core::Classify::is_retryable(&failed), "{failed:?}");
+}
