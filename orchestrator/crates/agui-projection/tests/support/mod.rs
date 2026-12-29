@@ -31,6 +31,13 @@ pub fn flatten(frames: &[Vec<Frame>]) -> Vec<Frame> {
     frames.iter().flatten().cloned().collect()
 }
 
+/// `value` as text, its fields by name, whatever order this build keeps them in.
+pub fn by_name(value: &serde_json::Value) -> String {
+    let mut value = value.clone();
+    value.sort_all_objects();
+    value.to_string()
+}
+
 /// A one-line rendering of a frame for readable assertions: the type, the ids that name it, the
 /// attribution, and (for the frames that carry one) the payload. An activity's `at` (the event's
 /// time, on every `vymalo.*` activity) is left out: `projection.rs` checks it once.
@@ -101,12 +108,11 @@ pub fn line(frame: &Frame) -> String {
             "ACTIVITY_SNAPSHOT {} {} {}{}",
             e.message_id,
             e.activity_type,
-            serde_json::to_string(&{
+            by_name(&{
                 let mut content = e.content.clone();
                 content.remove("at");
-                content
-            })
-            .unwrap(),
+                serde_json::Value::Object(content)
+            }),
             subagent(e.subagent_run_id.as_ref())
         ),
         E::SubagentStarted(e) => format!(
@@ -137,7 +143,7 @@ pub fn line(frame: &Frame) -> String {
                 e.subagent_run_id,
                 e.result
                     .as_ref()
-                    .map(|r| format!(" result={r}"))
+                    .map(|r| format!(" result={}", by_name(r)))
                     .unwrap_or_default()
             )
         }

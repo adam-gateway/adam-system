@@ -134,7 +134,10 @@ fn walk_json(events: &[Event], meta: &orch_agui_projection::ThreadMeta, turns: u
 fn pinned(name: &str, value: &Value, stale: &mut Vec<String>) {
     let update = std::env::var("UPDATE_GOLDEN").is_ok_and(|v| v == "1");
     let dir = support::goldens::examples_dir().join("history");
-    let mut text = serde_json::to_string_pretty(value).unwrap();
+    // By name, whatever order this build keeps the fields in.
+    let mut value = value.clone();
+    value.sort_all_objects();
+    let mut text = serde_json::to_string_pretty(&value).unwrap();
     text.push('\n');
     let path = dir.join(name);
     if update {

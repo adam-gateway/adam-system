@@ -6,6 +6,7 @@
 
 mod support;
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -173,13 +174,13 @@ async fn a_wait_is_one_push_that_holds_ids_and_a_count_and_no_word_of_the_thread
         }
     );
     let stored = serde_json::to_value(&rows[0].payload).unwrap();
-    let members: Vec<&str> = stored["notify"]
+    let members: BTreeSet<&str> = stored["notify"]
         .as_object()
         .unwrap()
         .keys()
         .map(String::as_str)
         .collect();
-    assert_eq!(members, ["device", "notification"]);
+    assert_eq!(members, BTreeSet::from(["device", "notification"]));
 
     let run = spawn_dispatcher(&f.app, fast(), "d1");
     all_notify_rows_end(&f, thread.id).await;

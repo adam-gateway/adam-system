@@ -1097,7 +1097,10 @@ pub fn render_fork(responses: &[Vec<Frame>], parent: &str) -> String {
 
 /// Pretty JSON with a trailing newline, the way the goldens are stored.
 pub fn pretty(value: &Value) -> String {
-    let mut text = serde_json::to_string_pretty(value).unwrap();
+    // By name, whatever order this build keeps the fields in: the files are read by people and by other clients.
+    let mut value = value.clone();
+    value.sort_all_objects();
+    let mut text = serde_json::to_string_pretty(&value).unwrap();
     text.push('\n');
     text
 }

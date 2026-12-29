@@ -947,6 +947,34 @@ fn a_digest_changes_with_the_form_and_with_the_deployment() {
     };
     let first = digest(&with("image@sha256:1", None), "One");
     assert_eq!(first, digest(&with("image@sha256:1", None), "One"));
+    // It is stored and compared, so the order of the fields does not count.
+    let turned = |backwards: bool| {
+        let mut defaults = folder_defaults();
+        defaults["image"] = json!("image@sha256:1");
+        if backwards {
+            defaults = defaults
+                .as_object()
+                .unwrap()
+                .clone()
+                .into_iter()
+                .rev()
+                .collect();
+        }
+        let cfg = PlatformConfig::new("http://platform.test", SecretString::from(TOKEN.to_owned()))
+            .with_cloud_agent_form(CloudAgentKind::Folder, defaults)
+            .with_cloud_agent_models(vec![CloudAgentModel {
+                id: "m1".to_owned(),
+                endpoint: "gateway".to_owned(),
+                model: "alias-1".to_owned(),
+                context_window: None,
+            }])
+            .without_system_proxy();
+        digest(&PlatformProvisioner::new(cfg).unwrap(), "One")
+    };
+    assert_eq!(
+        [turned(false), turned(true)],
+        [first.clone(), first.clone()]
+    );
     let others = [
         digest(&with("image@sha256:2", None), "One"),
         digest(&with("image@sha256:1", Some(1_000_000)), "One"),
