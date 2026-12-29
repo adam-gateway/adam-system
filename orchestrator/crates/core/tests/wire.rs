@@ -759,6 +759,7 @@ fn agent_info_card_url_is_optional_and_absent_when_none() {
         tags: Vec::new(),
         pick: None,
         input_modes: None,
+        compaction: None,
     };
     assert_eq!(
         serde_json::to_value(&info).unwrap(),
@@ -793,6 +794,7 @@ fn agent_info_says_where_it_is_listed_from_and_carries_the_registry_tags() {
         tags: vec!["coding".into(), "git".into()],
         pick: None,
         input_modes: None,
+        compaction: None,
     };
     let wire = serde_json::to_value(&info).unwrap();
     assert_eq!(
@@ -1488,6 +1490,7 @@ fn agent_info_lists_its_input_modes_only_when_it_has_them() {
         tags: Vec::new(),
         pick: None,
         input_modes: Some(vec!["text/plain".into(), "image/*".into()]),
+        compaction: None,
     };
     let wire = serde_json::to_value(&info).unwrap();
     assert_eq!(

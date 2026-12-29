@@ -3086,14 +3086,17 @@ impl ThreadStore for PgStore {
         )
     }
 
-    async fn thread_pick(&self, thread: ThreadId) -> Result<orch_core::ModelPick, StoreError> {
+    async fn thread_defaults(
+        &self,
+        thread: ThreadId,
+    ) -> Result<orch_core::ThreadDefaults, StoreError> {
         let row = query("SELECT pick FROM threads WHERE id = $1")
             .bind(thread.0)
             .fetch_optional(&self.pool)
             .await
             .map_err(store_err)?;
         let Some(row) = row else {
-            return Ok(orch_core::ModelPick::default());
+            return Ok(orch_core::ThreadDefaults::default());
         };
         let value = row
             .try_get::<_, Option<serde_json::Value>>("pick")
@@ -3101,20 +3104,20 @@ impl ThreadStore for PgStore {
         value
             .map(serde_json::from_value)
             .transpose()
-            .map_err(|e| StoreError::corrupt_with("cannot read the thread's pick", e))
+            .map_err(|e| StoreError::corrupt_with("cannot read the thread's defaults", e))
             .map(Option::unwrap_or_default)
     }
 
-    async fn set_thread_pick(
+    async fn set_thread_defaults(
         &self,
         owner: &UserId,
         thread: ThreadId,
-        pick: orch_core::ModelPick,
+        defaults: orch_core::ThreadDefaults,
     ) -> Result<(), StoreError> {
-        let value = (!pick.is_empty())
-            .then(|| serde_json::to_value(&pick))
+        let value = (!defaults.is_empty())
+            .then(|| serde_json::to_value(&defaults))
             .transpose()
-            .map_err(|e| StoreError::corrupt_with("cannot serialise the thread's pick", e))?;
+            .map_err(|e| StoreError::corrupt_with("cannot serialise the thread's defaults", e))?;
         let done = query("UPDATE threads SET pick = $3 WHERE id = $1 AND owner = $2")
             .bind(thread.0)
             .bind(owner.as_str())

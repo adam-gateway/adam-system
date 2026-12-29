@@ -149,10 +149,11 @@ fn an_absent_optional_member_is_written_as_null() {
         description: None,
         model: None,
         reasoningEffort: None,
+        compaction: None,
     };
     assert_eq!(
         serde_json::to_value(patch).expect("writes"),
-        json!({"title": "A title", "description": null, "model": null, "reasoningEffort": null})
+        json!({"title": "A title", "description": null, "model": null, "reasoningEffort": null, "compaction": null})
     );
 }
 

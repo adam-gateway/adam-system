@@ -94,7 +94,10 @@ type CloudAgentSkill {
 /// chat, a mention and a team are refused with `cloud_agent_one_chat`. Chats it has already go on, and a GitHub run is no
 /// chat. `keepFilesDays` is for the others: how many quiet days the files of a chat stay, and then they go, **with work that
 /// was never pushed**. Both are for the kinds the offer names under `files` (422 `not_offered`), and an edit that leaves one
-/// out keeps what the agent has.
+/// out keeps what the agent has. `compaction` says when its long chats are summarised, `normal` when a create leaves it out,
+/// and `compactionKeep` is the person's own words for what a summary must keep, at most the offer's
+/// `maxCompactionKeepChars` characters. An edit that leaves one out keeps what the agent has; `normal` and an empty text
+/// clear them. A chat may say otherwise for itself (`patchThread`).
 type CloudAgentForm {
   kind CloudAgentKind
   title String
@@ -108,6 +111,8 @@ type CloudAgentForm {
   github CloudAgentGithub?
   oneChat Boolean?
   keepFilesDays Int?
+  compaction CompactionPoint?
+  compactionKeep String?
 }
 
 /// A cloud agent as its owner's list shows it, with its instructions, its model and its skills with their text,
@@ -115,6 +120,7 @@ type CloudAgentForm {
 /// shared Kombi reads a `SharedCloudAgent`: a skill's name and description only, never its text (ADR 0131,
 /// amendment 14). `github` is what it may do with its person's GitHub; absent where the deployment gives it none.
 /// `oneChat` and `keepFilesDays` are what applies, absent where the deployment keeps no files for its kind.
+/// `compaction` is always there from a server that takes the setting; `compactionKeep` only when the person wrote one.
 type CloudAgent {
   id String
   kind CloudAgentKind
@@ -130,6 +136,8 @@ type CloudAgent {
   github CloudAgentGithub?
   oneChat Boolean?
   keepFilesDays Int?
+  compaction CompactionPoint?
+  compactionKeep String?
 }
 
 type CloudAgentOfferModel {
@@ -179,7 +187,8 @@ type CloudAgentOfferFiles {
   coder CloudAgentOfferFilesKind?
 }
 
-/// What the deployment offers a form: a read of the configuration, with no call to the platform.
+/// What the deployment offers a form: a read of the configuration, with no call to the platform. A server that names
+/// `maxCompactionKeepChars` takes `compaction` and `compactionKeep`.
 type CloudAgentOffer {
   kinds CloudAgentKind[]
   models CloudAgentOfferModel[]
@@ -187,6 +196,7 @@ type CloudAgentOffer {
   skills CloudAgentOfferSkills
   github CloudAgentOfferGithub?
   files CloudAgentOfferFiles?
+  maxCompactionKeepChars Int?
 }
 
 /// What a person is to a cloud agent they may use: they made it, or they accepted an invitation that stands.

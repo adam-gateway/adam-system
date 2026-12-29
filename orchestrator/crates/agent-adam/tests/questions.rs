@@ -111,6 +111,7 @@ impl World {
             tier_cap: None,
             network: orch_core::NetworkPin::default(),
             locale: None,
+            compaction: None,
             pick: None,
             signed_prompt: None,
             identity: None,

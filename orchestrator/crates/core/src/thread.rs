@@ -463,4 +463,8 @@ pub struct AgentInfo {
     /// the card (ADR 0008); whether a deployment takes parts at all is `chat.parts`, not this.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub input_modes: Option<Vec<String>>,
+    /// When the agent summarises a long chat by itself, present only when the live card lists `compaction/v1` (ADR 0153):
+    /// the signal that a chat with it may say otherwise.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub compaction: Option<crate::CompactionPoint>,
 }

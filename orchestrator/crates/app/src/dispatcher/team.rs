@@ -450,6 +450,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             tier_cap: None,
             network: orch_core::NetworkPin::default(),
             locale: None,
+            compaction: self.app.compaction_hint(t.thread).await,
             pick: None,
             signed_prompt,
             identity,

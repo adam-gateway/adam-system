@@ -578,6 +578,8 @@ async fn an_account_erase_deletes_cloud_agents_first_on_postgres() {
         github: None,
         one_chat: None,
         keep_files_days: None,
+        compaction: None,
+        compaction_keep: None,
         removed_github_call: orch_core::IgnoredKey,
     };
     app.create_cloud_agent(&ana, None, &form).await.unwrap();

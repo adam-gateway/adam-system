@@ -190,6 +190,7 @@ impl AgentClient for LocalAgentClient {
             takes_pledge: false,
             // a local agent is never sent a locale: the card it would list it on is not read
             locale: orch_core::LocaleListing::Absent,
+            compaction: None,
             pick: orch_core::PickListings::default(),
             commands: orch_core::CommandsListing::Absent,
             child_sessions: None,

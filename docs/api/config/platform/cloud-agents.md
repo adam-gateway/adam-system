@@ -39,6 +39,20 @@ A person's own cloud agents ([ADR 0131](../../../architecture/09-architecture-de
 - `keepFiles` needs a platform and an agent image that know it.
 - **Before a release without these fields**, remove both keys from the stored forms: that release can't read them.
 
+## When long chats are summarised
+
+An agent replaces the older part of a long chat with a summary. The person has two settings for each agent, of either kind. No key of the deployment turns them on.
+
+| `CloudAgentForm` | What it does |
+|---|---|
+| `compaction` | `early`, `normal` (the default) or `late` |
+| `compactionKeep` | the person's own words for what a summary must keep, up to 2,000 characters. An empty text clears them |
+
+- The orchestrator writes them into the frontmatter of `instructions.md`, and only when they differ from the defaults.
+- A chat may [say otherwise](../../compaction-v1.md), and that wins.
+- An older agent image ignores the key with a warning in its log.
+- **Before a release without these fields**, remove both keys from the stored forms: that release can't read them.
+
 ## A coder a person makes
 
 **Off** while `forms` has no `coder`. With it, a person may pick the kind `coder` in `createCloudAgent`. The orchestrator adds the person's instructions and skills to the coder's own. It is not shared: `cloud_agent_not_shareable`.

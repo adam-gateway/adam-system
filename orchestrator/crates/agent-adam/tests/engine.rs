@@ -229,6 +229,7 @@ impl World {
             tier_cap: None,
             network: orch_core::NetworkPin::default(),
             locale: None,
+            compaction: None,
             pick: None,
             signed_prompt: None,
             identity: None,
@@ -592,6 +593,37 @@ async fn a_waiting_run_is_cancelled_and_a_steer_into_an_ended_run_is_refused() {
         .err()
         .expect("refused");
     assert!(matches!(refused, AgentError::Rejected(_)), "{refused:?}");
+}
+
+/// The card offers `compaction/v1` with the agent's own point, and the engine takes every word of it.
+#[tokio::test]
+async fn the_card_says_when_a_chat_is_summarised_and_a_message_may_name_another_point() {
+    use orch_core::{CompactionHint, CompactionPoint};
+    let world = World::new(|b| b).await;
+    let own = |client: orch_agent_adam::EngineAgentClient| {
+        let endpoint = world.endpoint();
+        async move {
+            let card = client.read_card(&endpoint).await.unwrap();
+            card.compaction.expect("compaction/v1 is offered").default
+        }
+    };
+    assert_eq!(own(world.client.clone()).await, CompactionPoint::Normal);
+    let late = world.client.clone().with_compaction(CompactionPoint::Late);
+    assert_eq!(own(late).await, CompactionPoint::Late);
+
+    let hints = std::iter::once(CompactionHint::AgentDefault)
+        .chain(CompactionPoint::ALL.map(CompactionHint::At));
+    for (n, hint) in hints.enumerate() {
+        world.mock.push_text("ok");
+        let mut req = world.request(&format!("m-{n}"), None, "hello");
+        req.compaction = Some(hint);
+        let envelopes = world.send(req).await;
+        assert_eq!(
+            last_state(&envelopes),
+            Some(AgentTaskState::Completed),
+            "{hint:?}"
+        );
+    }
 }
 
 /// `m` (the engine's own) takes `low` and `high`, and starts at `low`; `fast` takes `low` only.

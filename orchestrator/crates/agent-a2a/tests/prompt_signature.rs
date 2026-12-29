@@ -45,6 +45,7 @@ fn request(fake: &FakeAgent, signed_prompt: Option<SignedPrompt>) -> SendRequest
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt,
         identity: None,

@@ -2682,7 +2682,10 @@ impl ThreadStore for SqliteStore {
         .await
     }
 
-    async fn thread_pick(&self, thread: ThreadId) -> Result<orch_core::ModelPick, StoreError> {
+    async fn thread_defaults(
+        &self,
+        thread: ThreadId,
+    ) -> Result<orch_core::ThreadDefaults, StoreError> {
         let text: Option<Option<String>> = self
             .call(move |conn| {
                 row_opt(
@@ -2696,21 +2699,21 @@ impl ThreadStore for SqliteStore {
         text.flatten()
             .map(|text| serde_json::from_str(&text))
             .transpose()
-            .map_err(|e| StoreError::corrupt_with("cannot read the thread's pick", e))
+            .map_err(|e| StoreError::corrupt_with("cannot read the thread's defaults", e))
             .map(Option::unwrap_or_default)
     }
 
-    async fn set_thread_pick(
+    async fn set_thread_defaults(
         &self,
         owner: &UserId,
         thread: ThreadId,
-        pick: orch_core::ModelPick,
+        defaults: orch_core::ThreadDefaults,
     ) -> Result<(), StoreError> {
         let owner = owner.as_str().to_owned();
-        let text = (!pick.is_empty())
-            .then(|| serde_json::to_string(&pick))
+        let text = (!defaults.is_empty())
+            .then(|| serde_json::to_string(&defaults))
             .transpose()
-            .map_err(|e| StoreError::corrupt_with("cannot serialise the thread's pick", e))?;
+            .map_err(|e| StoreError::corrupt_with("cannot serialise the thread's defaults", e))?;
         self.call(move |conn| {
             write(conn, |tx| {
                 let touched = exec(

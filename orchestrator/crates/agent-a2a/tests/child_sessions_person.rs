@@ -55,6 +55,7 @@ fn request(ep: &AgentEndpoint, context: &str, content: SendContent) -> SendReque
         tier_cap: None,
         network: orch_core::NetworkPin::default(),
         locale: None,
+        compaction: None,
         pick: None,
         signed_prompt: None,
         identity: None,

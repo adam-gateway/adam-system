@@ -1808,22 +1808,22 @@ pub trait ThreadStore:
         digest: &str,
     ) -> impl Future<Output = Result<Option<Event>, StoreError>> + Send;
 
-    /// The thread's default model and reasoning effort (ADR 0086), the empty pick when it has none
-    /// or no thread has this id. One row read: a default is the orchestrator's convenience and no
+    /// What the person set for the thread: its default model and reasoning effort (ADR 0086) and when it is
+    /// summarised (ADR 0153). Empty when nothing is set or no thread has this id. One row read: a default is the orchestrator's convenience and no
     /// event records it, so what reaches an agent is always the one pick a message recorded.
-    fn thread_pick(
+    fn thread_defaults(
         &self,
         thread: ThreadId,
-    ) -> impl Future<Output = Result<orch_core::ModelPick, StoreError>> + Send;
+    ) -> impl Future<Output = Result<orch_core::ThreadDefaults, StoreError>> + Send;
 
-    /// Replaces the thread's default pick (ADR 0086), in no event and with no change of `version` or
-    /// `updated_at`; the empty pick clears it. A thread that is not the owner's, or does not exist, is
+    /// Replaces the thread's defaults (ADR 0086, ADR 0153), in no event and with no change of `version` or
+    /// `updated_at`; an empty value clears them. A thread that is not the owner's, or does not exist, is
     /// [`StoreError::NotFound`]. The default is erased with the thread.
-    fn set_thread_pick(
+    fn set_thread_defaults(
         &self,
         owner: &UserId,
         thread: ThreadId,
-        pick: orch_core::ModelPick,
+        defaults: orch_core::ThreadDefaults,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
     /// The thread's A2A binding.

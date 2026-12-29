@@ -817,6 +817,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             // nothing is passed down (ADR 0062, decision 6): an asked agent works under its own
             network: orch_core::NetworkPin::default(),
             locale: None,
+            compaction: self.app.compaction_hint(a.row.thread_id).await,
             pick: None,
             signed_prompt,
             identity,

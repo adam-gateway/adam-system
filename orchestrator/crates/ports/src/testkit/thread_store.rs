@@ -9067,35 +9067,38 @@ pub async fn nested_children_keep_the_section_of_a_deleted_parent<S: ThreadStore
     assert_eq!(archived, vec![5, 6]);
 }
 
-/// A thread's default model and reasoning effort (ADR 0086) is its owner's alone: it reads back as
-/// written, the empty pick clears it, another person's thread and a thread that does not exist are
+/// A thread's defaults (ADR 0086, ADR 0153) are its owner's alone: it reads back as
+/// written, an empty value clears them, another person's thread and a thread that does not exist are
 /// not found, it changes neither the version nor the log, and it goes with the thread.
 pub async fn a_threads_default_pick_is_its_owners_and_goes_with_the_thread<S: ThreadStore>(
     store: S,
 ) {
-    use orch_core::{ModelId, ModelPick, ReasoningEffort};
+    use orch_core::{CompactionPoint, ModelId, ModelPick, ReasoningEffort, ThreadDefaults};
     seed(&store, &alice(), 1).await;
     seed(&store, &bob(), 2).await;
     // a thread with no default has the empty pick; so does one that does not exist
     assert_eq!(
-        store.thread_pick(thread_id(1)).await.unwrap(),
-        ModelPick::default()
+        store.thread_defaults(thread_id(1)).await.unwrap(),
+        ThreadDefaults::default()
     );
     assert_eq!(
-        store.thread_pick(thread_id(99)).await.unwrap(),
-        ModelPick::default()
+        store.thread_defaults(thread_id(99)).await.unwrap(),
+        ThreadDefaults::default()
     );
     let before = store.get_thread(None, thread_id(1)).await.unwrap().unwrap();
-    let pick = ModelPick {
-        model: Some(ModelId::parse("deep").unwrap()),
-        reasoning_effort: Some(ReasoningEffort::High),
-        limit: None,
+    let set = ThreadDefaults {
+        pick: ModelPick {
+            model: Some(ModelId::parse("deep").unwrap()),
+            reasoning_effort: Some(ReasoningEffort::High),
+            limit: None,
+        },
+        compaction: Some(CompactionPoint::Early),
     };
     store
-        .set_thread_pick(&alice(), thread_id(1), pick.clone())
+        .set_thread_defaults(&alice(), thread_id(1), set.clone())
         .await
         .unwrap();
-    assert_eq!(store.thread_pick(thread_id(1)).await.unwrap(), pick);
+    assert_eq!(store.thread_defaults(thread_id(1)).await.unwrap(), set);
     // it is a setting of the row: no new version, no new event
     let after = store.get_thread(None, thread_id(1)).await.unwrap().unwrap();
     assert_eq!(
@@ -9104,31 +9107,45 @@ pub async fn a_threads_default_pick_is_its_owners_and_goes_with_the_thread<S: Th
     );
     // another person's thread, and one that does not exist, are not found; nothing was written
     for (who, n) in [(&alice(), 2), (&alice(), 99), (&bob(), 1)] {
-        let err = store.set_thread_pick(who, thread_id(n), pick.clone()).await;
+        let err = store
+            .set_thread_defaults(who, thread_id(n), set.clone())
+            .await;
         assert_eq!(class_of(&err), Some(ErrorClass::NotFound), "{n}: {err:?}");
     }
     assert_eq!(
-        store.thread_pick(thread_id(2)).await.unwrap(),
-        ModelPick::default()
+        store.thread_defaults(thread_id(2)).await.unwrap(),
+        ThreadDefaults::default()
     );
-    // the empty pick clears it
+    // each is kept without the other
+    let point = ThreadDefaults {
+        compaction: Some(CompactionPoint::Late),
+        ..ThreadDefaults::default()
+    };
+    for one in [point, set.pick.clone().into()] {
+        store
+            .set_thread_defaults(&alice(), thread_id(1), one.clone())
+            .await
+            .unwrap();
+        assert_eq!(store.thread_defaults(thread_id(1)).await.unwrap(), one);
+    }
+    // the empty value clears them
     store
-        .set_thread_pick(&alice(), thread_id(1), ModelPick::default())
+        .set_thread_defaults(&alice(), thread_id(1), ThreadDefaults::default())
         .await
         .unwrap();
     assert_eq!(
-        store.thread_pick(thread_id(1)).await.unwrap(),
-        ModelPick::default()
+        store.thread_defaults(thread_id(1)).await.unwrap(),
+        ThreadDefaults::default()
     );
     // and it is erased with the thread
     store
-        .set_thread_pick(&alice(), thread_id(1), pick)
+        .set_thread_defaults(&alice(), thread_id(1), set)
         .await
         .unwrap();
     delete_now(&store, &[1], 60).await.unwrap();
     assert_eq!(
-        store.thread_pick(thread_id(1)).await.unwrap(),
-        ModelPick::default()
+        store.thread_defaults(thread_id(1)).await.unwrap(),
+        ThreadDefaults::default()
     );
 }
 

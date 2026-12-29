@@ -946,3 +946,52 @@ async fn a_person_lets_their_coder_work_in_one_chat_or_says_how_long_files_stay(
     assert_eq!(refused.status, 422);
     assert_eq!(refused.body["field"], "oneChat");
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_person_says_when_long_chats_are_summarised_and_what_to_keep() {
+    let api = start(true, false).await;
+    let with = |settings: Value| {
+        let mut f = form("One");
+        f.as_object_mut()
+            .unwrap()
+            .extend(settings.as_object().unwrap().clone());
+        f
+    };
+    // the offer says that this server takes the two, and how long the words may be
+    let offer = api
+        .call("ana", "GET", "/api/cloud-agents/offer", None)
+        .await;
+    assert_eq!(
+        offer.body["maxCompactionKeepChars"], 2000,
+        "{:?}",
+        offer.body
+    );
+    let shown = |body: &Value| (body["compaction"].clone(), body["compactionKeep"].clone());
+    let made = api.create("ana", with(json!({}))).await;
+    assert_eq!(shown(&made.body), (json!("normal"), Value::Null));
+    let path = format!("/api/cloud-agents/{}", made.body["id"].as_str().unwrap());
+    for (sent, applies) in [
+        (
+            json!({"compaction": "early", "compactionKeep": " Every date. "}),
+            (json!("early"), json!("Every date.")),
+        ),
+        // an app that predates both
+        (json!({}), (json!("early"), json!("Every date."))),
+        (
+            json!({"compaction": "normal", "compactionKeep": ""}),
+            (json!("normal"), Value::Null),
+        ),
+    ] {
+        let edited = api.call("ana", "PUT", &path, Some(with(sent))).await;
+        assert_eq!(shown(&edited.body), applies, "{:?}", edited.body);
+        let list = api.call("ana", "GET", "/api/cloud-agents", None).await;
+        assert_eq!(shown(&list.body[0]), applies);
+    }
+    let long = api
+        .create("ana", with(json!({"compactionKeep": "x".repeat(2001)})))
+        .await;
+    assert_eq!(
+        (long.status, &long.body["field"]),
+        (422, &json!("compactionKeep"))
+    );
+}

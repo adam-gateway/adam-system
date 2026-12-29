@@ -17,6 +17,7 @@ pub mod client_version;
 pub mod cloud_agent;
 mod commands;
 mod comment;
+mod compaction;
 mod delete;
 mod description;
 mod edge_client;
@@ -128,6 +129,10 @@ pub use comment::{
     COMMENT_PAGE, CommentAnchor, CommentChange, CommentChangedData, CommentRefusal, CommentScope,
     Commenter, MAX_COMMENT_BYTES, MAX_COMMENTS, MAX_ID_CHARS, MAX_PINS, MAX_PLACE_BYTES,
     check_text, may_comment, may_delete,
+};
+pub use compaction::{
+    COMPACTION_DEFAULT, COMPACTION_EXTENSION, CompactionHint, CompactionOffer, CompactionPoint,
+    MAX_COMPACTION_KEEP_CHARS, ThreadDefaults,
 };
 pub use delete::{NotDeletable, deletable};
 pub use description::{

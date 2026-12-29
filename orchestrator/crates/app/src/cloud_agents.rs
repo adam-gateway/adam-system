@@ -30,8 +30,9 @@ use futures::future::BoxFuture;
 use orch_core::{
     AccountId, CloudAgentErrorCode, CloudAgentFiles, CloudAgentForm, CloudAgentGithub,
     CloudAgentId, CloudAgentKind, CloudAgentOffer, CloudAgentRole, CloudAgentSkill,
-    CloudAgentState, ErrorClass, FormIssue, FormRule, ID_SUFFIX_CHARS, SkillLimits, SkillSummary,
-    ThreadId, TierLimits, Timestamp, UserId, check_form, is_own_model, report,
+    CloudAgentState, CompactionPoint, ErrorClass, FormIssue, FormRule, ID_SUFFIX_CHARS,
+    SkillLimits, SkillSummary, ThreadId, TierLimits, Timestamp, UserId, check_form, is_own_model,
+    report,
 };
 use orch_ports::{
     AgentOwner, CLOUD_AGENT_LOCK_WAIT, CloudAgentRecord, CloudAgentStore, CloudAgentStoreError,
@@ -264,6 +265,10 @@ pub struct CloudAgentView {
     /// Its own number of quiet days, else the deployment's, whether or not it works in one chat only. `None` as for
     /// [`files`](Self::files).
     pub keep_files_days: Option<u16>,
+    /// When its long chats are summarised (ADR 0153): its own setting, else the default.
+    pub compaction: CompactionPoint,
+    /// Its person's own words for what a summary must keep: the owner's alone.
+    pub compaction_keep: Option<String>,
     /// Where it is.
     pub state: CloudAgentState,
 }
@@ -316,6 +321,8 @@ impl CloudAgentView {
                 .files
                 .get(&form.kind)
                 .map(|initial| form.keep_files_days.unwrap_or(*initial)),
+            compaction: form.compaction.unwrap_or_default(),
+            compaction_keep: form.compaction_keep.clone(),
             id,
             kind: form.kind,
             title: form.title.clone(),

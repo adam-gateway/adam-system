@@ -189,6 +189,7 @@ pub async fn execute(
                         description: None,
                         model: None,
                         reasoningEffort: None,
+                        compaction: None,
                     },
                 })
                 .await
