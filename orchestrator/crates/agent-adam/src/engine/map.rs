@@ -183,13 +183,6 @@ struct Listed {
     stepped: bool,
 }
 
-/// What the stream goes on with.
-enum Next {
-    Event(Option<Result<EngineEvent, EngineError>>),
-    /// `None` for a read that failed.
-    Listed(Option<Listed>),
-}
-
 /// Reads the child sessions of `conversation`. After a helper's step, the run of a session that is not in
 /// `known` is heard from here on, before anybody is told of it. One that was there before this stream has
 /// its follower.
@@ -665,11 +658,11 @@ impl Follow {
         self.push(env);
     }
 
-    /// The run's next event, or the child sessions when it is time to read them.
-    async fn next(&mut self) -> Next {
+    /// The run's next event. `None` when the child sessions were read instead, and may have been said.
+    async fn next(&mut self) -> Option<Option<Result<EngineEvent, EngineError>>> {
         loop {
             let Some(sessions) = self.sessions.as_mut() else {
-                return Next::Event(self.events.next().await);
+                return Some(self.events.next().await);
             };
             let Sessions {
                 tick,
@@ -680,20 +673,21 @@ impl Follow {
                 ..
             } = sessions;
             if let Some(read) = reading {
-                let next = tokio::select! {
+                let listed = tokio::select! {
                     biased;
-                    event = self.events.next() => return Next::Event(event),
-                    listed = read => Next::Listed(listed),
+                    event = self.events.next() => return Some(event),
+                    listed = read => listed,
                 };
                 *reading = None;
-                return next;
+                self.sessions_listed(listed);
+                return None;
             }
             if !*open {
-                return Next::Event(self.events.next().await);
+                return Some(self.events.next().await);
             }
             tokio::select! {
                 biased;
-                event = self.events.next() => return Next::Event(event),
+                event = self.events.next() => return Some(event),
                 _ = tick.tick() => {
                     let conversation = self.conversation.clone();
                     let inner = Arc::clone(&self.inner);
@@ -969,12 +963,8 @@ pub(crate) fn follow(
             if st.ended {
                 return None;
             }
-            let next = match st.next().await {
-                Next::Event(event) => event,
-                Next::Listed(listed) => {
-                    st.sessions_listed(listed);
-                    continue;
-                }
+            let Some(next) = st.next().await else {
+                continue;
             };
             match next {
                 Some(Ok(event)) => st.event(event).await,
