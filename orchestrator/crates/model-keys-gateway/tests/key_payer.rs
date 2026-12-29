@@ -9,7 +9,7 @@ use axum::Router;
 use axum::body::Bytes;
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, Uri};
-use axum::routing::put;
+use axum::routing::{post, put};
 use orch_cell::Cell;
 use orch_core::EdgeKeyId;
 use orch_leaf::testkit::installed_signing;
@@ -31,19 +31,20 @@ struct Gateway {
     key: Arc<Key>,
 }
 
-async fn handle(
-    State(gateway): State<Gateway>,
-    Path(key): Path<String>,
-    uri: Uri,
-    headers: HeaderMap,
-    body: Bytes,
-) -> StatusCode {
+/// The body of a call, once its signature for `method` holds; or what the gateway was told to answer.
+fn admitted(
+    gateway: &Gateway,
+    method: &str,
+    uri: &Uri,
+    headers: &HeaderMap,
+    body: &Bytes,
+) -> Result<Value, StatusCode> {
     let told = gateway.behind.with(|b| {
         b.calls += 1;
         b.answer
     });
     if let Some(status) = told {
-        return status;
+        return Err(status);
     }
     let expect = Expect {
         media_type: headers["content-type"].to_str().unwrap(),
@@ -51,17 +52,46 @@ async fn handle(
         audience: "",
         query: None,
         contract: None,
-        method: "PUT",
+        method,
         path: uri.path(),
         now: jiff::Timestamp::now().as_second(),
         max_lifetime: 900,
         max_total: 1 << 20,
     };
-    let incoming = Incoming::parse(&body).unwrap();
+    let incoming = Incoming::parse(body).unwrap();
     let Verified::Message(message) = incoming.verify(&gateway.key, &expect).unwrap() else {
         panic!("a single message");
     };
-    let body: Value = ciborium::from_reader(&message.body[..]).unwrap();
+    Ok(ciborium::from_reader(&message.body[..]).unwrap())
+}
+
+async fn check(
+    State(gateway): State<Gateway>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> StatusCode {
+    match admitted(&gateway, "POST", &uri, &headers, &body) {
+        Ok(body) => {
+            assert_eq!(body.as_object().unwrap().len(), 1);
+            assert!(body["statement"].is_string());
+            StatusCode::NO_CONTENT
+        }
+        Err(status) => status,
+    }
+}
+
+async fn handle(
+    State(gateway): State<Gateway>,
+    Path(key): Path<String>,
+    uri: Uri,
+    headers: HeaderMap,
+    body: Bytes,
+) -> StatusCode {
+    let body = match admitted(&gateway, "PUT", &uri, &headers, &body) {
+        Ok(body) => body,
+        Err(status) => return status,
+    };
     assert_eq!(body.as_object().unwrap().len(), 2);
     let text = |name: &str| body[name].as_str().unwrap().to_owned();
     let kept = (
@@ -104,6 +134,7 @@ async fn make() -> Option<Http> {
     let behind = Arc::new(Cell::new(Behind::default()));
     let app = Router::new()
         .route("/internal/keys/{key}/pledge", put(handle))
+        .route("/internal/keys/{key}/pledge/check", post(check))
         .with_state(Gateway {
             behind: behind.clone(),
             key: Arc::new(key),
@@ -140,5 +171,22 @@ async fn every_other_answer_is_unavailable() {
         let kept = http.payer.keep(&key, "Ana-Sub", "s").await;
         assert_eq!(kept, Err(wanted), "{status}");
         assert_eq!(http.behind.with(|b| b.calls), calls, "{status}");
+    }
+}
+
+/// Only a 422 ends a statement. A gateway that has no such route answers 404, which says nothing.
+#[tokio::test]
+async fn a_check_ends_a_statement_only_on_a_clear_no() {
+    let http = make().await.unwrap();
+    let key = EdgeKeyId::parse("key_a1").unwrap();
+    for status in [200, 400, 401, 403, 404, 409, 422, 500, 503] {
+        let status = StatusCode::from_u16(status).unwrap();
+        http.behind.with(|b| b.answer = Some(status));
+        let wanted = match status {
+            StatusCode::UNPROCESSABLE_ENTITY => KeyPayerError::Refused,
+            _ => KeyPayerError::Unavailable,
+        };
+        let held = http.payer.check(&key, "s").await;
+        assert_eq!(held, Err(wanted), "{status}");
     }
 }

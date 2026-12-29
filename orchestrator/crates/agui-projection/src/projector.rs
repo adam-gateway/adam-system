@@ -940,20 +940,23 @@ impl Projector {
         if let Some(inv) = &self.verifier {
             out.push(Self::subagent_started(inv).into());
         }
-        // The step subagents that are open, parents first: what a step says next is attributed
-        // to one of them.
+        // The subagents of steps and asks that are open, parents first: what a step or an asked agent says next is
+        // attributed to one of them. A step may run in an ask, and an ask in a step, so they are sorted together.
+        let mut open: Vec<(usize, SubagentStartedEvent)> = Vec::new();
         for id in self.open_step_subagents(true) {
             if let Some(step) = self.steps.get(&id) {
-                out.push(self.step_subagent_started(step).into());
+                let depth = self.subagent_depth(step.parent.as_ref());
+                open.push((depth, self.step_subagent_started(step)));
             }
         }
-        // and the asks that are open, parents first: what the asked agent's steps say next is
-        // attributed to one of them
         for n in self.open_ask_subagents(true) {
             if let Some(ask) = self.asks.get(&n) {
-                out.push(Self::ask_subagent_started(ask).into());
+                let depth = self.subagent_depth(ask.parent.as_ref());
+                open.push((depth, Self::ask_subagent_started(ask)));
             }
         }
+        open.sort_by_key(|(depth, _)| *depth);
+        out.extend(open.into_iter().map(|(_, started)| started.into()));
         // and the sessions whose round runs
         let mut open: Vec<&SessionView> = self.sessions.values().filter(|v| v.sub_open).collect();
         open.sort_by_key(|v| v.seq);
@@ -3903,6 +3906,9 @@ impl Projector {
         } else {
             // A step that starts again, or one the projection never saw start (it ended in one
             // event, or its start was in a run this projection did not keep): a new run of it.
+            if self.steps.get(&d.id).is_some_and(|stale| stale.sub_open) {
+                self.close_steps_under(&d.id, out);
+            }
             if let Some(stale) = self.steps.remove(&d.id) {
                 self.finish_step_subagent(&stale, out);
             }
@@ -3930,15 +3936,7 @@ impl Projector {
             && let Some(step) = self.steps.get(&d.id).cloned()
         {
             if step.sub_open {
-                // Whatever still runs under it ends first, deepest first: nesting stays whole.
-                for id in self.open_step_subagents_under(&d.id) {
-                    if let Some(child) = self.steps.get_mut(&id) {
-                        child.sub_open = false;
-                        if let Some(sub) = child.sub.clone() {
-                            out.push(canceled_subagent(sub).into());
-                        }
-                    }
-                }
+                self.close_steps_under(&d.id, out);
                 if let Some(sub) = step.sub.clone() {
                     out.push(match d.state {
                         orch_core::StepState::Failed => SubagentErrorEvent::new(
@@ -4045,27 +4043,76 @@ impl Projector {
         started
     }
 
+    /// The subagent that `sub`, the subagent of an open step or ask, was started under. None for any other.
+    fn subagent_parent(&self, sub: &SubagentRunId) -> Option<&SubagentRunId> {
+        let mut steps = self.steps.values().filter(|s| s.sub_open);
+        if let Some(step) = steps.find(|s| s.sub.as_ref() == Some(sub)) {
+            return step.parent.as_ref();
+        }
+        let mut asks = self.asks.values().filter(|a| a.sub_open);
+        asks.find(|a| &a.sub == sub)?.parent.as_ref()
+    }
+
+    /// How deep a subagent that was started under `parent` is. It counts the subagents it was started under and not the
+    /// path its step says: a later event may say another path, and the subagent stays where it was started. It ends,
+    /// because a subagent starts after the one it is started under.
+    fn subagent_depth<'a>(&'a self, mut parent: Option<&'a SubagentRunId>) -> usize {
+        let mut depth = 0;
+        while let Some(sub) = parent {
+            depth += 1;
+            parent = self.subagent_parent(sub);
+        }
+        depth
+    }
+
+    /// Whether a subagent that was started under `parent` is inside `sub`, at any depth.
+    fn is_inside<'a>(&'a self, mut parent: Option<&'a SubagentRunId>, sub: &SubagentRunId) -> bool {
+        while let Some(over) = parent {
+            if over == sub {
+                return true;
+            }
+            parent = self.subagent_parent(over);
+        }
+        false
+    }
+
     /// The ids of the steps whose subagent is open, deepest first (`parents_first` false) or
     /// outermost first, in the order they started.
     fn open_step_subagents(&self, parents_first: bool) -> Vec<String> {
         let mut open: Vec<&StepView> = self.steps.values().filter(|s| s.sub_open).collect();
-        open.sort_by_key(|s| (s.data.path.len(), s.seq));
+        open.sort_by_cached_key(|s| (self.subagent_depth(s.parent.as_ref()), s.seq));
         if !parents_first {
             open.reverse();
         }
         open.into_iter().map(|s| s.data.id.clone()).collect()
     }
 
-    /// The open step subagents that run under the step `id`, deepest first.
+    /// The open step subagents that run under the step `id`, deepest first: those that say so in their path, and those
+    /// that were started in its subagent and say another path now.
     fn open_step_subagents_under(&self, id: &str) -> Vec<String> {
+        let own = self.steps.get(id).and_then(|s| s.sub.as_ref());
         self.open_step_subagents(false)
             .into_iter()
+            .filter(|other| other != id)
             .filter(|other| {
-                self.steps
-                    .get(other)
-                    .is_some_and(|s| s.data.path.iter().any(|p| p == id))
+                self.steps.get(other).is_some_and(|s| {
+                    s.data.path.iter().any(|p| p == id)
+                        || own.is_some_and(|own| self.is_inside(s.parent.as_ref(), own))
+                })
             })
             .collect()
+    }
+
+    /// Whatever still runs under the step `id` ends before it does, deepest first: nesting stays whole.
+    fn close_steps_under(&mut self, id: &str, out: &mut Vec<agui::Event>) {
+        for id in self.open_step_subagents_under(id) {
+            if let Some(child) = self.steps.get_mut(&id) {
+                child.sub_open = false;
+                if let Some(sub) = child.sub.clone() {
+                    out.push(canceled_subagent(sub).into());
+                }
+            }
+        }
     }
 
     /// Ends the subagent of a step that is replaced by a new run of itself.

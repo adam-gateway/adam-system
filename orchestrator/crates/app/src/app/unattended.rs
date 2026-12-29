@@ -116,6 +116,52 @@ impl<P: Ports> App<P> {
             .map(|pledge| pledge.statement))
     }
 
+    /// [`unattended_statement`](Self::unattended_statement), asked of whoever counts before work starts with it. One that was
+    /// ended before its time, for example with the device that signed it, is forgotten: the person then sees that the work
+    /// needs a limit, and signs again.
+    async fn standing_statement(
+        &self,
+        owner: &UserId,
+        key: &EdgeKeyId,
+        now: Timestamp,
+    ) -> Result<Option<String>, AppError> {
+        let Some(settings) = self.cfg.key_pledges.as_ref() else {
+            return Ok(None);
+        };
+        let Some(statement) = self.unattended_statement(owner, key, now).await? else {
+            return Ok(None);
+        };
+        if settings.is_taken(key, &statement).await {
+            return Ok(Some(statement));
+        }
+        // they may have signed again since it was read: that one stays, and is asked about the next time
+        let kept = self.unattended_statement(owner, key, now).await?;
+        if kept.as_deref() != Some(statement.as_str()) {
+            return Ok(kept);
+        }
+        tracing::info!("a limit for unattended work was ended before its time");
+        settings
+            .store
+            .remove(owner, key)
+            .await
+            .map_err(store_refusal)?;
+        Ok(None)
+    }
+
+    /// What `owner` signed for a schedule of `spec`, if whoever counts still takes it: read before a firing is claimed.
+    ///
+    /// # Errors
+    /// [`KeyPledgeRefusal::Unavailable`] when the store cannot be read or written.
+    pub(crate) async fn standing_schedule_statement(
+        &self,
+        owner: &UserId,
+        spec: &ScheduleSpec,
+        now: Timestamp,
+    ) -> Result<Option<String>, AppError> {
+        self.standing_statement(owner, &schedule_key(spec)?, now)
+            .await
+    }
+
     /// What `owner` signed for a schedule of `spec`, if it holds at `now`.
     ///
     /// # Errors
@@ -181,7 +227,7 @@ impl<P: Ports> App<P> {
         };
         let key = key_of(&id)?;
         let statement = self
-            .unattended_statement(owner, &key, self.ports().clock().now())
+            .standing_statement(owner, &key, self.ports().clock().now())
             .await?;
         Ok(statement.map(|statement| self.unsigned(statement, thread, agent, text, owner)))
     }

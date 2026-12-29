@@ -2219,6 +2219,7 @@ macro_rules! key_payer_conformance {
     ($make:path) => {
         $crate::key_payer_conformance!(@cases $make;
             a_statement_arrives_whole
+            a_check_says_whether_a_statement_holds
             each_failure_has_its_class
         );
     };

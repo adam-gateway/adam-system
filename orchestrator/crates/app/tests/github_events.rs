@@ -876,9 +876,11 @@ async fn a_comment_on_an_own_model_thread_fails(key_removed: bool) {
 async fn a_run_carries_what_the_owner_signed_for_the_app() {
     use orch_ports::KeyPledges as _;
     use orch_ports::memory::{Call, MemoryKeyPayer, MemoryKeyPledges};
-    let signed_for = async |hook: &str, on: bool| {
+    let signed_for = async |hook: &str, on: bool, ended: bool| {
         let pledges = MemoryKeyPledges::new();
-        let settings = orch_app::KeyPledgeSettings::new(pledges.clone(), MemoryKeyPayer::new());
+        let payer = MemoryKeyPayer::new();
+        payer.fail_with(ended.then_some(orch_ports::KeyPayerError::Refused));
+        let settings = orch_app::KeyPledgeSettings::new(pledges.clone(), payer);
         let rig = Rig::of(None, Some(settings.with_github_events(on)));
         let id = orch_prompt_envelope::github_pledge_id(hook);
         let pledge = orch_core::KeptKeyPledge {
@@ -924,11 +926,13 @@ async fn a_run_carries_what_the_owner_signed_for_the_app() {
     };
     let statement = Some("what alice signed".to_owned());
     assert_eq!(
-        signed_for("hook-1", true).await,
+        signed_for("hook-1", true, false).await,
         [statement.clone(), statement]
     );
-    assert_eq!(signed_for("hook-2", true).await, [None, None]);
-    assert_eq!(signed_for("hook-1", false).await, [None, None]);
+    // ended before its time, with the device that signed it: the run waits for its person
+    assert_eq!(signed_for("hook-1", true, true).await, [None, None]);
+    assert_eq!(signed_for("hook-2", true, false).await, [None, None]);
+    assert_eq!(signed_for("hook-1", false, false).await, [None, None]);
 }
 
 /// A rig where alice signed for a task that waits for new pull requests of `o/r`, and the task.

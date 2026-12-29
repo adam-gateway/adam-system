@@ -509,7 +509,7 @@ impl Scene<'_> {
             visibility,
         );
         self.expect(
-            &format!("{label}: ... and who may read it, in the words of ADR 0152 (the same word, for a link with no limit to the account)"),
+            &format!("{label}: ... and says the same to a client that knows the level of an account (ADR 0152)"),
             &jqr(".audience // empty", view)?,
             visibility,
         );
