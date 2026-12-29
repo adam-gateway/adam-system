@@ -667,7 +667,8 @@ impl<P: Ports> App<P> {
     /// Who a person-made schedule fires as: the person, with **the roles of the schedule (its ceiling) that they hold
     /// now** (the roles last seen at their own calls). Never more than the person had when they made it, and never
     /// more than they have today. `None` when the person was not seen within `auth.followRoles.maxAgeHours`: their
-    /// roles are not known. A deployment that records no roles (no `auth.jwt.rolesClaim`) has only the ceiling.
+    /// roles are not known. A deployment that records no roles (no `auth.jwt.rolesClaim`) has only the ceiling. A schedule
+    /// made with no role (an edge's stamp names none, so none is ever recorded) has nothing to follow and is never stale.
     ///
     /// # Errors
     /// [`AppError::Store`] when the store of seen roles fails.
@@ -678,7 +679,9 @@ impl<P: Ports> App<P> {
     ) -> Result<Option<Principal>, AppError> {
         let mut who = Principal::of(schedule.owner.clone());
         let ceiling = schedule.roles.iter().map(String::as_str);
-        let roles: std::collections::BTreeSet<Role> = if self.person_roles_on() {
+        // no role to look up under an empty ceiling: the default role applies, as at the person's own calls
+        let follows = self.person_roles_on() && !schedule.roles.is_empty();
+        let roles: std::collections::BTreeSet<Role> = if follows {
             let Some(current) = self.fresh_person_roles(&schedule.owner, now).await? else {
                 return Ok(None);
             };
@@ -865,7 +868,7 @@ impl<P: Ports> App<P> {
         {
             Ok(true) => {
                 self.schedule_counters.held[reason.index()].fetch_add(1, Ordering::Relaxed);
-                tracing::debug!(schedule = %schedule.id, reason = reason.as_str(), "a firing was refused");
+                tracing::info!(schedule = %schedule.id, reason = reason.as_str(), "a firing was refused");
             }
             Ok(false) | Err(ScheduleStoreError::Unsupported) => {}
             Err(e) => tracing::warn!(
