@@ -299,6 +299,8 @@ fn failure(error: &WindowError) -> CallToolResult {
 
 /// The arguments of the call, read as the schema says; a missing or mistyped member and an
 /// unknown one are `invalid`, a tool error.
+// The refusal is the tool's own answer: it is made once and returned at once.
+#[allow(clippy::result_large_err)]
 fn parse<T: DeserializeOwned>(args: JsonObject) -> Result<T, CallToolResult> {
     serde_json::from_value(Value::Object(args)).map_err(|e| {
         let detail: String = e.to_string().chars().take(MAX_REASON_CHARS).collect();
