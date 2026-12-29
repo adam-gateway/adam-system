@@ -1056,6 +1056,40 @@ impl<P: Ports> App<P> {
         Ok(())
     }
 
+    /// The threads of the projects `user` is in where a limit of the account that pays stopped what they asked. Not those of a
+    /// project that takes no words now.
+    pub(super) async fn stopped_in_projects_of(
+        &self,
+        user: &UserId,
+    ) -> Result<Vec<ThreadRecord>, AppError> {
+        let Some(projects) = &self.cfg.projects else {
+            return Ok(Vec::new());
+        };
+        let mut found = Vec::new();
+        for project in projects.of_person(user).await? {
+            let Ok(me) = project.person_of(user).map(|me| me.id) else {
+                continue;
+            };
+            if !takes_words(Some(&project)) {
+                continue;
+            }
+            for owner in Self::thread_owners(&project) {
+                let mut threads = self.all_threads(&owner).await?;
+                threads.retain(|thread| {
+                    thread.job.project.as_ref().is_some_and(|chat| {
+                        chat.asker == me
+                            && chat
+                                .stopped
+                                .as_ref()
+                                .is_some_and(|run| run.why.is_an_accounts())
+                    })
+                });
+                found.extend(threads);
+            }
+        }
+        Ok(found)
+    }
+
     /// Starts what waits in the chats of `project`, and goes on with what a limit stopped, once it is not paused any more. What it could not reach starts with the
     /// next message of its chat.
     pub(crate) async fn wake_project(&self, id: ProjectId) -> Result<(), AppError> {

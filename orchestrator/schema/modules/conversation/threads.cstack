@@ -369,6 +369,17 @@ mutation procedure putThreadTools(threadId: Uuid, body: ThreadToolsRequest): Thr
 mutation procedure cancelThread(threadId: Uuid): NoContent
   @allow(auth() != null)
 
+/// `threads`: how many runs were asked to go on.
+type AccountRuns {
+  threads Int
+}
+
+// POST /api/account/go-on. Asks the agent to go on now with every run of the caller that a limit of the account they act for
+// stopped (`stopped` of the thread), in their own chats and in those of their projects there. The server tries by itself too, later.
+// A client calls it once the limit was lifted. `threads` is 0 for who acts for themselves. Calling it again is harmless.
+mutation procedure goOnInAccount(): AccountRuns
+  @allow(auth() != null)
+
 // POST /api/threads/{threadId}/session/close (202)
 mutation procedure closeChildSession(threadId: Uuid, body: ChildSessionClose): ChildSessionCloseAccepted
   @allow(auth() != null)
