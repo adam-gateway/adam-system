@@ -1,5 +1,42 @@
 # Changelog
 
+## [0.76.0](https://github.com/vymalo/another-agentic-system/compare/v0.75.0...v0.76.0) (2026-12-29)
+
+
+### Features
+
+* **chart:** a deployment can turn on accounts of several members ([#1474](https://github.com/vymalo/another-agentic-system/issues/1474)) ([1cad42e](https://github.com/vymalo/another-agentic-system/commit/1cad42eee8d5306fe8ff92a23024c73d413f9bab))
+* **orchestrator:** a chat suggests a task on a card (ADR 0151) ([#1469](https://github.com/vymalo/another-agentic-system/issues/1469)) ([2425981](https://github.com/vymalo/another-agentic-system/commit/2425981aaf285f980da949b899a2473c722ff8e3))
+* **orchestrator:** a person rates an answer with a thumb ([#1461](https://github.com/vymalo/another-agentic-system/issues/1461)) ([b834d48](https://github.com/vymalo/another-agentic-system/commit/b834d484fc3b1619e811b89af56f51d375bb5c87))
+* **retention:** erase a person's files whose thread does not exist ([#1466](https://github.com/vymalo/another-agentic-system/issues/1466)) ([902baf6](https://github.com/vymalo/another-agentic-system/commit/902baf66bb0d7b6d4279b4a142bf9a420644c440))
+* **schedules:** a call to a task as our signed compact stream (ADR 0151) ([#1465](https://github.com/vymalo/another-agentic-system/issues/1465)) ([f2c51f6](https://github.com/vymalo/another-agentic-system/commit/f2c51f6607729c09e828854b000cf5a7072f5d0d))
+* **schedules:** a person's tasks with triggers (ADR 0151) ([#1462](https://github.com/vymalo/another-agentic-system/issues/1462)) ([bfd32d9](https://github.com/vymalo/another-agentic-system/commit/bfd32d9195228886e565b2c45e744b606a16745d))
+
+
+### Bug Fixes
+
+* **chart:** the document server's rule speaks before the one of accounts ([#1477](https://github.com/vymalo/another-agentic-system/issues/1477)) ([66863e6](https://github.com/vymalo/another-agentic-system/commit/66863e6a2baf418d560d450aaa1b16e4ec0fe0bf))
+* **orchestrator:** put back what [#1469](https://github.com/vymalo/another-agentic-system/issues/1469) took out of [#1466](https://github.com/vymalo/another-agentic-system/issues/1466) and [#1467](https://github.com/vymalo/another-agentic-system/issues/1467) ([#1470](https://github.com/vymalo/another-agentic-system/issues/1470)) ([6d1fa32](https://github.com/vymalo/another-agentic-system/commit/6d1fa320f26f832f43f5747f9b8e22c48bde573c))
+* **orchestrator:** the build without the webhook surface has no unused code ([#1476](https://github.com/vymalo/another-agentic-system/issues/1476)) ([bf2ddee](https://github.com/vymalo/another-agentic-system/commit/bf2ddee70ad39bc3eaede619d3cf8fc03cb132f4))
+* **schedules:** a held schedule no longer keeps everybody else's from firing ([#1467](https://github.com/vymalo/another-agentic-system/issues/1467)) ([4ddf90c](https://github.com/vymalo/another-agentic-system/commit/4ddf90c69058c4937c2d0575906cbf7d628414c1))
+
+
+### Documentation
+
+* **site:** list the page on tasks in the sidebar ([#1464](https://github.com/vymalo/another-agentic-system/issues/1464)) ([48c521b](https://github.com/vymalo/another-agentic-system/commit/48c521bbe634351b523541f2b52e1820f9864432))
+
+
+### Tests
+
+* **api:** the retention counter lists the rated texts ([#1475](https://github.com/vymalo/another-agentic-system/issues/1475)) ([cea7c29](https://github.com/vymalo/another-agentic-system/commit/cea7c29a2a10ed64b07bc1e87e59b641d852a2c7))
+* **store-postgres:** the store has 115 migrations ([#1471](https://github.com/vymalo/another-agentic-system/issues/1471)) ([7f862c0](https://github.com/vymalo/another-agentic-system/commit/7f862c0f43fcd825d4ee07285270c5349f754197))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-bf2ddee ([4807c23](https://github.com/vymalo/another-agentic-system/commit/4807c231cf00f9d7c0dd42c708e787e1006513e1))
+* **deploy:** bump web to sha-b834d48 ([3f4041a](https://github.com/vymalo/another-agentic-system/commit/3f4041a6c26b5d953d8e5f4e5a2ef1fade4c6959))
+
 ## [0.75.0](https://github.com/vymalo/another-agentic-system/compare/v0.74.0...v0.75.0) (2026-12-28)
 
 
