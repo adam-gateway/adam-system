@@ -330,6 +330,7 @@ pub(crate) fn agent_words(body: &EventBody) -> Option<&str> {
         | EventBody::MemoryNoted(_)
         | EventBody::MessageWaited(_)
         | EventBody::ProjectProposal(_)
+        | EventBody::TaskProposal(_)
         | EventBody::ThreadForked(_)
         | EventBody::ThreadImported(_) => return None,
     };

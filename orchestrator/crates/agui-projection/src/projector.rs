@@ -55,13 +55,13 @@ use orch_core::{
     ChildSessionStateData, CiReport, CommentChangedData, Delivery, ErrorData, Event, EventBody,
     ForkedFrom, GatePolicy, HandoffDecidedData, HandoffDecision, HandoffProposedData, ImportedRole,
     JobStartedData, JobView, MAX_SURFACE_BYTES, MemoryNotedData, MemorySwitchedData,
-    MessagePurpose, MessageWaitedData, ModelUsageData, ModelUsageTotalData, Preview,
-    ProjectProposal, QuestionsSet, Recognised, ReworkData, RunLimitAction, RunLimitedData,
-    SessionBy, SessionOutcome, SessionState, StartOutcomeKind, StepKind, StepPhase, SurfaceOp,
-    TeamCheckpointData, TeamRoster, ThreadDescribedData, ThreadForkedData, ThreadId,
-    ThreadImportedData, ThreadState, ThreadSuggestedData, ThreadTitledData, ToolsData,
-    TrustedRequestData, TurnFinishedData, UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion,
-    UserId, UserMessageData, WaitingOutcome, recognise_artifact, serialized_len, text_set,
+    MessagePurpose, MessageWaitedData, ModelUsageData, ModelUsageTotalData, Preview, QuestionsSet,
+    Recognised, ReworkData, RunLimitAction, RunLimitedData, SessionBy, SessionOutcome,
+    SessionState, StartOutcomeKind, StepKind, StepPhase, SurfaceOp, TeamCheckpointData, TeamRoster,
+    ThreadDescribedData, ThreadForkedData, ThreadId, ThreadImportedData, ThreadState,
+    ThreadSuggestedData, ThreadTitledData, ToolsData, TrustedRequestData, TurnFinishedData,
+    UiActionData, UiCatalogLedger, UiSurfaceData, UiVersion, UserId, UserMessageData,
+    WaitingOutcome, recognise_artifact, serialized_len, text_set,
 };
 use serde_json::{Value, json};
 
@@ -74,14 +74,15 @@ use crate::vocab::{
     ACTIVITY_CHECK, ACTIVITY_CHECKPOINT, ACTIVITY_CI, ACTIVITY_COMMENT, ACTIVITY_ERROR,
     ACTIVITY_FORK, ACTIVITY_HANDOFF, ACTIVITY_JOB, ACTIVITY_LIMIT, ACTIVITY_MEMORY,
     ACTIVITY_PROJECT_PROPOSAL, ACTIVITY_REWORK, ACTIVITY_SESSION, ACTIVITY_SESSION_START,
-    ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TEAM, ACTIVITY_TOOLS,
-    ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED, CODE_ALLOWANCE_SPENT,
-    CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED, CODE_DELIVERY_FAILED, CODE_OVER_LIMIT,
-    CODE_SAFETY_STOP, CODE_SESSION_FAILED, CODE_STEP_FAILED, CODE_VERIFIER_FAILED, CUSTOM_APPROVAL,
-    CUSTOM_APPROVAL_ANSWERED, CUSTOM_QUESTIONS_ANSWERED, CUSTOM_USAGE, CUSTOM_USAGE_TOTAL,
-    CUSTOM_WAITING, INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF, MEMBER_KEY, PARTS_KEY, PERSON_KEY,
-    SESSION_KEY, STOPPED_KEY, WHEN_KEY, actor_metadata, message_metadata, parts_value,
-    problem_metadata, questions_metadata, response_schema, status_content, user_message_metadata,
+    ACTIVITY_STATUS, ACTIVITY_STEP, ACTIVITY_SUGGESTIONS, ACTIVITY_TASK_PROPOSAL, ACTIVITY_TEAM,
+    ACTIVITY_TOOLS, ACTIVITY_TRUSTED_REQUEST, AT_KEY, CHILD_THREAD_KEY, CODE_AGENT_FAILED,
+    CODE_ALLOWANCE_SPENT, CODE_ASK_FAILED, CODE_ASK_TIMED_OUT, CODE_CHECKS_FAILED,
+    CODE_DELIVERY_FAILED, CODE_OVER_LIMIT, CODE_SAFETY_STOP, CODE_SESSION_FAILED, CODE_STEP_FAILED,
+    CODE_VERIFIER_FAILED, CUSTOM_APPROVAL, CUSTOM_APPROVAL_ANSWERED, CUSTOM_QUESTIONS_ANSWERED,
+    CUSTOM_USAGE, CUSTOM_USAGE_TOTAL, CUSTOM_WAITING, INTERRUPT_CHECKPOINT, INTERRUPT_HANDOFF,
+    MEMBER_KEY, PARTS_KEY, PERSON_KEY, SESSION_KEY, STOPPED_KEY, WHEN_KEY, actor_metadata,
+    message_metadata, parts_value, problem_metadata, questions_metadata, response_schema,
+    status_content, user_message_metadata,
 };
 
 /// Characters of a commit hash a card shows (`shortSha`).
@@ -1101,7 +1102,13 @@ impl Projector {
                 self.pending_error = pending_error;
             }
             EventBody::ProjectProposal(d) => {
-                self.on_project_proposal(event, d, &mut out);
+                let id = format!("project-proposal-{}", d.id);
+                self.on_proposal(event, id, ACTIVITY_PROJECT_PROPOSAL, serde_json::to_value(d), &mut out);
+                self.pending_error = pending_error;
+            }
+            EventBody::TaskProposal(d) => {
+                let id = format!("task-proposal-{}", d.id);
+                self.on_proposal(event, id, ACTIVITY_TASK_PROPOSAL, serde_json::to_value(d), &mut out);
                 self.pending_error = pending_error;
             }
             // The UI's catalog is not part of the transcript: the ledger moves, nothing is said,
@@ -2517,18 +2524,24 @@ impl Projector {
         }
     }
 
-    /// The line of a shared project suggested where the person's words belong, or they decided: the
-    /// `vymalo.project-proposal` card again, whole, under one id for the proposal's life.
-    fn on_project_proposal(&mut self, ev: &Event, d: &ProjectProposal, out: &mut Vec<agui::Event>) {
+    /// An agent suggested something to its person, or they decided about it: its card, whole, under one id for its life.
+    /// `vymalo.project-proposal` for the place of the person's words, `vymalo.task-proposal` for a task.
+    fn on_proposal(
+        &mut self,
+        ev: &Event,
+        id: String,
+        activity: &'static str,
+        proposal: serde_json::Result<Value>,
+        out: &mut Vec<agui::Event>,
+    ) {
         // plain data, like every body of the log: it is written, or the log could not hold it
-        let Ok(Value::Object(mut content)) = serde_json::to_value(d) else {
+        let Ok(Value::Object(mut content)) = proposal else {
             return;
         };
         let opened = self.ensure_run(ev, out);
-        let id = format!("project-proposal-{}", d.id);
         self.message_ids.insert(id.clone());
         content.insert(AT_KEY.to_owned(), at_of(ev));
-        let mut snapshot = ActivitySnapshotEvent::new(id, ACTIVITY_PROJECT_PROPOSAL, content);
+        let mut snapshot = ActivitySnapshotEvent::new(id, activity, content);
         snapshot.replace = Some(true);
         snapshot.base.metadata = Some(actor_metadata(&ev.actor));
         out.push(snapshot.into());

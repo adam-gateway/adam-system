@@ -376,7 +376,8 @@ impl TeamEvent {
             | EventBody::MemorySwitched(_)
             | EventBody::MemoryNoted(_)
             | EventBody::MessageWaited(_)
-            | EventBody::ProjectProposal(_) => None,
+            | EventBody::ProjectProposal(_)
+            | EventBody::TaskProposal(_) => None,
         }
     }
 }

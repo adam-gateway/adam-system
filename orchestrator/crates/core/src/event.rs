@@ -172,6 +172,8 @@ pub enum EventKind {
     /// A person's line in a shared project suggested where their words belong, or the person decided
     /// (ADR 0139): the whole proposal, each time.
     ProjectProposal,
+    /// The thread's agent suggested a task to its person (ADR 0151): the whole suggestion, once.
+    TaskProposal,
 }
 
 impl EventKind {
@@ -235,6 +237,7 @@ impl EventKind {
             EventKind::MemoryNoted => "memory_noted",
             EventKind::MessageWaited => "message_waited",
             EventKind::ProjectProposal => "project_proposal",
+            EventKind::TaskProposal => "task_proposal",
         }
     }
 }
@@ -929,6 +932,8 @@ pub enum EventBody {
     MessageWaited(crate::project_chat::MessageWaitedData),
     /// See [`ProjectProposal`](crate::ProjectProposal).
     ProjectProposal(crate::project_line::ProjectProposal),
+    /// See [`TaskProposal`](crate::TaskProposal).
+    TaskProposal(crate::task_proposal::TaskProposal),
     /// See [`TeamCheckpointData`].
     TeamCheckpoint(TeamCheckpointData),
     /// See [`TeamSummaryData`].
@@ -1046,6 +1051,7 @@ impl EventBody {
             EventBody::MemoryNoted(_) => EventKind::MemoryNoted,
             EventBody::MessageWaited(_) => EventKind::MessageWaited,
             EventBody::ProjectProposal(_) => EventKind::ProjectProposal,
+            EventBody::TaskProposal(_) => EventKind::TaskProposal,
         }
     }
 
@@ -1109,6 +1115,7 @@ impl EventBody {
             EventBody::MemoryNoted(d) => serde_json::to_value(d),
             EventBody::MessageWaited(d) => serde_json::to_value(d),
             EventBody::ProjectProposal(d) => serde_json::to_value(d),
+            EventBody::TaskProposal(d) => serde_json::to_value(d),
         };
         // Plain structs of strings/bools/enums always serialise.
         value.unwrap_or(Value::Null)
@@ -1196,6 +1203,7 @@ impl EventBody {
             EventKind::MemoryNoted => EventBody::MemoryNoted(serde_json::from_value(data)?),
             EventKind::MessageWaited => EventBody::MessageWaited(serde_json::from_value(data)?),
             EventKind::ProjectProposal => EventBody::ProjectProposal(serde_json::from_value(data)?),
+            EventKind::TaskProposal => EventBody::TaskProposal(serde_json::from_value(data)?),
         })
     }
 }

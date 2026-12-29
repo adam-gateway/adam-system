@@ -22,8 +22,8 @@ use orch_ports::{
 use sha2::{Digest as _, Sha256};
 
 use crate::{
-    FsArtifacts, META_SUFFIX, Sidecar, create_dirs, io_error, is_hash_name, link_or_copy,
-    not_found, sync_dir, write_atomic,
+    FsArtifacts, META_SUFFIX, Sidecar, create_dirs, io_error, is_hash_name, kept_before,
+    link_or_copy, not_found, sync_dir, write_atomic,
 };
 
 /// The person's files, in a directory. Cheap to clone.
@@ -96,6 +96,22 @@ impl FsPersonFiles {
         Ok(bytes)
     }
 
+    /// The names in `dir`; a directory that is not there holds none.
+    async fn names_in(dir: &std::path::Path) -> Result<Vec<String>, ArtifactError> {
+        let fail = |source| io_error("the files could not be listed", source);
+        let mut entries = match tokio::fs::read_dir(dir).await {
+            Ok(entries) => entries,
+            Err(e) if not_found(&e) => return Ok(Vec::new()),
+            Err(e) => return Err(fail(e)),
+        };
+        let mut names = Vec::new();
+        while let Some(entry) = entries.next_entry().await.map_err(fail)? {
+            names.push(entry.file_name().to_string_lossy().into_owned());
+        }
+        names.sort();
+        Ok(names)
+    }
+
     /// Removes `dir` and everything under it, and makes that durable. Absent is removed.
     async fn remove_dir(dir: &std::path::Path) -> Result<(), ArtifactError> {
         let fail = |source| io_error("the files could not be removed", source);
@@ -132,7 +148,7 @@ impl PersonFiles for FsPersonFiles {
         meta: &ArtifactMeta,
     ) -> Result<(), ArtifactError> {
         key.check(meta, &bytes)?;
-        let (blob, sidecar) = self.paths_of(key);
+        let (blob, _) = self.paths_of(key);
         let dir = self.dir_of(key);
         let fail = |source| io_error("the file could not be written", source);
         let hash = key.id().sha256_hex();
@@ -146,13 +162,7 @@ impl PersonFiles for FsPersonFiles {
         let kept = tokio::fs::metadata(&blob)
             .await
             .is_ok_and(|m| m.is_file() && m.len() == meta.size);
-        let same_meta = kept
-            && tokio::fs::read(&sidecar)
-                .await
-                .is_ok_and(|found| found == wanted);
-        if same_meta {
-            return Ok(());
-        }
+        // The meta is written each time: its time is the age of the file, which a put starts again.
         write_atomic(&dir, &format!("{hash}{META_SUFFIX}"), &wanted)
             .await
             .map_err(fail)?;
@@ -325,5 +335,45 @@ impl PersonFiles for FsPersonFiles {
             bytes = bytes.saturating_add(Self::sum_files(&entry.path()).await?);
         }
         Ok(bytes)
+    }
+
+    async fn list_older(
+        &self,
+        before: jiff::Timestamp,
+        after: Option<&PersonFileKey>,
+        limit: u32,
+    ) -> Result<Vec<PersonFileKey>, ArtifactError> {
+        let mut out = Vec::new();
+        let root = self.root.join(PERSON_FILES_PREFIX);
+        for account in Self::names_in(&root).await? {
+            let threads = root.join(&account);
+            if !threads.is_dir() {
+                continue;
+            }
+            for thread in Self::names_in(&threads).await? {
+                let files = threads.join(&thread);
+                if !files.is_dir() {
+                    continue;
+                }
+                for hash in Self::names_in(&files).await? {
+                    if out.len() >= limit as usize {
+                        return Ok(out);
+                    }
+                    let name = format!("{PERSON_FILES_PREFIX}/{account}/{thread}/{hash}");
+                    let Ok(key) = PersonFileKey::parse(&name) else {
+                        continue;
+                    };
+                    if after.is_some_and(|after| key <= *after) {
+                        continue;
+                    }
+                    // A time that cannot be read is not an age.
+                    let (_, sidecar) = self.paths_of(&key);
+                    if kept_before(&sidecar, before).await.unwrap_or(false) {
+                        out.push(key);
+                    }
+                }
+            }
+        }
+        Ok(out)
     }
 }

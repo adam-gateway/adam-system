@@ -67,6 +67,7 @@ mod step_artifacts;
 mod suggestions;
 mod task;
 mod task_plan;
+mod task_proposal;
 mod team;
 mod thread;
 mod thread_tools;
@@ -317,6 +318,7 @@ pub use task_plan::{
     CallKey, GithubHappening, MAX_CALL_NAME_CHARS, MAX_TASK_NAME_CHARS, MAX_TRIGGERS, RunCause,
     RunSettings, TaskRun, Trigger, TriggerId, TriggerKind, Triggers,
 };
+pub use task_proposal::{ProposedTrigger, TaskDraft, TaskDraftRefusal, TaskProposal};
 pub use team::{
     BYTES_PER_TOKEN as PUSH_BYTES_PER_TOKEN, LINE_CHARS as PUSH_LINE_CHARS,
     MAX_ENTRY_BYTES as MAX_PUSH_ENTRY_BYTES, MAX_LIVE_STATE_BYTES,

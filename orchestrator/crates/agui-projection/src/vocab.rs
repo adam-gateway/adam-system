@@ -141,6 +141,12 @@ pub const ACTIVITY_MEMORY: &str = "vymalo.memory";
 /// signs the words for the chat they pick.
 pub const ACTIVITY_PROJECT_PROPOSAL: &str = "vymalo.project-proposal";
 
+/// Activity type of a task that the agent of a chat suggests to its person (`vymalo.task-proposal`, ADR 0151,
+/// `docs/api/tasks-v1/proposal.md`). Its id is `task-proposal-<id>`. The content is the contract's `TaskProposal`, whole,
+/// and `at`. Its words are the agent's, so they are **untrusted**: a client shows them as plain text, and makes a task of
+/// them only when the person saves and signs it.
+pub const ACTIVITY_TASK_PROPOSAL: &str = "vymalo.task-proposal";
+
 /// The reason of the interrupt a pending hand-off makes (`RUN_FINISHED`, `outcome.type: "interrupt"`):
 /// the interrupt has no `responseSchema` and no questions. Its `message` is the core's own words, with
 /// member names only and never the note.

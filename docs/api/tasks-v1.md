@@ -19,4 +19,4 @@ A person also starts a run by hand (`runTask`).
 - **The clock** is that of schedules: [when it fires](schedules-v1/when-it-fires.md), [stopping](schedules-v1/stopping.md).
 - **Schedules made before** are in `listTasks` too, and `updateTask` turns one into a task. `listSchedules` leaves tasks out.
 
-More: [refusals](tasks-v1/refusals.md), [a signed call](tasks-v1/call.md), [the reference](reference/tasks.md).
+More: [a task that a chat suggests](tasks-v1/proposal.md), [refusals](tasks-v1/refusals.md), [a signed call](tasks-v1/call.md), [the reference](reference/tasks.md).

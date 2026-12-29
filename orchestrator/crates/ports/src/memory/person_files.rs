@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use bytes::Bytes;
+use jiff::Timestamp;
 use orch_cell::Cell;
 use orch_core::ThreadId;
 
@@ -14,6 +15,8 @@ use crate::{AccountSegment, ArtifactError, ArtifactMeta, PersonFileKey, PersonFi
 struct Stored {
     meta: ArtifactMeta,
     bytes: Bytes,
+    /// When it was last put or copied.
+    kept_at: Timestamp,
 }
 
 /// The in-memory [`PersonFiles`]. Cheap to clone: clones share the files, so a test keeps one to
@@ -39,6 +42,31 @@ impl MemoryPersonFiles {
         self.objects.with(|state| state.is_empty())
     }
 
+    /// [`put`](PersonFiles::put) with the time the file is kept at, for a test of an age.
+    ///
+    /// # Errors
+    /// [`ArtifactError::Invalid`] as a put.
+    pub fn put_at(
+        &self,
+        key: &PersonFileKey,
+        bytes: Bytes,
+        meta: &ArtifactMeta,
+        at: Timestamp,
+    ) -> Result<(), ArtifactError> {
+        key.check(meta, &bytes)?;
+        self.objects.with(|state| {
+            state
+                .entry(key.clone())
+                .or_insert_with(|| Stored {
+                    meta: meta.clone(),
+                    bytes,
+                    kept_at: at,
+                })
+                .kept_at = at;
+        });
+        Ok(())
+    }
+
     /// Whether a file is kept under `key`.
     pub fn contains(&self, key: &PersonFileKey) -> bool {
         self.objects.with(|state| state.contains_key(key))
@@ -52,14 +80,7 @@ impl PersonFiles for MemoryPersonFiles {
         bytes: Bytes,
         meta: &ArtifactMeta,
     ) -> Result<(), ArtifactError> {
-        key.check(meta, &bytes)?;
-        self.objects.with(|state| {
-            state.entry(key.clone()).or_insert_with(|| Stored {
-                meta: meta.clone(),
-                bytes,
-            });
-        });
-        Ok(())
+        self.put_at(key, bytes, meta, Timestamp::now())
     }
 
     async fn head(&self, key: &PersonFileKey) -> Result<Option<ArtifactMeta>, ArtifactError> {
@@ -92,7 +113,8 @@ impl PersonFiles for MemoryPersonFiles {
     async fn copy(&self, from: &PersonFileKey, to_thread: ThreadId) -> Result<(), ArtifactError> {
         let to = from.in_thread(to_thread);
         self.objects.with(|state| {
-            let stored = state.get(from).cloned().ok_or(ArtifactError::NotFound)?;
+            let mut stored = state.get(from).cloned().ok_or(ArtifactError::NotFound)?;
+            stored.kept_at = Timestamp::now();
             state.entry(to).or_insert(stored);
             Ok(())
         })
@@ -118,6 +140,24 @@ impl PersonFiles for MemoryPersonFiles {
                 .fold(0_u64, |sum, (_, stored)| {
                     sum.saturating_add(stored.meta.size)
                 })
+        }))
+    }
+
+    async fn list_older(
+        &self,
+        before: Timestamp,
+        after: Option<&PersonFileKey>,
+        limit: u32,
+    ) -> Result<Vec<PersonFileKey>, ArtifactError> {
+        Ok(self.objects.with(|state| {
+            state
+                .iter()
+                .filter(|(key, stored)| {
+                    stored.kept_at < before && after.is_none_or(|after| *key > after)
+                })
+                .take(limit as usize)
+                .map(|(key, _)| key.clone())
+                .collect()
         }))
     }
 }
