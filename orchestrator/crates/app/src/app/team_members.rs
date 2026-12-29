@@ -25,6 +25,7 @@ use orch_core::{
 use orch_ports::{Ports, TeamBindingStore as _, ThreadStore as _};
 
 use super::handoffs::ATTEMPTS;
+use super::team_turns::Settle;
 use super::{App, ApplyOutcome};
 use crate::{AppError, Requester};
 
@@ -184,7 +185,7 @@ impl<P: Ports> App<P> {
             }
             let seen = record.version;
             let log = self.team_log(thread, true).await?;
-            let ledger =
+            let mut ledger =
                 TeamLedger::replay_for_writing(&log, self.cfg.teams.approval_expiry_seconds)
                     .map_err(not_a_team)?;
             if !ledger.members().iter().any(|m| m.name == name) {
@@ -203,9 +204,11 @@ impl<P: Ports> App<P> {
                 ));
             }
             let key = format!("member-removed:{name}:{seen}");
+            let worked = !ledger.is_idle();
+            let events = ledger.remove_member(&name);
             let written = Input::TeamDecided {
                 user: who.user().clone(),
-                events: vec![TeamEvent::MemberRemoved { name: name.clone() }],
+                events,
             };
             match self.apply_unmoved(thread, seen, written, key, None).await? {
                 None => continue,
@@ -230,6 +233,15 @@ impl<P: Ports> App<P> {
                 tracing::warn!(thread = %thread, %error, "a removed member's binding was kept");
             }
             tracing::info!(thread = %thread, member = %name, "a person took a member off the team");
+            // the team worked on this member alone, or waited for an answer about it: the floor is the person's
+            if worked && ledger.is_idle() {
+                self.settle_after(
+                    thread,
+                    Settle::Finished,
+                    format!("member-removed:{name}:{seen}"),
+                )
+                .await;
+            }
             return self.team_roster(thread).await?.ok_or_else(|| {
                 AppError::internal("a team thread that lost a member reads as none")
             });

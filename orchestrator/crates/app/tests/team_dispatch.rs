@@ -710,3 +710,83 @@ async fn stop_and_send_starts_the_leads_next_turn_and_the_new_job_is_not_stopped
     run.shutdown().await;
     other.shutdown().await;
 }
+
+/// A trio whose lead fans out to `coder` and `tester`; the first writes until it is let go on, the second ends.
+async fn fanned_out(w: &World, app: &TestApp) -> ThreadId {
+    let mut preset = duo(HandoffApproval::Auto);
+    preset.members.push(member("tester", "plain"));
+    let preset = app.create_team_preset(&alice(), preset).await.unwrap();
+    w.agent.play("coder", "stream-gate");
+    let id = start(
+        app,
+        preset.preset().id().clone(),
+        "split it\n@coder @tester do your part",
+    )
+    .await;
+    eventually("the tester has ended", || async {
+        (outcomes(&events(app, &alice(), id).await).len() == 2).then_some(())
+    })
+    .await;
+    id
+}
+
+#[tokio::test]
+async fn the_lead_gets_the_results_when_the_last_member_it_waits_for_leaves_the_team() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let id = fanned_out(&w, &app).await;
+    w.agent.play("plain", "echo done");
+
+    app.remove_team_member(&alice(), id, "coder").await.unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    // its agent ends later: that is no turn of the team, and the row does not come again
+    w.agent.release_gate();
+    quiet(&w, id).await;
+
+    let ev = events(&app, &alice(), id).await;
+    let kinds = kinds(&ev);
+    assert_eq!(
+        kinds.iter().filter(|k| **k == EventKind::FanIn).count(),
+        1,
+        "the lead goes on once: {kinds:?}"
+    );
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_team_whose_only_working_member_leaves_gives_the_floor_back() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let mut preset = duo(HandoffApproval::Auto);
+    preset.members.push(member("tester", "plain"));
+    let preset = app.create_team_preset(&alice(), preset).await.unwrap();
+    w.agent.play("coder", "stream-gate");
+    let id = start(&app, preset.preset().id().clone(), "plan it\n@coder build").await;
+    writing(&w, "task-2").await;
+
+    app.remove_team_member(&alice(), id, "coder").await.unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    // its agent ends later: that is no turn of the team, and the row does not come again
+    w.agent.release_gate();
+    quiet(&w, id).await;
+    run.shutdown().await;
+}
+
+#[tokio::test]
+async fn a_hand_off_that_waits_for_an_answer_goes_with_the_member_it_was_for() {
+    let w = World::new();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    let mut preset = duo(HandoffApproval::Ask);
+    preset.members.push(member("tester", "plain"));
+    let preset = app.create_team_preset(&alice(), preset).await.unwrap();
+    let id = start(&app, preset.preset().id().clone(), "plan it\n@coder build").await;
+    wait_state(&app, &alice(), id, ThreadState::Blocked).await;
+
+    app.remove_team_member(&alice(), id, "coder").await.unwrap();
+    wait_state(&app, &alice(), id, ThreadState::Done).await;
+    assert_eq!(w.agent.sends().len(), 1);
+    run.shutdown().await;
+}
