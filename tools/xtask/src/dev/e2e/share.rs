@@ -509,6 +509,11 @@ impl Scene<'_> {
             visibility,
         );
         self.expect(
+            &format!("{label}: ... and who may read it, in the words of ADR 0152 (the same word, for a link with no limit to the account)"),
+            &jqr(".audience // empty", view)?,
+            visibility,
+        );
+        self.expect(
             &format!("{label}: ... isOwner is false"),
             &jqr(".isOwner", view)?,
             "false",
@@ -541,7 +546,7 @@ impl Scene<'_> {
         let (read, extra) = super::scene::asked(
             view,
             &[Arg::Json("more", more)],
-            r#"[to_entries[] | select(.value != null) | .key] - ["createdAt","description","id","isOwner","job","lastSeq","state","target","title","updatedAt","visibility"] - $more | join(" ")"#,
+            r#"[to_entries[] | select(.value != null) | .key] - ["audience","createdAt","description","id","isOwner","job","lastSeq","state","target","title","updatedAt","visibility"] - $more | join(" ")"#,
         )?;
         let extra = match (read, extra.as_str()) {
             (false, _) => "?",

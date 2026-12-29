@@ -1,0 +1,15 @@
+# Workflows name each action by its commit, so that nobody can change what runs here by moving a tag. This keeps the commits
+# current: one pull request a month with every action. An action released less than a week ago waits.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directories: ["/", "/.github/actions/*"]
+    schedule:
+      interval: monthly
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
