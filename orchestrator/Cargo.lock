@@ -9354,3 +9354,39 @@ dependencies = [
  "log",
  "simd-adler32",
 ]
+
+[[patch.unused]]
+name = "orch-a2a-mapping"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-agent-adam"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-agui-projection"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-app"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-core"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-embed"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-ports"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-prompt-envelope"
+version = "0.1.0"
+
+[[patch.unused]]
+name = "orch-store-sqlite"
+version = "0.1.0"
