@@ -42,6 +42,7 @@
 //! ```
 
 mod account_links;
+mod account_sharing;
 mod agent_copies;
 mod answer_ratings;
 mod api_keys;
@@ -80,6 +81,7 @@ mod user_tool_servers;
 mod wakeup;
 
 pub use account_links::{ACCOUNT_LINKS_LOCK_TIMEOUT, PgAccountLinks};
+pub use account_sharing::PgAccountSharing;
 pub use api_keys::{API_KEYS_LOCK_TIMEOUT, PgApiKeys};
 pub use blocks::PgPersonBlocks;
 pub use cloud_agents::{CLOUD_AGENT_OWNER_LOCK_CLASS, CloudAgentLock, PgCloudAgents};

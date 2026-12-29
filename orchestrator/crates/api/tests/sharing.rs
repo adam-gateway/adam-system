@@ -11,15 +11,16 @@ use std::time::Duration;
 use bytes::Bytes;
 use orch_api::{ApiConfig, PublicLimits};
 use orch_app::{
-    AgentDirectory, AgentEntry, App, AppConfig, NewThread, PublicView, ShareKeys, SharingMode,
-    SharingSettings,
+    AccountSharingSettings, AgentDirectory, AgentEntry, App, AppConfig, NewThread, PublicView,
+    ShareKeys, SharingMode, SharingSettings,
 };
 use orch_core::{
-    Actor, AgentId, AgentStepData, AgentTarget, ArtifactData, EventBody, FileRef, StepKind,
-    StepOutput, StepPhase, StepState, ThreadId, UserId,
+    AccountMember, Actor, AgentId, AgentStepData, AgentTarget, ArtifactData, EventBody, FileRef,
+    StepKind, StepOutput, StepPhase, StepState, ThreadId, UserId,
 };
 use orch_ports::memory::{
-    MemoryArtifacts, MemoryAuth, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds,
+    MemoryAccountSharing, MemoryArtifacts, MemoryAuth, MemoryStore, MemoryWakeup, ScriptedAgent,
+    SeqIds,
 };
 use orch_ports::{
     AgentEndpoint, Arrangement, ArtifactKey, ArtifactMeta, ArtifactStore, Commit, FixedRegistry,
@@ -164,6 +165,19 @@ impl Harness {
         auth.allow("bob", principal(BOB, &["user"]));
         auth.allow("root", principal(ROOT, &["admin"]));
         auth.allow("stranger", principal("stranger@example.com", &["wizard"]));
+        // two members of the account `team-1`, one of whom manages it
+        for (token, person, manages) in [("olga", "olga", true), ("ben", "ben", false)] {
+            auth.allow(
+                token,
+                Principal {
+                    user: AccountMember::new("team-1", &UserId::new(person))
+                        .unwrap()
+                        .owner(),
+                    manages_account: manages,
+                    ..principal(person, &["user"])
+                },
+            );
+        }
         let artifacts = MemoryArtifacts::new();
         let app = Arc::new(
             App::new(
@@ -184,6 +198,7 @@ impl Harness {
                 AppConfig {
                     stream_poll: Duration::from_millis(100),
                     sharing,
+                    account_sharing: Some(AccountSharingSettings::new(MemoryAccountSharing::new())),
                     // no role is defined by the deployment, so a person with an unknown role is a user
                     ..AppConfig::default()
                 },
@@ -407,7 +422,10 @@ async fn the_owner_shares_widens_rotates_and_stops_and_the_answers_match_the_con
     h.contract.component("Thread", &r.json());
     assert_eq!(
         r.json()["share"],
-        json!({"visibility": "internal", "effective": "internal", "url": url})
+        json!({
+            "visibility": "internal", "audience": "internal",
+            "effective": "internal", "servedTo": "internal", "url": url
+        })
     );
     let r = h.get("/api/threads", Some("alice")).await;
     let listed = r.json();
@@ -420,7 +438,10 @@ async fn the_owner_shares_widens_rotates_and_stops_and_the_answers_match_the_con
     h.contract.component("Thread", item);
     assert_eq!(
         item["share"],
-        json!({"visibility": "internal", "effective": "internal"}),
+        json!({
+            "visibility": "internal", "audience": "internal",
+            "effective": "internal", "servedTo": "internal"
+        }),
         "no link in a list"
     );
 
@@ -914,7 +935,10 @@ async fn a_cap_below_the_share_narrows_the_link_and_raising_it_brings_it_back() 
     let r = off.get(&format!("/api/threads/{id}"), Some("alice")).await;
     assert_eq!(
         r.json()["share"],
-        json!({"visibility": "public", "effective": "private"})
+        json!({
+            "visibility": "public", "audience": "public",
+            "effective": "private", "servedTo": "private"
+        })
     );
     // ...and the owner can still take it down
     // (not here: the next restart brings it back first)
@@ -1232,4 +1256,129 @@ async fn the_owners_list_is_not_in_what_a_reader_is_given_and_archiving_keeps_th
     // and so does the list, which keeps the share badge for the archived
     let r = h.get("/api/threads?archived=only", Some("alice")).await;
     assert_eq!(r.json()[0]["share"]["effective"], "public");
+}
+
+/// ADR 0152: the account's setting and the level `members`, as a client of each age reads them.
+#[tokio::test]
+async fn an_account_sets_what_its_members_share_and_an_older_client_is_told_a_name_it_knows() {
+    let h = Harness::start(SharingMode::Public).await;
+    let put = async |path: &str, who: &str, body: Value| {
+        h.send(
+            reqwest::Method::PUT,
+            path,
+            Some(who),
+            Some(&body.to_string()),
+        )
+        .await
+    };
+    let setting = "/api/account/sharing";
+
+    let now = h.get(setting, Some("ben")).await;
+    h.contract.component("AccountSharing", &now.json());
+    assert_eq!(
+        now.json(),
+        json!({"widest": "members", "installation": "public", "canChange": false})
+    );
+    assert_eq!(now.header("cache-control"), "private, no-store");
+    let own = h.get(setting, Some("alice")).await;
+    assert_eq!(
+        (own.status, own.code().as_deref()),
+        (409, Some("sharing_not_of_account"))
+    );
+    let not_his = put(setting, "ben", json!({"widest": "public"})).await;
+    assert_eq!(
+        (not_his.status, not_his.code().as_deref()),
+        (403, Some("account_managers_only"))
+    );
+    // (an unknown member does not reach the handler: the typed body drops it)
+    for bad in [json!({"widest": "world"}), json!({})] {
+        assert_eq!(put(setting, "olga", bad).await.status, 400);
+    }
+
+    let me = h.get("/api/me", Some("ben")).await.json();
+    h.contract.component("Me", &me);
+    assert_eq!(
+        (me["sharing"].as_str(), me["sharingAudience"].as_str()),
+        (Some("internal"), Some("members"))
+    );
+    let me = h.get("/api/me", Some("alice")).await.json();
+    assert_eq!(
+        (me["sharing"].as_str(), me["sharingAudience"].as_str()),
+        (Some("public"), Some("public"))
+    );
+
+    // ben shares a chat with the members
+    let ben = AccountMember::new("team-1", &UserId::new("ben"))
+        .unwrap()
+        .owner();
+    let id = h.thread(ben.as_str(), "hello").await;
+    let share = format!("/api/threads/{id}/share");
+    let wide = h.put_share(&id, "ben", "internal").await;
+    assert_eq!(
+        (wide.status, wide.code().as_deref()),
+        (409, Some("over_cap"))
+    );
+    for bad in [
+        json!({"visibility": "public", "audience": "members"}),
+        json!({"visibility": "internal", "audience": "private"}),
+        json!({"visibility": "internal", "audience": 1}),
+        json!({"audience": "members"}),
+    ] {
+        assert_eq!(put(&share, "ben", bad).await.status, 400);
+    }
+    let made = put(
+        &share,
+        "ben",
+        json!({"visibility": "internal", "audience": "members"}),
+    )
+    .await;
+    assert_eq!(made.status, 200, "{}", made.text());
+    let made = made.json();
+    h.contract.component("ThreadShareLink", &made);
+    let told = |share: &Value| {
+        ["visibility", "effective", "audience", "servedTo"]
+            .map(|member| share[member].as_str().unwrap().to_owned())
+    };
+    assert_eq!(told(&made), ["internal", "internal", "members", "members"]);
+    let thread = h
+        .get(&format!("/api/threads/{id}"), Some("ben"))
+        .await
+        .json();
+    h.contract.component("Thread", &thread);
+    assert_eq!(told(&thread["share"]), told(&made));
+
+    let token = made["url"].as_str().unwrap().strip_prefix("/s/").unwrap();
+    let link = format!("/api/shared/{token}");
+    let seen = h.get(&link, Some("olga")).await.json();
+    h.contract.component("SharedThread", &seen);
+    assert_eq!(
+        (seen["visibility"].as_str(), seen["audience"].as_str()),
+        (Some("internal"), Some("members"))
+    );
+    assert_eq!(h.get(&link, Some("bob")).await.status, 404);
+
+    // the manager turns it off: the link is paused, and nothing new is shared
+    let off = put(setting, "olga", json!({"widest": "private"})).await;
+    assert_eq!(
+        off.json(),
+        json!({"widest": "private", "installation": "public", "canChange": true})
+    );
+    assert_eq!(h.get(&link, Some("olga")).await.status, 404);
+    let list = h.get("/api/threads", Some("ben")).await.json();
+    assert_eq!(
+        told(&list[0]["share"]),
+        ["internal", "private", "members", "private"]
+    );
+    let refused = h
+        .send(
+            reqwest::Method::POST,
+            &format!("{share}/rotate"),
+            Some("ben"),
+            None,
+        )
+        .await;
+    assert_eq!(
+        (refused.status, refused.code().as_deref()),
+        (403, Some("sharing_off_in_account"))
+    );
 }

@@ -8,9 +8,9 @@ use std::time::Duration;
 
 use orch_store_postgres::sql::query;
 use orch_store_postgres::{
-    PgAccountLinks, PgApiKeys, PgKeyPledges, PgPendingAuthorizations, PgPersonBlocks,
-    PgPersonRoles, PgProfileAssignments, PgRateLimiter, PgSignupInvites, PgSignupProofs,
-    PgSkillLibrary, PgStore, PgUserToolServers, PgWakeup,
+    PgAccountLinks, PgAccountSharing, PgApiKeys, PgKeyPledges, PgPendingAuthorizations,
+    PgPersonBlocks, PgPersonRoles, PgProfileAssignments, PgRateLimiter, PgSignupInvites,
+    PgSignupProofs, PgSkillLibrary, PgStore, PgUserToolServers, PgWakeup,
 };
 use support::TestDb;
 
@@ -160,6 +160,14 @@ async fn make_person_profiles() -> Option<PgProfileAssignments> {
 }
 
 orch_ports::profiles_conformance!(make_person_profiles);
+
+/// What accounts allow of links: the table is created by the store's migrations, the adapter shares the store's pool.
+async fn make_account_sharing() -> Option<PgAccountSharing> {
+    let store = TestDb::new().await?.store().await;
+    Some(PgAccountSharing::from_pool(store.pool().clone()))
+}
+
+orch_ports::account_sharing_conformance!(make_account_sharing);
 
 /// People's own skills: the table is created by the store's migrations, the adapter shares the store's pool.
 async fn make_skill_library() -> Option<PgSkillLibrary> {

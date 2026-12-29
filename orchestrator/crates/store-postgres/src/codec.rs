@@ -166,7 +166,7 @@ fn share_from_row(row: &PgRow) -> Result<Option<ThreadShare>, StoreError> {
     let shared_at = get_ts_opt(row, "shared_at")?;
     match (visibility.as_str(), nonce, shared_at) {
         ("private", None, None) => Ok(None),
-        (level @ ("internal" | "public"), Some(nonce), Some(shared_at)) => {
+        (level @ ("members" | "internal" | "public"), Some(nonce), Some(shared_at)) => {
             let bytes: [u8; NONCE_LEN] = nonce
                 .try_into()
                 .map_err(|_| StoreError::corrupt("a share nonce is not 16 bytes"))?;

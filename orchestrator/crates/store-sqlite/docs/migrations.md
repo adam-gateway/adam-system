@@ -26,6 +26,7 @@ Each is the SQLite form of a Postgres migration (number in brackets where named)
 | `0054` | kind `task_proposal` (`0115`) |
 | `0051` | `thread_removals.aged` (`0108`) |
 | `0053` | `answer_ratings` (`0114`) |
+| `0055` | `account_sharing`, and `threads` rebuilt for the level `members` (`0116`) |
 | `0044` | `cloud_agent_invitations` (`0093`) |
 | `0024`, `0029`, `0035`, `0036` | API keys, their roles and use, `person_roles`, roles mode |
 

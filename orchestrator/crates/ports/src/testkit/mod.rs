@@ -20,6 +20,7 @@
 
 pub mod account_erase;
 pub mod account_links;
+pub mod account_sharing;
 pub mod agent_client;
 pub mod agent_copies;
 pub mod answer_ratings;
@@ -2127,6 +2128,30 @@ macro_rules! model_key_store_conformance {
             #[tokio::test]
             async fn $case() {
                 $crate::testkit::model_keys::$case($make()).await;
+            }
+        )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `AccountSharing` conformance case (ADR 0152). `$make` is an
+/// `async fn() -> Option<S>` returning a fresh, isolated store (`None` skips the suite).
+#[macro_export]
+macro_rules! account_sharing_conformance {
+    ($make:path) => {
+        $crate::account_sharing_conformance!(@cases $make;
+            an_account_nobody_set_says_nothing
+            the_last_setting_of_an_account_stands_and_is_its_own
+            concurrent_sets_of_one_account_leave_one
+        );
+    };
+    (@cases $make:path; $($case:ident)*) => {
+        $(
+            #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+            async fn $case() {
+                match $make().await {
+                    Some(store) => $crate::testkit::account_sharing::$case(store).await,
+                    None => eprintln!("skipped: no store of what accounts allow available"),
+                }
             }
         )*
     };

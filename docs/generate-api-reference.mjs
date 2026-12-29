@@ -224,6 +224,8 @@ const WHAT = {
   listBranches: "Lists the forks of a thread.",
   importThread: "Makes a new thread of an export file the person brings, addressed to an agent. The file is the body, at most 4 MiB.",
   searchThreads: "Searches the person's threads. It reads: nothing is written.",
+  getAccountSharing: "Says what the person's account allows of links to its chats, at most.",
+  setAccountSharing: "Sets it. For the owner and the admins of the account.",
   shareThread: "Sets who may read a thread through its link.",
   unshareThread: "Stops sharing a thread.",
   rotateThreadShare: "Gives a shared thread a new link, which ends the old one.",

@@ -176,7 +176,8 @@ async fn shared_with_a_file<X: ArtifactStore>(
     app.share_thread(&alice, t.id, level).await.unwrap();
     let shared = w.store.get_thread(None, t.id).await.unwrap().unwrap();
     let token = app
-        .share_view(&shared)
+        .share_now(&shared)
+        .await
         .unwrap()
         .url
         .unwrap()

@@ -437,6 +437,7 @@ fn model_key_problem(refusal: &orch_app::ModelKeyRefusal) -> (Problem, Option<u6
 /// | a message while a Stop & send holds one, when either carries a prompt signature (`AppError::Blocked`, ADR 0087) | 409 with `code: stop_pending` |
 /// | a cut the thread does not allow (`AppError::Fork`) | 422 for a point that is not in the log or not a person's message, 409 with `code: turn_open` for a turn that is still going on |
 /// | sharing under a `disabled` cap (`AppError::SharingDisabled`) | 403 with `code: sharing_disabled` |
+/// | what an account of several members allows of links (`AppError::AccountSharing`, ADR 0152) | 403 with `code: sharing_off_in_account` or `account_managers_only`, 409 `sharing_not_of_account`, 503 `account_sharing_unavailable` + `Retry-After: 5` |
 /// | a person who spent the token allowance of their roles for the month (`AppError::AllowanceSpent`, ADR 0081) | 403 with `code: allowance_spent` |
 /// | a share above the cap (`AppError::OverCap`), a new link for a thread that is not shared (`AppError::NotShared`) | 409 with `code: over_cap`, `code: not_shared` |
 /// | a delete of a thread that works (`AppError::ThreadActive`) | 409 with `code: thread_active` |
@@ -761,10 +762,27 @@ pub(crate) fn problem_for(err: &AppError) -> (Problem, Option<u64>) {
             return (
                 Problem::new(
                     StatusCode::CONFLICT,
-                    format!("this deployment shares at most {cap}"),
+                    format!("a thread is shared at most {cap} here"),
                 )
                 .with_code("over_cap"),
                 None,
+            );
+        }
+        AppError::AccountSharing(refusal) => {
+            use orch_app::AccountSharingRefusal as R;
+            let (status, code) = match refusal {
+                R::Off => (StatusCode::FORBIDDEN, "sharing_off_in_account"),
+                R::ManagersOnly => (StatusCode::FORBIDDEN, "account_managers_only"),
+                R::NotOfAccount => (StatusCode::CONFLICT, "sharing_not_of_account"),
+                // `Unavailable`, and what has no code here yet
+                _ => (
+                    StatusCode::SERVICE_UNAVAILABLE,
+                    "account_sharing_unavailable",
+                ),
+            };
+            return (
+                Problem::new(status, refusal.to_string()).with_code(code),
+                (*refusal == R::Unavailable).then_some(5),
             );
         }
         AppError::NotShared => {
@@ -1340,6 +1358,21 @@ mod tests {
                 "limits_disabled",
             ),
             (AppError::NotShared, 409, "not_shared"),
+            (
+                AppError::AccountSharing(orch_app::AccountSharingRefusal::Off),
+                403,
+                "sharing_off_in_account",
+            ),
+            (
+                AppError::AccountSharing(orch_app::AccountSharingRefusal::ManagersOnly),
+                403,
+                "account_managers_only",
+            ),
+            (
+                AppError::AccountSharing(orch_app::AccountSharingRefusal::NotOfAccount),
+                409,
+                "sharing_not_of_account",
+            ),
             (AppError::FileErased, 410, "file_erased"),
             (
                 AppError::ThreadActive(orch_core::NotDeletable::Active(ThreadState::Working)),
@@ -1371,7 +1404,7 @@ mod tests {
         });
         assert_eq!(
             problem.detail.as_deref(),
-            Some("this deployment shares at most internal")
+            Some("a thread is shared at most internal here")
         );
     }
 }

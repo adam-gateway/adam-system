@@ -8,6 +8,7 @@ fn principal(email: &str, roles: &[&str]) -> Principal {
     Principal {
         edge_client: None,
         edge_key: None,
+        manages_account: false,
         key_scopes: None,
         key_id: None,
         subject: None,
@@ -150,6 +151,7 @@ fn a_permission_asked_of_a_resource_it_is_not_about_is_denied() {
             Resource::Thread { owner: &owner },
             Resource::SharedThread {
                 effective: Visibility::Internal,
+                owner: &owner,
             },
             Resource::Agent {
                 id: &coder,
@@ -212,9 +214,28 @@ fn the_shared_thread_matrix() {
     let reader = principal("rita@x.io", &["reader"]);
     let nobody = principal("nick@x.io", &["nobody"]);
     let stranger = principal("sam@x.io", &["wizard"]);
-    use Visibility::{Internal, Private, Public};
+    use Visibility::{Internal, Members, Private, Public};
+    let of = |person: &str| {
+        orch_core::AccountMember::new("team-1", &user(person))
+            .unwrap()
+            .owner()
+    };
+    let owner = of("olga");
+    // `members` is for who acts for the account of the thread, by the same roles
+    let colleague = Principal {
+        user: of("cora"),
+        ..principal("cora", &["user"])
+    };
+    let of_nobody = Principal {
+        user: of("nora"),
+        ..principal("nora", &["nobody"])
+    };
     // (who, effective, thread.read, artifact.read)
-    let rows: [(&Principal, Visibility, bool, bool); 15] = [
+    let rows: [(&Principal, Visibility, bool, bool); 19] = [
+        (&alice, Members, false, false),
+        (&root, Members, false, false),
+        (&colleague, Members, true, true),
+        (&of_nobody, Members, false, false),
         (&alice, Private, false, false),
         (&alice, Internal, true, true),
         (&alice, Public, true, true),
@@ -235,7 +256,10 @@ fn the_shared_thread_matrix() {
         (&nobody, Private, false, false),
     ];
     for (who, effective, read, files) in rows {
-        let resource = Resource::SharedThread { effective };
+        let resource = Resource::SharedThread {
+            effective,
+            owner: &owner,
+        };
         assert_eq!(
             reader_only.allows(who, Permission::ThreadRead, &resource),
             read,

@@ -42,6 +42,9 @@ pub enum AppError {
     /// link. Taking a link down is never refused for it.
     #[error("sharing is disabled in this deployment")]
     SharingDisabled,
+    /// A refusal about what an account of several members allows of links (ADR 0152).
+    #[error(transparent)]
+    AccountSharing(#[from] crate::AccountSharingRefusal),
     /// The person has used the token allowance of their roles for the period (ADR 0081,
     /// `limits.tokensPerPeriod`, read from the usage ledger of ADR 0065): refused before anything is
     /// written or sent to an agent. It names the limit and the usage, and nothing of anyone else.
@@ -54,8 +57,8 @@ pub enum AppError {
         /// What the person used in the period, in tokens.
         used: u64,
     },
-    /// A share above the deployment's cap (ADR 0040): `public` under a cap of `internal`.
-    #[error("this deployment shares at most {cap}")]
+    /// A share above the cap of the deployment or of the thread's account (ADR 0040, 0152): `public` under `internal`.
+    #[error("a thread is shared at most {cap} here")]
     OverCap {
         /// The cap.
         cap: SharingMode,
@@ -471,6 +474,7 @@ impl Classify for AppError {
             | AppError::ThreadActive(_)
             | AppError::FileErased
             | AppError::NotShared => ErrorClass::Rejected,
+            AppError::AccountSharing(refusal) => refusal.class(),
             AppError::UserTool(refusal) => refusal.class(),
             AppError::Link(refusal) => refusal.class(),
             AppError::Device(refusal) => refusal.class(),
@@ -550,6 +554,7 @@ impl Classify for AppError {
             | AppError::AllowanceSpent { .. }
             | AppError::OverCap { .. }
             | AppError::NotShared
+            | AppError::AccountSharing(_)
             | AppError::ThreadActive(_)
             | AppError::FileErased
             | AppError::Invalid(_)
@@ -645,6 +650,7 @@ mod tests {
                 cap: SharingMode::Internal,
             },
             AppError::NotShared,
+            AppError::AccountSharing(crate::AccountSharingRefusal::ManagersOnly),
             AppError::ThreadActive(NotDeletable::AskRunning),
             AppError::Invalid("bad".into()),
             AppError::Finished,
@@ -803,6 +809,7 @@ mod tests {
                 | AppError::ThreadActive(_)
                 | AppError::FileErased
                 | AppError::NotShared => ErrorClass::Rejected,
+                AppError::AccountSharing(refusal) => refusal.class(),
                 AppError::UserTool(refusal) => refusal.class(),
                 AppError::Link(refusal) => refusal.class(),
                 AppError::Device(refusal) => refusal.class(),

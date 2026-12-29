@@ -1,6 +1,6 @@
 # Every key: sharing
 
-A thread can be shared by a revocable link ([ADR 0040](../../../architecture/09-architecture-decisions.md)). The section is the deployment's **cap** on what any thread may be shared as; **absent, nothing is shared** (`mode: disabled`). What is served is the narrower of a thread's own visibility and the cap, read when a link is opened. Lowering the cap narrows every link at once with no data change. Raising it brings them back. The file is read once at startup, so a change is a restart, which also ends every open stream. **Roll the build out everywhere before raising `mode` above `disabled`**: an older build cannot read a log that holds a `thread_shared` event (migration `0015`).
+A thread can be shared by a revocable link ([ADR 0040](../../../architecture/09-architecture-decisions.md)). The section is the deployment's **cap** on what any thread may be shared as; **absent, nothing is shared** (`mode: disabled`). What is served is the narrower of a thread's own visibility and the cap, read when a link is opened. Lowering the cap narrows every link at once with no data change. Raising it brings them back. **An account of several members** (`auth.accounts`) has a limit of its own: [accounts](sharing-accounts.md). The file is read once at startup, so a change is a restart, which also ends every open stream. **Roll the build out everywhere before raising `mode` above `disabled`**: an older build cannot read a log that holds a `thread_shared` event (migration `0015`).
 
 | Key | Type, default |
 |---|---|

@@ -14,8 +14,9 @@ use bytes::Bytes;
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use orch_app::{
-    AGENT_NAME_WAIT, AgentDirectory, AgentEntry, AgentScope, App, AppConfig, AppError, FeedItem,
-    NewThread, Permission, Policy, PublicView, RoleGrant, ShareKeys, SharingMode, SharingSettings,
+    AGENT_NAME_WAIT, AccountSharingRefusal, AccountSharingSettings, AccountSharingView,
+    AgentDirectory, AgentEntry, AgentScope, App, AppConfig, AppError, FeedItem, NewThread,
+    Permission, Policy, PublicView, RoleGrant, ShareKeys, SharingMode, SharingSettings,
 };
 use orch_core::{
     Actor, ActorType, AgentId, AgentStepData, ArtifactData, Event, EventBody, EventKind, FileRef,
@@ -23,7 +24,8 @@ use orch_core::{
     Visibility,
 };
 use orch_ports::memory::{
-    MemoryArtifacts, MemoryStore, MemoryWakeup, ScriptedAgent, ScriptedModel, SeqIds,
+    MemoryAccountSharing, MemoryArtifacts, MemoryStore, MemoryWakeup, ScriptedAgent, ScriptedModel,
+    SeqIds,
 };
 use orch_ports::{
     AgentEndpoint, ArtifactKey, ArtifactMeta, ArtifactStore, Commit, FixedRegistry, NewEvent,
@@ -88,8 +90,8 @@ async fn started(app: &TestApp, who: &Principal) -> ThreadRecord {
 }
 
 /// The token a thread's link carries.
-fn token_of<P: orch_ports::Ports>(app: &App<P>, thread: &ThreadRecord) -> String {
-    let url = app.share_view(thread).unwrap().url.unwrap();
+async fn token_of<P: orch_ports::Ports>(app: &App<P>, thread: &ThreadRecord) -> String {
+    let url = app.share_now(thread).await.unwrap().url.unwrap();
     url.strip_prefix("/s/").unwrap().to_owned()
 }
 
@@ -208,7 +210,7 @@ async fn the_owner_shares_and_the_link_is_recomputed_from_the_row() {
     let app = app_in(&w, SharingMode::Public);
     let alice = user("alice@example.com");
     let t = started(&app, &alice).await;
-    assert!(app.share_view(&t).is_none(), "a thread starts private");
+    assert!(app.share_now(&t).await.is_none(), "a thread starts private");
 
     let view = app
         .share_thread(&alice, t.id, ShareLevel::Internal)
@@ -225,7 +227,7 @@ async fn the_owner_shares_and_the_link_is_recomputed_from_the_row() {
         format!("/s/{}", keys(SECRET, None).token(t.id, &share.nonce))
     );
     assert_eq!(
-        app.share_view(&row).unwrap(),
+        app.share_now(&row).await.unwrap(),
         view,
         "the owner can copy it again"
     );
@@ -276,7 +278,7 @@ async fn widening_and_narrowing_keep_the_link_and_a_new_link_replaces_it() {
         .unwrap();
     assert_eq!(narrowed.url, first.url);
 
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
     let rotated = app.rotate_share(&alice, t.id).await.unwrap();
     assert_ne!(rotated.url, first.url, "a new link");
     assert_eq!(
@@ -287,7 +289,7 @@ async fn widening_and_narrowing_keep_the_link_and_a_new_link_replaces_it() {
     // the old link is dead from that moment; the new one reads
     let bob = user("bob@example.com");
     is_not_found(app.open_shared(&bob, &token).await);
-    let new_token = token_of(&app, &reread(&w, t.id).await);
+    let new_token = token_of(&app, &reread(&w, t.id).await).await;
     assert!(app.open_shared(&bob, &new_token).await.is_ok());
 
     // one `thread_shared` per change: share, widen, narrow, rotate
@@ -353,7 +355,7 @@ async fn revoking_clears_the_nonce_and_sharing_again_makes_a_new_link() {
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let old = token_of(&app, &reread(&w, t.id).await);
+    let old = token_of(&app, &reread(&w, t.id).await).await;
     assert!(app.open_public(&old).await.is_ok());
 
     app.unshare_thread(&alice, t.id).await.unwrap();
@@ -372,7 +374,7 @@ async fn revoking_clears_the_nonce_and_sharing_again_makes_a_new_link() {
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let fresh = token_of(&app, &reread(&w, t.id).await);
+    let fresh = token_of(&app, &reread(&w, t.id).await).await;
     assert_ne!(fresh, old);
     is_not_found(app.open_public(&old).await);
     assert!(app.open_public(&fresh).await.is_ok());
@@ -414,7 +416,7 @@ async fn a_change_of_level_raced_by_a_revocation_never_brings_the_revoked_link_b
     app.share_thread(&alice, t.id, ShareLevel::Internal)
         .await
         .unwrap();
-    let revoked = token_of(&app, &reread(&w, t.id).await);
+    let revoked = token_of(&app, &reread(&w, t.id).await).await;
 
     // the owner widens, having read the thread shared; their revocation lands before the write
     w.store
@@ -425,7 +427,7 @@ async fn a_change_of_level_raced_by_a_revocation_never_brings_the_revoked_link_b
         .unwrap();
 
     // the widening was decided again on a private thread: a first share, with a new link
-    let fresh = token_of(&app, &reread(&w, t.id).await);
+    let fresh = token_of(&app, &reread(&w, t.id).await).await;
     assert_ne!(fresh, revoked, "the revoked nonce is never written back");
     assert_eq!(widened.url.as_deref(), Some(format!("/s/{fresh}").as_str()));
     is_not_found(app.open_public(&revoked).await);
@@ -543,8 +545,8 @@ async fn sharing_is_the_owners_and_needs_thread_share_and_nobody_is_an_exception
         );
     }
     // `GET /api/me` says nothing is on offer to such a person
-    assert_eq!(strict.sharing_mode_for(&alice), SharingMode::Disabled);
-    assert_eq!(app.sharing_mode_for(&alice), SharingMode::Public);
+    assert_eq!(strict.sharing_mode_for(&alice).await, SharingMode::Disabled);
+    assert_eq!(app.sharing_mode_for(&alice).await, SharingMode::Public);
 }
 
 #[tokio::test]
@@ -556,7 +558,7 @@ async fn the_owner_can_always_take_a_link_down() {
     on.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&on, &reread(&w, t.id).await);
+    let token = token_of(&on, &reread(&w, t.id).await).await;
 
     // the deployment disabled sharing and the role lost `thread.share`: the owner can still stop
     let no_share = Policy::new(
@@ -636,7 +638,7 @@ async fn lowering_the_cap_narrows_every_link_at_once_and_raising_it_brings_them_
         .share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&public, &reread(&w, t.id).await);
+    let token = token_of(&public, &reread(&w, t.id).await).await;
     assert!(public.open_public(&token).await.is_ok());
 
     // a restart under `internal`: the public link is a 404, the signed-in one reads, as internal
@@ -645,7 +647,7 @@ async fn lowering_the_cap_narrows_every_link_at_once_and_raising_it_brings_them_
     let read = internal.open_shared(&bob, &token).await.unwrap();
     assert_eq!(read.effective(), Visibility::Internal);
     // the owner sees what the thread is stored as, and what is served
-    let view = internal.share_view(&reread(&w, t.id).await).unwrap();
+    let view = internal.share_now(&reread(&w, t.id).await).await.unwrap();
     assert_eq!(
         (view.visibility, view.effective),
         (ShareLevel::Public, Visibility::Internal)
@@ -655,7 +657,7 @@ async fn lowering_the_cap_narrows_every_link_at_once_and_raising_it_brings_them_
     let disabled = app_in(&w, SharingMode::Disabled);
     is_not_found(disabled.open_shared(&bob, &token).await);
     is_not_found(disabled.open_public(&token).await);
-    let paused = disabled.share_view(&reread(&w, t.id).await).unwrap();
+    let paused = disabled.share_now(&reread(&w, t.id).await).await.unwrap();
     assert_eq!(
         paused.effective,
         Visibility::Private,
@@ -684,8 +686,8 @@ async fn a_link_that_does_not_work_is_one_answer() {
     app.share_thread(&alice, other.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, shared.id).await);
-    let other_token = token_of(&app, &reread(&w, other.id).await);
+    let token = token_of(&app, &reread(&w, shared.id).await).await;
+    let other_token = token_of(&app, &reread(&w, other.id).await).await;
     let private = started(&app, &alice).await;
 
     // the nonce of one thread with the MAC of another
@@ -751,7 +753,7 @@ async fn the_previous_secret_still_opens_a_link_and_the_owner_copy_carries_the_n
     old.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let old_token = token_of(&old, &reread(&w, t.id).await);
+    let old_token = token_of(&old, &reread(&w, t.id).await).await;
 
     // rotate the secret: the new one current, the old one previous
     let rotated = app_with_policy(
@@ -766,7 +768,7 @@ async fn the_previous_secret_still_opens_a_link_and_the_owner_copy_carries_the_n
     );
     assert!(rotated.open_public(&old_token).await.is_ok());
     assert!(rotated.open_shared(&bob, &old_token).await.is_ok());
-    let copy = token_of(&rotated, &reread(&w, t.id).await);
+    let copy = token_of(&rotated, &reread(&w, t.id).await).await;
     assert_ne!(copy, old_token, "a re-copied link carries the new MAC");
     assert!(rotated.open_public(&copy).await.is_ok());
 
@@ -819,7 +821,7 @@ async fn who_may_read_through_a_link() {
     app.share_thread(&alice, t.id, ShareLevel::Internal)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
 
     // the link is the grant: another user, an administrator, a role that only reads
     for (who, writes) in [
@@ -876,7 +878,7 @@ async fn a_signed_in_reader_may_read_a_public_link_and_a_public_reader_only_a_pu
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
     let signed_in = app.open_shared(&bob, &token).await.unwrap();
     assert_eq!(signed_in.effective(), Visibility::Public);
     let anonymous = app.open_public(&token).await.unwrap();
@@ -921,7 +923,7 @@ async fn the_feed_a_reader_gets_names_nobody_and_hides_what_the_audience_may_not
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
     let head = reread(&w, t.id).await.last_seq;
 
     let step_of = |events: &[Event]| -> AgentStepData {
@@ -1023,7 +1025,7 @@ async fn a_revocation_ends_a_follow() {
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
     let head = reread(&w, t.id).await.last_seq;
     let public = app.open_public(&token).await.unwrap();
     let internal = app.open_shared(&bob, &token).await.unwrap();
@@ -1055,7 +1057,7 @@ async fn a_new_link_and_a_narrowing_end_the_streams_that_need_what_is_gone() {
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
     let head = reread(&w, t.id).await.last_seq;
     let public_read = app.open_public(&token).await.unwrap();
     let internal_read = app.open_shared(&bob, &token).await.unwrap();
@@ -1103,7 +1105,7 @@ async fn a_stream_re_reads_the_share_when_nothing_wakes_it() {
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
     let head = reread(&w, t.id).await.last_seq;
     let read = app.open_public(&token).await.unwrap();
     let feed = open_feed(&app, &read, head).await;
@@ -1235,7 +1237,7 @@ async fn a_shared_file_is_one_the_threads_log_names_and_a_public_reader_needs_th
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
 
     // a signed-in reader (artifact.read, thread.read) opens the file the log names
     let (size, body) = body_of(
@@ -1297,7 +1299,7 @@ async fn a_fork_of_a_shared_thread_is_private_and_the_link_is_still_the_parents(
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
 
     let forked = app
         .fork_thread(
@@ -1317,7 +1319,7 @@ async fn a_fork_of_a_shared_thread_is_private_and_the_link_is_still_the_parents(
     run.shutdown().await;
     let fork = reread(&w, forked.thread.id).await;
     assert!(fork.share.is_none(), "a fork starts private");
-    assert!(app.share_view(&fork).is_none());
+    assert!(app.share_now(&fork).await.is_none());
     // the parent's link finds the parent, and the fork has no link of its own to find
     let read = app.open_public(&token).await.unwrap();
     assert_eq!(read.thread().id, t.id);
@@ -1325,7 +1327,7 @@ async fn a_fork_of_a_shared_thread_is_private_and_the_link_is_still_the_parents(
     app.share_thread(&alice, fork.id, ShareLevel::Internal)
         .await
         .unwrap();
-    let fork_token = token_of(&app, &reread(&w, fork.id).await);
+    let fork_token = token_of(&app, &reread(&w, fork.id).await).await;
     assert_ne!(fork_token, token);
 }
 
@@ -1346,7 +1348,7 @@ async fn deleting_a_shared_thread_makes_its_links_a_404_at_once_and_ends_the_ope
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&app, &reread(&w, t.id).await);
+    let token = token_of(&app, &reread(&w, t.id).await).await;
     let public = app.open_public(&token).await.unwrap();
     let signed_in = app.open_shared(&bob, &token).await.unwrap();
     let mut public_feed = app.shared_feed(&public, 0);
@@ -1429,7 +1431,7 @@ async fn public_link(w: &World) -> String {
     app.share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    token_of(&app, &reread(w, t.id).await)
+    token_of(&app, &reread(w, t.id).await).await
 }
 
 /// The view a signed-in reader and an anonymous one are given of `token`, as JSON.
@@ -1493,7 +1495,7 @@ async fn an_alias_is_named_by_the_agent_it_is_an_alias_of() {
         .share_thread(&alice, t.id, ShareLevel::Public)
         .await
         .unwrap();
-    let token = token_of(&before, &reread(&w, t.id).await);
+    let token = token_of(&before, &reread(&w, t.id).await).await;
 
     // the thread still says the id it was made with; the name is the agent's today
     let (signed_in, public) = views_of(&renamed, &token).await;
@@ -1713,4 +1715,268 @@ async fn a_registry_that_is_down_leaves_the_name_out_and_the_view_whole() {
         assert_eq!(view["target"]["agentId"], "plain");
         assert_eq!(view["title"], "hello");
     }
+}
+
+// ---- an account of several members (ADR 0152) -----------------------------------------------------
+
+/// `person` in the account `team`, as the edge stamps them.
+fn member(team: &str, person: &str, manages: bool) -> Principal {
+    Principal {
+        user: orch_core::AccountMember::new(team, &UserId::new(person))
+            .unwrap()
+            .owner(),
+        manages_account: manages,
+        ..user(person)
+    }
+}
+
+fn app_of_accounts(w: &World, mode: SharingMode, store: &MemoryAccountSharing) -> Arc<TestApp> {
+    w.app_with(AppConfig {
+        sharing: settings(mode, PublicView::default()).with_recheck(Duration::from_millis(50)),
+        account_sharing: Some(AccountSharingSettings::new(store.clone())),
+        stream_poll: Duration::from_millis(50),
+        ..AppConfig::default()
+    })
+}
+
+fn refused<T: std::fmt::Debug>(result: Result<T, AppError>) -> AccountSharingRefusal {
+    match result {
+        Err(AppError::AccountSharing(refusal)) => refusal,
+        other => panic!("expected a refusal of the account, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_link_for_the_members_opens_for_them_and_is_not_found_for_everybody_else() {
+    let w = World::new();
+    let app = app_of_accounts(&w, SharingMode::Public, &MemoryAccountSharing::new());
+    let ana = member("team-1", "ana", false);
+    let t = started(&app, &ana).await;
+    // an account nobody set shares with its members, and no wider
+    assert_eq!(app.sharing_mode_for(&ana).await, SharingMode::Members);
+    for level in [ShareLevel::Internal, ShareLevel::Public] {
+        assert!(matches!(
+            app.share_thread(&ana, t.id, level).await,
+            Err(AppError::OverCap {
+                cap: SharingMode::Members
+            })
+        ));
+    }
+    let view = app
+        .share_thread(&ana, t.id, ShareLevel::Members)
+        .await
+        .unwrap();
+    assert_eq!(
+        (view.visibility, view.effective),
+        (ShareLevel::Members, Visibility::Members)
+    );
+    let token = token_of(&app, &reread(&w, t.id).await).await;
+
+    let read = app
+        .open_shared(&member("team-1", "ben", false), &token)
+        .await
+        .unwrap();
+    assert_eq!(
+        (read.effective(), read.is_owner()),
+        (Visibility::Members, false)
+    );
+    assert!(app.open_shared(&ana, &token).await.unwrap().is_owner());
+    // the same person elsewhere, a member of another account, a stranger, an administrator, nobody
+    is_not_found(app.open_shared(&user("ben"), &token).await);
+    is_not_found(app.open_shared(&user("ana"), &token).await);
+    is_not_found(
+        app.open_shared(&member("team-2", "ben", true), &token)
+            .await,
+    );
+    is_not_found(
+        app.open_shared(&principal("root", &["admin"]), &token)
+            .await,
+    );
+    is_not_found(app.open_public(&token).await);
+    is_not_found(
+        app.open_shared_artifact(&user("ben"), &token, &"a".repeat(64))
+            .await,
+    );
+    assert_eq!(app.sharing_stats().reads_members, 2);
+}
+
+#[tokio::test]
+async fn a_persons_own_thread_has_no_members_and_no_second_layer() {
+    let w = World::new();
+    let store = MemoryAccountSharing::new();
+    store.set_down(true);
+    let app = app_of_accounts(&w, SharingMode::Internal, &store);
+    let alice = user("alice");
+    let t = started(&app, &alice).await;
+    assert_eq!(
+        refused(app.share_thread(&alice, t.id, ShareLevel::Members).await),
+        AccountSharingRefusal::NotOfAccount
+    );
+    assert!(reread(&w, t.id).await.share.is_none());
+    // the accounts' store is never asked for them
+    app.share_thread(&alice, t.id, ShareLevel::Internal)
+        .await
+        .unwrap();
+    let token = token_of(&app, &reread(&w, t.id).await).await;
+    app.open_shared(&user("bob"), &token).await.unwrap();
+    assert_eq!(
+        refused(app.account_sharing(&alice).await),
+        AccountSharingRefusal::NotOfAccount
+    );
+    let posing = Principal {
+        manages_account: true,
+        ..user("alice")
+    };
+    assert_eq!(
+        refused(app.set_account_sharing(&posing, Visibility::Public).await),
+        AccountSharingRefusal::NotOfAccount
+    );
+}
+
+#[tokio::test]
+async fn only_a_manager_sets_the_account_and_never_above_the_deployment() {
+    let w = World::new();
+    let store = MemoryAccountSharing::new();
+    let app = app_of_accounts(&w, SharingMode::Internal, &store);
+    let (boss, ben) = (
+        member("team-1", "olga", true),
+        member("team-1", "ben", false),
+    );
+    assert_eq!(
+        app.account_sharing(&ben).await.unwrap(),
+        AccountSharingView {
+            widest: Visibility::Members,
+            installation: Visibility::Internal,
+            can_change: false,
+        }
+    );
+    assert!(app.account_sharing(&boss).await.unwrap().can_change);
+    assert_eq!(
+        refused(app.set_account_sharing(&ben, Visibility::Private).await),
+        AccountSharingRefusal::ManagersOnly
+    );
+    assert!(matches!(
+        app.set_account_sharing(&boss, Visibility::Public).await,
+        Err(AppError::OverCap {
+            cap: SharingMode::Internal
+        })
+    ));
+    assert_eq!(
+        app.account_sharing(&ben).await.unwrap().widest,
+        Visibility::Members
+    );
+    let set = app
+        .set_account_sharing(&boss, Visibility::Internal)
+        .await
+        .unwrap();
+    assert_eq!(set.widest, Visibility::Internal);
+    assert_eq!(app.sharing_mode_for(&ben).await, SharingMode::Internal);
+    // another account is as it was
+    assert_eq!(
+        app.sharing_mode_for(&member("team-2", "ben", false)).await,
+        SharingMode::Members
+    );
+    // a deployment that shares nothing: nothing to set but off
+    let off = app_of_accounts(&w, SharingMode::Disabled, &store);
+    assert!(matches!(
+        off.set_account_sharing(&boss, Visibility::Members).await,
+        Err(AppError::SharingDisabled)
+    ));
+    assert_eq!(off.sharing_mode_for(&ben).await, SharingMode::Disabled);
+}
+
+#[tokio::test]
+async fn narrowing_the_account_closes_its_links_ends_their_streams_and_widening_brings_them_back() {
+    let w = World::new();
+    let app = app_of_accounts(&w, SharingMode::Internal, &MemoryAccountSharing::new());
+    let (boss, ana) = (
+        member("team-1", "olga", true),
+        member("team-1", "ana", false),
+    );
+    app.set_account_sharing(&boss, Visibility::Internal)
+        .await
+        .unwrap();
+    let t = started(&app, &ana).await;
+    app.share_thread(&ana, t.id, ShareLevel::Internal)
+        .await
+        .unwrap();
+    let token = token_of(&app, &reread(&w, t.id).await).await;
+    let outside = app.open_shared(&user("bob"), &token).await.unwrap();
+    let inside = app
+        .open_shared(&member("team-1", "ben", false), &token)
+        .await
+        .unwrap();
+    let mut outside = app.shared_feed(&outside, 0);
+    let mut inside = app.shared_feed(&inside, 0);
+
+    // to the members: a stranger is out, page and link, and a member stays
+    app.set_account_sharing(&boss, Visibility::Members)
+        .await
+        .unwrap();
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while outside.next().await.is_some() {}
+    })
+    .await
+    .expect("the stream of who may no longer read ends");
+    is_not_found(app.open_shared(&user("bob"), &token).await);
+    let still = tokio::time::timeout(Duration::from_millis(400), async {
+        while inside.next().await.is_some() {}
+    })
+    .await;
+    assert!(still.is_err(), "a member's stream goes on");
+    let view = app.share_now(&reread(&w, t.id).await).await.unwrap();
+    assert_eq!(
+        (view.visibility, view.effective),
+        (ShareLevel::Internal, Visibility::Members)
+    );
+
+    // off: nobody, not the writer either, and nothing new is shared
+    app.set_account_sharing(&boss, Visibility::Private)
+        .await
+        .unwrap();
+    is_not_found(app.open_shared(&ana, &token).await);
+    tokio::time::timeout(Duration::from_secs(5), async {
+        while inside.next().await.is_some() {}
+    })
+    .await
+    .expect("the member's stream ends too");
+    for refusal in [
+        refused(app.share_thread(&ana, t.id, ShareLevel::Members).await),
+        refused(app.rotate_share(&ana, t.id).await),
+    ] {
+        assert_eq!(refusal, AccountSharingRefusal::Off);
+    }
+
+    // back, with the same link
+    app.set_account_sharing(&boss, Visibility::Internal)
+        .await
+        .unwrap();
+    app.open_shared(&user("bob"), &token).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_setting_that_cannot_be_read_serves_no_link_and_fails_no_list() {
+    let w = World::new();
+    let store = MemoryAccountSharing::new();
+    let app = app_of_accounts(&w, SharingMode::Internal, &store);
+    let ana = member("team-1", "ana", false);
+    let t = started(&app, &ana).await;
+    app.share_thread(&ana, t.id, ShareLevel::Members)
+        .await
+        .unwrap();
+    let row = reread(&w, t.id).await;
+    let token = token_of(&app, &row).await;
+    store.set_down(true);
+    assert_eq!(
+        refused(app.open_shared(&ana, &token).await.map(|_| ())),
+        AccountSharingRefusal::Unavailable
+    );
+    assert_eq!(
+        app.share_now(&row).await.unwrap().effective,
+        Visibility::Private
+    );
+    assert_eq!(app.sharing_mode_for(&ana).await, SharingMode::Disabled);
+    // taking a link down needs nothing of the account
+    app.unshare_thread(&ana, t.id).await.unwrap();
+    assert!(reread(&w, t.id).await.share.is_none());
 }

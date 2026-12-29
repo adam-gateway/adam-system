@@ -7817,12 +7817,20 @@ pub async fn a_shared_thread_is_found_by_its_nonce<S: ThreadStore>(store: S) {
             .unwrap()[0],
         record
     );
+    // the members' level (ADR 0152) reads back as itself, never as wider
+    let c = share_commit(ThreadState::Queued, ShareLevel::Members, nonce(7), 6);
+    let (record, _) = applied(store.commit(thread_id(1), record.version, c).await.unwrap());
+    assert_eq!(record.visibility(), Visibility::Members);
+    assert_eq!(
+        store.thread_by_share_nonce(&[7; 16]).await.unwrap(),
+        Some(record)
+    );
     // another person's thread is not shared by it
     let other = store.get_thread(None, thread_id(2)).await.unwrap().unwrap();
     assert_eq!(other.share, None);
     // the event reads back as written
     let log = store.list_events(thread_id(1), 1, 10).await.unwrap();
-    assert_eq!(log, events);
+    assert_eq!(log[..1], events[..]);
 }
 
 /// Taking a share down makes the nonce find nothing, makes the thread private again, and the

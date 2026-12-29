@@ -286,6 +286,8 @@ pub mod collab_table {
         unary share_thread = "shareThread" Put "/api/threads/{threadId}/share" query [] headers [] body true;
         unary unshare_thread = "unshareThread" Delete "/api/threads/{threadId}/share" query [] headers [] body false;
         unary rotate_thread_share = "rotateThreadShare" Post "/api/threads/{threadId}/share/rotate" query [] headers [] body false;
+        unary get_account_sharing = "getAccountSharing" Get "/api/account/sharing" query [] headers [] body false;
+        unary set_account_sharing = "setAccountSharing" Put "/api/account/sharing" query [] headers [] body true;
         unary get_shared_thread = "getSharedThread" Get "/api/shared/{token}" query [] headers [] body false;
         unary list_teams = "listTeams" Get "/api/teams" query ["cursor"] headers [] body false;
         unary create_team = "createTeam" Post "/api/teams" query [] headers [] body true;

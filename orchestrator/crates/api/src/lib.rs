@@ -25,6 +25,7 @@
 //! [ADR 0033]: ../../../docs/decisions/0033-the-orchestrator-is-an-oauth2-resource-server.md
 
 mod account;
+mod account_sharing;
 mod answer_ratings;
 mod answer_reports;
 mod api_keys;
@@ -564,6 +565,10 @@ pub fn router_with_surfaces<P: Ports>(
         .route(
             "/api/agents/{agent_id}/main-thread",
             post(routes::open_main_thread::<P>),
+        )
+        .route(
+            "/api/account/sharing",
+            get(account_sharing::get::<P>).put(account_sharing::set::<P>),
         )
         .route("/api/threads", get(routes::list_threads::<P>))
         .route("/api/hook-threads", get(routes::list_hook_threads::<P>))

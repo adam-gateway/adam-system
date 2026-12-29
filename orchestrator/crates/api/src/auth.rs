@@ -112,6 +112,7 @@ fn edge_stamp(headers: &HeaderMap) -> EdgeCredentials<'_> {
         roles: one("x-edge-roles"),
         api_key: one("x-api-key-id"),
         scope: one("x-edge-scope"),
+        account_role: one("x-edge-account-role"),
     }
 }
 
