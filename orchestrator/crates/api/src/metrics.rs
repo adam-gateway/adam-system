@@ -847,7 +847,8 @@ shared_reads_total{visibility=\"public\"} 9
              retention_removed_total{class=\"files_by_age\"} 4\n\
              retention_removed_total{class=\"orphan_files\"} 5\n\
              retention_removed_total{class=\"answer_reports\"} 6\n\
-             retention_removed_total{class=\"safety_stops\"} 7\n"
+             retention_removed_total{class=\"safety_stops\"} 7\n\
+             retention_removed_total{class=\"rated_texts\"} 8\n"
         );
     }
 
