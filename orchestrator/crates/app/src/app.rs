@@ -1220,6 +1220,8 @@ impl<P: Ports> App<P> {
 
 /// One item of a viewer's stream ([`App::thread_feed`]): an event of the log, or a piece of the
 /// words of a reply that is still being written.
+// An event is most of what a feed carries, so a box would only add an allocation to each.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone)]
 pub enum FeedItem {
     /// An event of the thread's log.

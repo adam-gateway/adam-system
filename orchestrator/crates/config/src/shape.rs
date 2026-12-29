@@ -90,7 +90,11 @@ fn tidy(node: &mut Value) {
 /// final newline.
 #[must_use]
 pub fn schema_text() -> String {
-    let mut text = serde_json::to_string_pretty(&schema()).unwrap_or_default();
+    // By name, whatever order `serde_json` keeps in this build (its feature `preserve_order`, which a
+    // crate of the workspace turns on for all of them).
+    let mut schema = schema();
+    schema.sort_all_objects();
+    let mut text = serde_json::to_string_pretty(&schema).unwrap_or_default();
     text.push('\n');
     text
 }

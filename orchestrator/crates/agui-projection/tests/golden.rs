@@ -41,6 +41,7 @@ fn project(name: &str) -> Vec<Frame> {
 }
 
 /// What a connection hears, in order.
+#[allow(clippy::large_enum_variant)]
 enum Heard {
     Log(Event),
     Live(LiveText),

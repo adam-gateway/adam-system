@@ -207,8 +207,9 @@ fn the_ui_section_has_no_secret_reference() {
             .as_object()
             .unwrap()
             .keys()
-            .collect::<Vec<_>>(),
-        ["history", "languages", "showDescriptions"]
+            .map(String::as_str)
+            .collect::<std::collections::BTreeSet<_>>(),
+        ["history", "languages", "showDescriptions"].into()
     );
     // the list's bounds are the constants' (the schema attribute carries a literal)
     assert_eq!(
