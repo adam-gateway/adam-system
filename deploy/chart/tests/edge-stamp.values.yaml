@@ -4,6 +4,7 @@
 auth:
   mode: jwt_or_edge
   defaultRole: user
+  accounts: true
 orchestrator:
   agentListener:
     enabled: true

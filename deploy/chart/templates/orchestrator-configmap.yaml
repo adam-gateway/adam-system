@@ -631,6 +631,10 @@ data:
     {{- end }}
     auth:
       mode: {{ .Values.auth.mode }}
+      {{- /* Only when true: the default render has no `accounts` key. */}}
+      {{- if .Values.auth.accounts }}
+      accounts: true
+      {{- end }}
       {{- /* `edge` reads no token, and the orchestrator refuses an `auth.jwt` that would do nothing (ADR 0119). */}}
       {{- if ne (toString .Values.auth.mode) "edge" }}
       jwt:
