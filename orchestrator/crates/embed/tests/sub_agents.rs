@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
+use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use orch_agent_adam::adam_engine::adam_agent_fs::{Dir, Strictness};
 use orch_agent_adam::adam_engine::adam_assembly::AgentDef;
@@ -25,23 +26,28 @@ use orch_agent_adam::{
 };
 use orch_app::{AgentDirectory, AgentEntry};
 use orch_core::{
-    AgentId, EventBody, SessionOutcome, SessionState, StepState, ThreadId, ThreadRecord,
-    ThreadState, UserId,
+    AgentId, AgentUpdate, EventBody, SessionNews, SessionOutcome, SessionState, StepState,
+    ThreadId, ThreadRecord, ThreadState, UserId,
 };
 use orch_embed::Embedded;
-use orch_ports::ThreadListing;
+use orch_ports::{
+    AgentClient as _, AgentEndpoint, AgentStream, SendContent, SendRequest, TaskHandle,
+    ThreadListing,
+};
 use serde_json::{Value, json};
 
 const WAIT: Duration = Duration::from_secs(30);
 
-/// The scripted model, as slow as a quick real one: a sub-agent's first call takes longer than its
-/// thread needs to be made.
-struct Paced(Arc<MockModel>);
+/// The scripted model, with the time each call takes.
+struct Paced(Arc<MockModel>, Duration);
+
+/// As slow as a quick real one: a sub-agent's first call takes longer than its thread needs to be made.
+const REAL: Duration = Duration::from_millis(600);
 
 #[async_trait]
 impl ModelClient for Paced {
     async fn complete(&self, req: ModelRequest) -> Result<ModelResponse, ModelError> {
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        tokio::time::sleep(self.1).await;
         self.0.complete(req).await
     }
 
@@ -49,7 +55,7 @@ impl ModelClient for Paced {
         &self,
         req: ModelRequest,
     ) -> Result<BoxStream<'static, Result<ModelDelta, ModelError>>, ModelError> {
-        tokio::time::sleep(Duration::from_millis(600)).await;
+        tokio::time::sleep(self.1).await;
         self.0.stream(req).await
     }
 }
@@ -84,10 +90,11 @@ struct World {
     _dir: tempfile::TempDir,
     mock: Arc<MockModel>,
     embed: Embedded<EngineAgentClient>,
+    client: EngineAgentClient,
     agent: AgentId,
 }
 
-async fn world(build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> World {
+async fn world(pace: Duration, build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> World {
     let dir = tempfile::tempdir().unwrap();
     let folder = dir.path().join("folder");
     std::fs::create_dir_all(folder.join("agent")).unwrap();
@@ -110,7 +117,7 @@ async fn world(build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> World {
         Arc::new(Files),
     );
     let engine = build(
-        Engine::builder(store, agent, Arc::new(Paced(mock.clone())), "m")
+        Engine::builder(store, agent, Arc::new(Paced(mock.clone(), pace)), "m")
             .turn_keys(<dyn TurnKeys>::ephemeral().unwrap())
             .tools(tools),
     )
@@ -127,7 +134,7 @@ async fn world(build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> World {
         dir.path().join("orch.sqlite"),
         UserId::new("local@example.invalid"),
         directory,
-        client,
+        client.clone(),
     )
     .await
     .unwrap();
@@ -135,6 +142,7 @@ async fn world(build: impl FnOnce(EngineBuilder) -> EngineBuilder) -> World {
         _dir: dir,
         mock,
         embed,
+        client,
         agent,
     }
 }
@@ -237,7 +245,7 @@ impl World {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sub_agent_has_a_thread_with_its_own_steps_and_its_report() {
-    let w = world(|b| b).await;
+    let w = world(REAL, |b| b).await;
     start_one(&w.mock);
     w.mock.push_text("27 tests written.").push_text("All done.");
     let parent = w.ask().await;
@@ -293,7 +301,7 @@ async fn a_sub_agent_has_a_thread_with_its_own_steps_and_its_report() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_model_that_only_says_it_started_a_sub_agent_has_none() {
-    let w = world(|b| b).await;
+    let w = world(REAL, |b| b).await;
     w.mock
         .push_text("I started four helpers, one per language.");
     let parent = w.ask().await;
@@ -304,7 +312,7 @@ async fn a_model_that_only_says_it_started_a_sub_agent_has_none() {
 #[tokio::test(flavor = "multi_thread")]
 async fn a_sub_agent_that_was_not_allowed_a_call_shows_it_in_its_own_log() {
     // `general`, the copy of the agent, never asks the person: its call is refused.
-    let w = world(|b| b.plugin(Asks)).await;
+    let w = world(REAL, |b| b.plugin(Asks)).await;
     start_one(&w.mock);
     w.mock
         .push_text("I could not read the source.")
@@ -320,4 +328,85 @@ async fn a_sub_agent_that_was_not_allowed_a_call_shows_it_in_its_own_log() {
         )),
         "the call that did not run: {log:#?}"
     );
+}
+
+/// The client alone, with no dispatcher that races the sub-agent: it is over before anybody follows it.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sub_agent_that_is_over_before_it_is_followed_keeps_its_steps() {
+    let w = world(Duration::from_millis(200), |b| b).await;
+    start_one(&w.mock);
+    w.mock.push_text("27 tests written.").push_text("All done.");
+    let endpoint = w.client.endpoint(w.agent.clone());
+    let sent = w.client.send_stream(message(endpoint.clone())).await;
+    let parent = updates(sent.unwrap()).await;
+    let run = parent
+        .iter()
+        .find_map(|update| match update {
+            AgentUpdate::ChildSessions(SessionNews::Listed(all)) => {
+                all.first()?.round.as_ref()?.task_id.clone()
+            }
+            _ => None,
+        })
+        .expect("the sub-agent's run");
+
+    let task = TaskHandle {
+        endpoint,
+        task_id: run,
+        person: None,
+    };
+    let followed = w.client.resubscribe(&task).await;
+    let own = updates(followed.expect("it is followed, though it is over")).await;
+    assert!(
+        own.iter().any(|update| matches!(
+            update,
+            AgentUpdate::Step(step) if step.state == StepState::Completed
+        )),
+        "its own step: {own:#?}"
+    );
+    assert!(
+        own.iter().any(|update| matches!(
+            update,
+            AgentUpdate::Message { text, .. } if text == "27 tests written."
+        )),
+        "its report: {own:#?}"
+    );
+    assert!(
+        w.client.resubscribe(&task).await.is_err(),
+        "what was kept is handed over once"
+    );
+}
+
+async fn updates(stream: AgentStream) -> Vec<AgentUpdate> {
+    let all = stream.filter_map(|item| async { item.unwrap().update });
+    tokio::time::timeout(WAIT, all.collect()).await.unwrap()
+}
+
+fn message(endpoint: AgentEndpoint) -> SendRequest {
+    SendRequest {
+        endpoint,
+        message_id: "m1".to_owned(),
+        context_id: None,
+        task_id: None,
+        reference_task_ids: Vec::new(),
+        content: SendContent::Text("Write tests. Use sub-agents".to_owned()),
+        attachments: Vec::new(),
+        data: Vec::new(),
+        files: Vec::new(),
+        release: None,
+        ui_catalog: None,
+        thread_tools: None,
+        history: None,
+        steer: false,
+        mentions: Vec::new(),
+        tier: None,
+        tier_cap: None,
+        network: orch_core::NetworkPin::default(),
+        locale: None,
+        compaction: None,
+        pick: None,
+        signed_prompt: None,
+        identity: None,
+        person: None,
+        model_relay: None,
+    }
 }

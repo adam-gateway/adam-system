@@ -23,9 +23,10 @@
 //! fails closed: a set that breaks a rule is dropped and the words stay the one text question); a finished run is `completed` with its output. The stream ends with the status that leaves
 //! the run finished or waiting. A failure's words (the engine's `error`) are never passed on.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
 use std::time::Duration;
 
+use adam_engine::adam_core::RunId;
 use adam_engine::adam_runtime::{
     RunEvent, StepEvent, StepKind as EngineStepKind, StepState as EngineStepState, UsageEvent,
 };
@@ -128,9 +129,12 @@ struct Follow {
 /// session moves, so the stream looks.
 const SESSIONS_EVERY: Duration = Duration::from_secs(1);
 
-/// How soon they are read after a helper's step: soon enough that the session's own steps are still in
-/// the engine's replay when its thread begins to follow it.
-const SESSIONS_AFTER_A_STEP: Duration = Duration::from_millis(100);
+/// How often they are read just after a helper's step, [`SESSIONS_SOON`] times: a session's run is heard
+/// from the moment it is seen here ([`Heard`](super::Heard)), and what it did before may be lost.
+const SESSIONS_AFTER_A_STEP: Duration = Duration::from_millis(50);
+
+/// How many reads after a helper's step come at that pace.
+const SESSIONS_SOON: u8 = 20;
 
 /// The conversation's child sessions as this stream said them last.
 struct Sessions {
@@ -138,6 +142,12 @@ struct Sessions {
     tick: tokio::time::Interval,
     /// A session was not closed when they were read last, or a helper's step came since.
     open: bool,
+    /// The reads that still come soon after a helper's step.
+    soon: u8,
+    /// A helper's step came on this stream.
+    stepped: bool,
+    /// The runs of the sessions, as read so far.
+    known: HashSet<RunId>,
     said: Vec<SessionReport>,
     count: u32,
 }
@@ -150,6 +160,9 @@ impl Sessions {
             tick,
             // read once at the start: a stream that re-attaches finds the sessions that are there
             open: true,
+            soon: 0,
+            stepped: false,
+            known: HashSet::new(),
             said: Vec::new(),
             count: 0,
         }
@@ -567,6 +580,14 @@ impl Follow {
         };
         let mut reports = Vec::with_capacity(listed.len());
         for session in listed {
+            if let Some(run) = session.latest
+                && let Some(sessions) = self.sessions.as_mut()
+                && sessions.known.insert(run)
+                && sessions.stepped
+            {
+                // Before anybody is told of it. One that was there before this stream has its follower.
+                self.inner.heard.hear(&self.inner.engine, run).await;
+            }
             let round = match session.latest {
                 Some(run) => self.inner.engine.get(run).await.ok().flatten(),
                 None => None,
@@ -576,9 +597,14 @@ impl Follow {
         let Some(sessions) = self.sessions.as_mut() else {
             return;
         };
-        sessions.open = reports
-            .iter()
-            .any(|report| report.state != SessionState::Closed);
+        sessions.open = sessions.soon > 0
+            || reports
+                .iter()
+                .any(|report| report.state != SessionState::Closed);
+        if sessions.soon > 0 {
+            sessions.soon -= 1;
+            sessions.tick.reset_after(SESSIONS_AFTER_A_STEP);
+        }
         if sessions.said == reports {
             return;
         }
@@ -779,6 +805,8 @@ impl Follow {
                 {
                     // It may have started one: look until the listing says that all are closed.
                     sessions.open = true;
+                    sessions.stepped = true;
+                    sessions.soon = SESSIONS_SOON;
                     sessions.tick.reset_after(SESSIONS_AFTER_A_STEP);
                 }
                 let env = step(&self.run, &self.conversation, event);
