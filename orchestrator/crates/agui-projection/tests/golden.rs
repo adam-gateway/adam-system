@@ -146,6 +146,8 @@ fn render(frames: &[Frame]) -> String {
         }
     }
     placeholder(&mut value);
+    // By name, whatever order this build keeps the fields in.
+    value.sort_all_objects();
     let mut text = serde_json::to_string_pretty(&value).unwrap();
     text.push('\n');
     text

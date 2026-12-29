@@ -110,7 +110,7 @@ fn show(frame: &Frame) -> String {
     let live = |meta: &Option<orch_agui_proto::Metadata>| {
         meta.as_ref()
             .and_then(|m| m.get("vymalo.live"))
-            .map(|v| format!(" live{v}"))
+            .map(|v| format!(" live{}", support::by_name(v)))
             .unwrap_or_default()
     };
     let id = frame

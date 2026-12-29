@@ -38,7 +38,10 @@ fn digest(frames: &[Frame]) -> String {
             "event".to_owned(),
             serde_json::to_value(&frame.event).unwrap(),
         );
-        hash.update(serde_json::to_string(&Value::Object(item)).unwrap());
+        // By name, whatever order this build keeps the fields in.
+        let mut item = Value::Object(item);
+        item.sort_all_objects();
+        hash.update(serde_json::to_string(&item).unwrap());
         hash.update(b"\n");
     }
     let mut out = String::new();
