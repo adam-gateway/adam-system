@@ -37,6 +37,8 @@ mod github;
 mod keyed;
 mod tokens;
 
+use std::time::Duration;
+
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use jiff::{SignedDuration, Timestamp};
@@ -44,8 +46,8 @@ use orch_core::UserId;
 use orch_ports::{
     AccountLink, AccountLinkError, AccountLinks, ExternalId, ExternalLogin, LinkFlow, LinkProvider,
     LinkRemoved, LinkStart, LinkState, OAuthState, PendingAuthorizationError,
-    PendingAuthorizations, PendingTarget, RedirectUri, SecretError, SecretServer, SecretStore,
-    SecretVersion, StateDigest, TokenLease, ToolSecret,
+    PendingAuthorizations, PendingTarget, RedirectUri, SecretError, SecretMaterial, SecretServer,
+    SecretStore, SecretVersion, StateDigest, TokenLease, ToolSecret,
 };
 use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
@@ -60,6 +62,11 @@ use crate::tokens::{PendingFlow, Tokens};
 pub const PENDING_TTL: SignedDuration = SignedDuration::from_mins(10);
 /// A token that ends within this long is refreshed before it is used.
 pub const REFRESH_MARGIN: SignedDuration = SignedDuration::from_secs(120);
+
+/// How often renewed tokens are written before the store is given up on, and the wait before the second try (each
+/// later one waits four times as long).
+const KEEP_ATTEMPTS: u32 = 4;
+const KEEP_PAUSE: Duration = Duration::from_millis(50);
 
 /// What `links.github` says, in the terms of this crate. `Debug` shows no secret.
 #[derive(Debug, Clone)]
@@ -264,7 +271,9 @@ where
             .await
             .map_err(|e| match e {
                 GithubError::Refused(_) => LinkError::AuthorizationRefused,
-                GithubError::Unreachable | GithubError::Status(_) => LinkError::ProviderUnavailable,
+                GithubError::Unreachable | GithubError::Status(_) | GithubError::ClientRefused => {
+                    LinkError::ProviderUnavailable
+                }
             })?;
         let mut answer = answer;
         let (access, refresh, ttl) = (
@@ -465,8 +474,9 @@ where
                 let material = renewed.seal().ok_or(LinkError::Unavailable {
                     detail: "the tokens could not be sealed",
                 })?;
-                match self.secrets.rotate(owner, &key, version, &material).await {
-                    Ok(_) => Ok(Some(renewed)),
+                match self.keep_renewed(owner, &key, version, &material).await {
+                    // lent even when it could not be kept: the access token is good
+                    Ok(()) | Err(SecretError::Unavailable { .. }) => Ok(Some(renewed)),
                     Err(SecretError::Conflict) => {
                         // another replica, an unlink or a new link changed it first: what is there
                         // now is the truth
@@ -486,6 +496,33 @@ where
                 Ok(None)
             }
             Err(_) => Err(LinkError::ProviderUnavailable),
+        }
+    }
+
+    /// Writes the tokens GitHub just made. GitHub ended the refresh token they replace, so a store that is down is
+    /// asked again before the new one is given up on.
+    async fn keep_renewed(
+        &self,
+        owner: &UserId,
+        key: &SecretServer,
+        version: SecretVersion,
+        material: &SecretMaterial,
+    ) -> Result<(), SecretError> {
+        let (mut attempt, mut wait) = (1, KEEP_PAUSE);
+        loop {
+            match self.secrets.rotate(owner, key, version, material).await {
+                Err(error @ SecretError::Unavailable { .. }) if attempt < KEEP_ATTEMPTS => {
+                    tracing::warn!(provider = "github", attempt, %error, "renewed tokens were not kept, trying again");
+                    tokio::time::sleep(wait).await;
+                    attempt += 1;
+                    wait *= 4;
+                }
+                Err(error @ SecretError::Unavailable { .. }) => {
+                    tracing::error!(provider = "github", %error, "renewed tokens could not be kept: the person has to link again");
+                    return Err(error);
+                }
+                other => return other.map(|_| ()),
+            }
         }
     }
 
