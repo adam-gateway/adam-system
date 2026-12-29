@@ -21,15 +21,16 @@ use crate::tree::child;
 use crate::types::LinksGithubApps;
 use crate::types::{
     AccountErase, ArtifactDownloads, ArtifactStoreKind, Artifacts, Auth, AuthMode, AuthPermission,
-    AuthScope, AuthScopes, CloudAgentKindName, CloudAgents, Commands, Config, Database,
-    Environment, INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LeaseRateLimit,
+    AuthScope, AuthScopes, ChatBrowser, CloudAgentKindName, CloudAgents, Commands, Config,
+    Database, Environment, INBOX_REDELIVERY_FLOOR_DAYS, LeafSourceKind, LeaseRateLimit,
     LeaseRateLimitBackend, LimitAppliesTo, LimitOnExceed, LimitResource, LimitRule, LimitWindow,
-    Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS, MAX_COMMANDS_TIMEOUT_SECS,
-    MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS, MAX_GITHUB_LEASE_TTL_SECS,
-    MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS, MAX_PERSON_ASSERTION_TTL_SECS,
-    MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS, MAX_RELAY_CALL_SECS, MAX_RELAY_CONCURRENT,
-    MAX_RELAY_MODELS, MAX_RELAY_REQUEST_BYTES, MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS,
-    MAX_UPLOAD_BYTES_LIMIT, MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS,
+    Limits, Links, LogFormat, MAX_ACCOUNT_KEEP_DAYS, MAX_BROWSER_TIMEOUT_SECS,
+    MAX_COMMANDS_TIMEOUT_SECS, MAX_GITHUB_LEASE_RATE_PER_MINUTE, MAX_GITHUB_LEASE_RENEW_SECS,
+    MAX_GITHUB_LEASE_TTL_SECS, MAX_IDENTITY_NOTE_CHARS, MAX_LINK_REDIRECT_URIS,
+    MAX_PERSON_ASSERTION_TTL_SECS, MAX_PERSON_SIGNING_KEYS, MAX_PRESIGN_TTL_SECS,
+    MAX_RELAY_CALL_SECS, MAX_RELAY_CONCURRENT, MAX_RELAY_MODELS, MAX_RELAY_REQUEST_BYTES,
+    MAX_SIGNUP_HOOK_TIMEOUT_MS, MAX_SIGNUP_INVITE_DAYS, MAX_UPLOAD_BYTES_LIMIT,
+    MAX_UPLOAD_TTL_SECS, MAX_VAPID_SUBJECT_CHARS, MIN_BROWSER_TIMEOUT_SECS,
     MIN_COMMANDS_TIMEOUT_SECS, MIN_GITHUB_LEASE_RATE_PER_MINUTE, MIN_GITHUB_LEASE_TTL_SECS,
     MIN_PERSON_ASSERTION_TTL_SECS, MIN_PRESIGN_TTL_SECS, MIN_SIGNUP_HOOK_TIMEOUT_MS,
     MIN_UPLOAD_TTL_SECS, ModelRelay, OAUTH_CALLBACK_PATH, ORPHAN_FILES_FLOOR_DAYS, OwnKeys, Person,
@@ -798,6 +799,9 @@ impl Checker<'_> {
         }
         if let Some(section) = &cfg.commands {
             self.commands(cfg, section);
+        }
+        if let Some(section) = &cfg.chat_browser {
+            self.chat_browser(cfg, section);
         }
         if let Some(section) = &cfg.own_keys {
             self.own_keys_section(cfg, section);
@@ -3308,6 +3312,32 @@ impl Checker<'_> {
                 "commands.timeoutSecs",
                 format!(
                     "expected {MIN_COMMANDS_TIMEOUT_SECS} to {MAX_COMMANDS_TIMEOUT_SECS} seconds"
+                ),
+            );
+        }
+    }
+
+    /// `chatBrowser` (ADR 0154): the surface it needs, the service's origin and the bound of one call.
+    fn chat_browser(&mut self, cfg: &Config, browser: &ChatBrowser) {
+        if cfg.server.role.runs_control_plane()
+            && !cfg.mounted_surfaces().contains(&Surface::ThreadTools)
+        {
+            self.invalid(
+                "chatBrowser",
+                "needs thread-tools in server.surfaces: the tool is served there and nowhere else",
+            );
+        }
+        if !is_origin(&browser.url) {
+            self.invalid(
+                "chatBrowser.url",
+                "expected http(s)://host[:port], with no user name, password, path, query or fragment",
+            );
+        }
+        if !(MIN_BROWSER_TIMEOUT_SECS..=MAX_BROWSER_TIMEOUT_SECS).contains(&browser.timeout_secs) {
+            self.invalid(
+                "chatBrowser.timeoutSecs",
+                format!(
+                    "expected {MIN_BROWSER_TIMEOUT_SECS} to {MAX_BROWSER_TIMEOUT_SECS} seconds"
                 ),
             );
         }

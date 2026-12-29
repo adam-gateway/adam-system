@@ -257,6 +257,11 @@ pub struct Config {
     /// no agent is given the tool. It needs the `thread-tools` surface.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub commands: Option<Commands>,
+    /// The browser of cloud chats (ADR 0154, `docs/api/thread-tools-v1/browser.md`): the `browser_*` tools, a headless
+    /// browser on the `browser-runner` service. **Off unless the section is written**: absent, no agent is given
+    /// the tools. It needs the `thread-tools` surface.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub chat_browser: Option<ChatBrowser>,
     /// What one person may use (issue #282): rules over runs at once, messages and tokens, by role, group or
     /// person, and named profiles an operator assigns. **Off unless the section is written**: absent, nothing is
     /// limited, no store is read and the assignment procedures answer 404 `limits_disabled`. Present, even as `{}`
@@ -3581,6 +3586,28 @@ pub struct Commands {
 
 fn default_commands_timeout_secs() -> u64 {
     40
+}
+
+/// The smallest value of `chatBrowser.timeoutSecs`: the service may wait 5 seconds for a place and 35 for the page.
+pub const MIN_BROWSER_TIMEOUT_SECS: u64 = 42;
+/// The largest value of `chatBrowser.timeoutSecs`: under the 60 seconds an agent waits for the tool.
+pub const MAX_BROWSER_TIMEOUT_SECS: u64 = 50;
+
+/// The browser of cloud chats (ADR 0154): where the `browser-runner` service is. How many browsers it keeps, and for how
+/// long, is the service's.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, JsonSchema)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChatBrowser {
+    /// The origin of the service, `http(s)://host[:port]` with no path.
+    pub url: String,
+    /// Seconds one call may take as a whole, 42 to 50 (default 45).
+    #[serde(default = "default_browser_timeout_secs")]
+    #[schemars(range(min = 42, max = 50))]
+    pub timeout_secs: u64,
+}
+
+fn default_browser_timeout_secs() -> u64 {
+    45
 }
 
 /// What a rule limits (issue #282). The names are the meters'.

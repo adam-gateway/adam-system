@@ -379,6 +379,12 @@ fn thread_tools_routes<P: orch_ports::Ports>(
         Some(commands) => config.with_provider(command_tools(app, commands)?),
         None => config,
     };
+    // `browser_*` (ADR 0154): a headless browser of the chat's own, on the `browser-runner` service. Only where the deployment
+    // has a `chatBrowser` section.
+    let config = match &cfg.chat_browser {
+        Some(browser) => config.with_provider(browser_tools(app, browser)?),
+        None => config,
+    };
     // A person's line in a shared project (ADR 0139): listed on such a thread and no other.
     let config = config.with_provider(orch_surface_thread_tools::LineTools::new(Arc::clone(app)));
     // `propose_task` (ADR 0151): a card that opens the person's form for a task. Only where people make tasks.
@@ -444,6 +450,30 @@ fn command_tools<P: orch_ports::Ports>(
     Ok(orch_surface_thread_tools::BashTools::new(
         Arc::clone(app),
         Arc::new(runner),
+    ))
+}
+
+/// The `browser_*` tools over the `browser-runner` service of `chatBrowser` (ADR 0154).
+#[cfg(feature = "surface-thread-tools")]
+fn browser_tools<P: orch_ports::Ports>(
+    app: &Arc<App<P>>,
+    browser: &orch_config::ChatBrowser,
+) -> Result<orch_surface_thread_tools::BrowserTools<P>, ConfigError> {
+    let invalid = |reason: String| ConfigError::Invalid {
+        var: "chatBrowser.url",
+        reason,
+    };
+    let url = url::Url::parse(&browser.url).map_err(|e| invalid(e.to_string()))?;
+    let browsers =
+        orch_browser::HttpBrowser::new(&url, std::time::Duration::from_secs(browser.timeout_secs))
+            .map_err(|e| invalid(e.to_string()))?;
+    tracing::info!(
+        timeout_secs = browser.timeout_secs,
+        "the browser of cloud chats is on the thread-tools endpoint"
+    );
+    Ok(orch_surface_thread_tools::BrowserTools::new(
+        Arc::clone(app),
+        Arc::new(browsers),
     ))
 }
 

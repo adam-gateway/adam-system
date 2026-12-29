@@ -862,6 +862,47 @@ orchestrator:
       limits:
         cpu: "1"
         memory: 1Gi
+  # The browser of cloud chats (`chatBrowser` of the configuration; chat-browser.md): the `browser_*` tools, a headless browser on the public
+  # web. Not the agent `browser` below. OFF by default: no `chatBrowser` key and no pod. On, ONE pod for every chat keeps an Obscura process for each
+  # chat that browses: no secret, no service account token, and DNS and the public web only (`networkPolicy.enabled` is required). `places` (1 to 16)
+  # is how many chats browse at once; each may take 400Mi, so `resources.limits.memory` is at least 256Mi plus 400Mi for each. `idleSecs` (60 to 3600):
+  # how long an unused browser is kept. `timeoutSecs` (42 to 50): one call as a whole. `runtimeClassName`: such as `gvisor`, where the nodes have it.
+  chatBrowser:
+    enabled: false
+    places: 4
+    idleSecs: 300
+    timeoutSecs: 45
+    runtimeClassName: ""
+    # Obscura (Apache-2.0), by tag and digest: the digest is the image index, verified 2026-12-29 by running it. Not below 0.2.7.
+    obscura:
+      image:
+        repository: docker.io/h4ckf0r0day/obscura
+        tag: "0.3.0"
+        digest: sha256:8c6e2fb1af6cf9f87285b84ee2f4d1205e922dc27b5eb81d454136046a326cdd
+        pullPolicy: IfNotPresent
+    # Never reached, whatever a name resolves to. Add the pod, service and node ranges of the cluster where they are public.
+    egressExcept:
+      - 10.0.0.0/8
+      - 100.64.0.0/10
+      - 127.0.0.0/8
+      - 169.254.0.0/16
+      - 172.16.0.0/12
+      - 192.0.0.0/24
+      - 192.168.0.0/16
+      - 198.18.0.0/15
+    egressExceptV6:
+      - fc00::/7
+      - fe80::/10
+      - 64:ff9b::/96
+      - 64:ff9b:1::/48
+      - 2002::/16
+    resources:
+      requests:
+        cpu: 50m
+        memory: 128Mi
+      limits:
+        cpu: "1"
+        memory: 2Gi
   # The kill switch (`killSwitch` of the configuration, docs/api/kill-switch.md): an operator can stop one person. OFF by default: no
   # `killSwitch` key, and nobody is stopped. It gives nobody the right to block: a role with `admin` or `person.block` has it.
   killSwitch:

@@ -433,7 +433,7 @@ impl<P: Ports> Shared<P> {
 
 /// Whether the thread is a person's line in a shared project. Its agent finds the chat that has the files, so it gets no shell: a
 /// small model that had one looked for the project's chats with `ls`.
-fn is_line(ctx: &ToolCtx) -> bool {
+pub(crate) fn is_line(ctx: &ToolCtx) -> bool {
     matches!(
         ProjectThreads::parse(&ctx.owner),
         Some(ProjectThreads::Line(..))

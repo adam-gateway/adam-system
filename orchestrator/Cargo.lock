@@ -1374,6 +1374,24 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "dc0b364ead1874514c8c2855ab558056ebfeb775653e7ae45ff72f28f8f3166c"
 
 [[package]]
+name = "browser-runner"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "axum",
+ "base64 0.22.1",
+ "clap",
+ "orch-browser",
+ "rustix",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+]
+
+[[package]]
 name = "bstr"
 version = "1.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4839,6 +4857,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "orch-browser"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "base64 0.22.1",
+ "orch-browser",
+ "orch-cell",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "orch-cell"
 version = "0.1.0"
 dependencies = [
@@ -5659,6 +5693,7 @@ dependencies = [
  "orch-api",
  "orch-app",
  "orch-auth-header",
+ "orch-browser",
  "orch-cell",
  "orch-commands",
  "orch-core",
@@ -5685,6 +5720,7 @@ dependencies = [
  "tokio-util",
  "tracing",
  "tracing-subscriber",
+ "url",
  "uuid",
  "zeroize",
 ]
@@ -5866,6 +5902,7 @@ dependencies = [
  "orch-auth-edge",
  "orch-auth-header",
  "orch-auth-jwt",
+ "orch-browser",
  "orch-cell",
  "orch-commands",
  "orch-config",

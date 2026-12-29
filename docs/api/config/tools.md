@@ -1,6 +1,6 @@
 # Configuration: tool servers
 
-The deployment's `toolServers`, the servers people add (`userToolServers`) and quick commands (`commands`).
+The deployment's `toolServers`, the servers people add (`userToolServers`) , quick commands (`commands`) and the browser of cloud chats (`chatBrowser`).
 
 - [Every key: toolServers](tools/tool-servers.md)
 - [Every key: toolServers credentials](tools/tool-servers-credentials.md)
@@ -22,3 +22,4 @@ The deployment's `toolServers`, the servers people add (`userToolServers`) and q
 - [userToolServers with and without secrets](tools/user-tool-servers-secrets.md)
 - [userToolServers: what a client reads, and the revision of a delete](tools/user-tool-servers-revision.md)
 - [Every key: commands](tools/commands.md)
+- [Every key: chatBrowser](tools/chat-browser.md)
