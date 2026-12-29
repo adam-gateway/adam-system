@@ -34,6 +34,16 @@ pub async fn a_statement_arrives_whole<F: KeyPayerFixture>(f: F) {
     );
 }
 
+/// A statement that holds is taken by a check, which keeps nothing; one that was ended is told apart from an outage.
+pub async fn a_check_says_whether_a_statement_holds<F: KeyPayerFixture>(f: F) {
+    assert_eq!(f.payer().check(&key(), STATEMENT).await, Ok(()));
+    for error in [KeyPayerError::Refused, KeyPayerError::Unavailable] {
+        f.fail_with(Some(error));
+        assert_eq!(f.payer().check(&key(), STATEMENT).await, Err(error));
+    }
+    assert!(f.kept().is_empty());
+}
+
 /// A refusal, a newer statement and an outage are told apart, and nothing is kept.
 pub async fn each_failure_has_its_class<F: KeyPayerFixture>(f: F) {
     for (error, class) in [

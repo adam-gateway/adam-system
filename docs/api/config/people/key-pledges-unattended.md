@@ -24,6 +24,7 @@ Of [a task](../../tasks-v1.md): `model` and `effort` are empty when none was pic
 - **To make a schedule:** `putKeyPledge` for its id, then `createSchedule`. Without the first: 422 `statement_required`. The orchestrator keeps its clock: `source: "agent"` is 422 `agent_schedules_unsigned`.
 - **To go on:** `putKeyPledge` again with a higher revision. Until then the schedule is [held as `unsigned`](../../schedules-v1/refusals.md).
 - **To stop:** `deleteSchedule`, which also deletes the statement. Two equal schedules share one, and its limit.
+- **Before each run** the orchestrator asks the gateway whether the statement still holds. One that was ended early, for example with the device that signed it, is deleted, and the work is held as `unsigned`. A gateway that does not answer, or is older than the question, holds nothing.
 - **At the limit** the gateway answers 402 and the run waits.
 - **A GitHub event** with no statement starts a run that waits for its person. The run's `hook.limitKey` is the id to sign for.
 

@@ -13,8 +13,8 @@ use orch_core::{
     AgentId, EdgeKeyId, FiringRefusal, KeptKeyPledge, Schedule, ScheduleRefusal, ScheduleSource,
     ScheduleState, SignedPrompt, StoppedReason,
 };
-use orch_ports::KeyPledges as _;
 use orch_ports::memory::{Call, MemoryKeyPayer, MemoryKeyPledges};
+use orch_ports::{KeyPayerError, KeyPledges as _};
 use orch_prompt_envelope::{Binding, Received, When, schedule_pledge_id};
 use serde_json::json;
 use support::{TestApp, World, alice, bob, eventually, fast, spawn_dispatcher};
@@ -26,12 +26,14 @@ struct Fixture {
     world: World,
     app: Arc<TestApp>,
     pledges: MemoryKeyPledges,
+    payer: MemoryKeyPayer,
 }
 
 fn fixture(schedules: bool) -> Fixture {
     let pledges = MemoryKeyPledges::new();
     let world = World::new();
-    let settings = KeyPledgeSettings::new(pledges.clone(), MemoryKeyPayer::new());
+    let payer = MemoryKeyPayer::new();
+    let settings = KeyPledgeSettings::new(pledges.clone(), payer.clone());
     let app = world.app_with(AppConfig {
         key_pledges: Some(settings.with_schedules(schedules)),
         ..AppConfig::default()
@@ -40,6 +42,7 @@ fn fixture(schedules: bool) -> Fixture {
         world,
         app,
         pledges,
+        payer,
     }
 }
 
@@ -224,6 +227,53 @@ async fn a_statement_that_ended_holds_the_schedule_until_the_person_signs_again(
     assert_eq!(f.app.fire_due_schedules(due, 10).await, 1);
     assert_eq!(f.app.fire_due_schedules(due, 10).await, 0);
     assert_eq!(f.read(&s).await.last_refusal, None);
+}
+
+/// The person removed the device that signed: whoever counts takes the statement no more, long before its end.
+#[tokio::test]
+async fn a_statement_ended_before_its_time_holds_the_schedule_and_is_forgotten() {
+    let f = fixture(true);
+    f.sign(&daily_key(), 1, Timestamp::now() + hours(24 * 90))
+        .await;
+    let s = f
+        .app
+        .create_schedule(&alice(), daily(PROMPT))
+        .await
+        .unwrap();
+    let due = s.next_due.unwrap();
+    f.payer.fail_with(Some(KeyPayerError::Refused));
+
+    assert_eq!(f.app.fire_due_schedules(due, 10).await, 0);
+    let held = f.read(&s).await;
+    assert_eq!((held.next_due, held.thread), (s.next_due, None));
+    assert_eq!(held.last_refusal.unwrap().reason, FiringRefusal::Unsigned);
+    let kept = f.pledges.find(&alice(), &daily_key()).await.unwrap();
+    assert!(
+        kept.is_none(),
+        "her list of limits shows that one is needed"
+    );
+
+    f.payer.fail_with(None);
+    assert_eq!(f.app.fire_due_schedules(due, 10).await, 0);
+    f.sign(&daily_key(), 2, due + hours(24 * 80)).await;
+    assert_eq!(f.app.fire_due_schedules(due, 10).await, 1);
+}
+
+/// A payer that does not answer, or is too old to be asked, ends nothing: the run's own calls meet the same check.
+#[tokio::test]
+async fn a_payer_that_does_not_say_keeps_no_schedule_from_firing() {
+    let f = fixture(true);
+    f.sign(&daily_key(), 1, Timestamp::now() + hours(24 * 90))
+        .await;
+    let s = f
+        .app
+        .create_schedule(&alice(), daily(PROMPT))
+        .await
+        .unwrap();
+    f.payer.fail_with(Some(KeyPayerError::Unavailable));
+    assert_eq!(f.app.fire_due_schedules(s.next_due.unwrap(), 10).await, 1);
+    let kept = f.pledges.find(&alice(), &daily_key()).await.unwrap();
+    assert!(kept.is_some());
 }
 
 #[tokio::test]
