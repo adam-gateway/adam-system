@@ -66,6 +66,12 @@ pub(crate) struct KeepBody<'a> {
     pub(crate) owner_subject: &'a str,
 }
 
+/// What a payer is asked about: the statement, which names its person itself.
+#[derive(Serialize)]
+pub(crate) struct CheckBody<'a> {
+    pub(crate) statement: &'a str,
+}
+
 /// One answer: the status and the bytes.
 pub(crate) struct Answer {
     pub(crate) status: StatusCode,

@@ -91,6 +91,7 @@ trait Payer: Send + Sync + 'static {
         subject: &'a str,
         statement: &'a str,
     ) -> Boxed<'a, (), KeyPayerError>;
+    fn check<'a>(&'a self, key: &'a EdgeKeyId, statement: &'a str) -> Boxed<'a, (), KeyPayerError>;
 }
 
 impl<P: KeyPayer> Payer for P {
@@ -101,6 +102,9 @@ impl<P: KeyPayer> Payer for P {
         statement: &'a str,
     ) -> Boxed<'a, (), KeyPayerError> {
         Box::pin(KeyPayer::keep(self, key, subject, statement))
+    }
+    fn check<'a>(&'a self, key: &'a EdgeKeyId, statement: &'a str) -> Boxed<'a, (), KeyPayerError> {
+        Box::pin(KeyPayer::check(self, key, statement))
     }
 }
 
@@ -147,6 +151,15 @@ impl KeyPledgeSettings {
     pub fn with_tasks(mut self, on: bool) -> Self {
         self.tasks = on;
         self
+    }
+
+    /// Whether whoever counts still takes `statement` for `key`. Only a clear no is one: when it does not say, the run starts,
+    /// and its first call meets the same check.
+    pub(super) async fn is_taken(&self, key: &EdgeKeyId, statement: &str) -> bool {
+        !matches!(
+            self.payer.check(key, statement).await,
+            Err(KeyPayerError::Refused)
+        )
     }
 
     /// Whether `key` may be signed for here, until `pledge` says: any API key, and what starts work unattended where that

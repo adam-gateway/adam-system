@@ -652,7 +652,7 @@ impl<P: Ports> App<P> {
                     return Gate::Go(who);
                 }
                 match self
-                    .schedule_statement(&schedule.owner, &schedule.spec, now)
+                    .standing_schedule_statement(&schedule.owner, &schedule.spec, now)
                     .await
                 {
                     Ok(Some(_)) => Gate::Go(who),

@@ -2,7 +2,8 @@
 //!
 //! The orchestrator keeps the person's statement and sends it with every message the key writes. The payer checks it again at
 //! each call, so nothing here lets anybody be charged. [`keep`](KeyPayer::keep) is the check of the signature, made while
-//! the device's certificate still holds: a payer that never saw a statement refuses it later.
+//! the device's certificate still holds: a payer that never saw a statement refuses it later. [`check`](KeyPayer::check) asks
+//! before work starts that nobody is there for, since a statement can end before its time, with the device that signed it.
 //!
 //! - **The payer checks the signature itself.** `keep` sets no term that the person did not sign.
 //! - **The highest revision wins.**
@@ -48,6 +49,18 @@ pub trait KeyPayer: Send + Sync + 'static {
         &self,
         key: &EdgeKeyId,
         subject: &str,
+        statement: &str,
+    ) -> impl Future<Output = Result<(), KeyPayerError>> + Send;
+
+    /// Whether a call that carried `statement` for `key` now would be taken. It changes nothing. A limit that is used up is
+    /// no refusal here.
+    ///
+    /// # Errors
+    /// [`KeyPayerError::Refused`] when the statement was ended or a newer one is held, and
+    /// [`Unavailable`](KeyPayerError::Unavailable) when the payer did not say, an older one that knows no such question included.
+    fn check(
+        &self,
+        key: &EdgeKeyId,
         statement: &str,
     ) -> impl Future<Output = Result<(), KeyPayerError>> + Send;
 }

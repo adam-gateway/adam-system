@@ -52,4 +52,8 @@ impl KeyPayer for MemoryKeyPayer {
             }
         })
     }
+
+    async fn check(&self, _key: &EdgeKeyId, _statement: &str) -> Result<(), KeyPayerError> {
+        self.state.with(|state| state.answer.map_or(Ok(()), Err))
+    }
 }
