@@ -24,6 +24,7 @@
 //! the run finished or waiting. A failure's words (the engine's `error`) are never passed on.
 
 use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
 use std::time::Duration;
 
 use adam_engine::adam_core::RunId;
@@ -35,6 +36,7 @@ use adam_engine::{
     SessionState as EngineSessionState,
 };
 use futures::StreamExt as _;
+use futures::future::BoxFuture;
 use orch_core::{
     AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MAX_SESSION_DESCRIPTION_CHARS,
     MessagePurpose, QuestionsAskedData, RoundReport, SessionBy, SessionNews, SessionReport,
@@ -146,6 +148,9 @@ struct Sessions {
     soon: u8,
     /// A helper's step came on this stream.
     stepped: bool,
+    /// The read under way. The run's events go first and never wait for it: the engine says no step of a
+    /// run that has ended, so a stream that falls behind loses the last ones.
+    reading: Option<BoxFuture<'static, Option<Listed>>>,
     /// The runs of the sessions, as read so far.
     known: HashSet<RunId>,
     said: Vec<SessionReport>,
@@ -162,11 +167,64 @@ impl Sessions {
             open: true,
             soon: 0,
             stepped: false,
+            reading: None,
             known: HashSet::new(),
             said: Vec::new(),
             count: 0,
         }
     }
+}
+
+/// One read of the conversation's child sessions.
+struct Listed {
+    reports: Vec<SessionReport>,
+    runs: HashSet<RunId>,
+    /// [`Sessions::stepped`] when it began.
+    stepped: bool,
+}
+
+/// What the stream goes on with.
+enum Next {
+    Event(Option<Result<EngineEvent, EngineError>>),
+    /// `None` for a read that failed.
+    Listed(Option<Listed>),
+}
+
+/// Reads the child sessions of `conversation`. After a helper's step, the run of a session that is not in
+/// `known` is heard from here on, before anybody is told of it. One that was there before this stream has
+/// its follower.
+async fn list_sessions(
+    inner: Arc<Inner>,
+    conversation: String,
+    known: HashSet<RunId>,
+    stepped: bool,
+) -> Option<Listed> {
+    let conversation = ConversationId::new(conversation);
+    let sessions = match inner.engine.sessions(&conversation).await {
+        Ok(sessions) => sessions,
+        Err(error) => {
+            tracing::debug!(%error, "the child sessions could not be read");
+            return None;
+        }
+    };
+    let mut reports = Vec::with_capacity(sessions.len());
+    let mut runs = HashSet::with_capacity(sessions.len());
+    for session in sessions {
+        let mut round = None;
+        if let Some(run) = session.latest {
+            if stepped && !known.contains(&run) {
+                inner.heard.hear(&inner.engine, run).await;
+            }
+            runs.insert(run);
+            round = inner.engine.get(run).await.ok().flatten();
+        }
+        reports.push(session_report(session, round.as_ref()));
+    }
+    Some(Listed {
+        reports,
+        runs,
+        stepped,
+    })
 }
 
 /// A child session as the port reports it, `round` being its latest round. Only an agent starts a
@@ -564,39 +622,30 @@ impl Follow {
         self.push(status(info));
     }
 
-    /// Reads the conversation's child sessions and says them when they changed. A read that fails says
-    /// nothing: the next one tells.
+    /// Reads the child sessions now, and says them when they changed.
     async fn read_sessions(&mut self) {
-        if self.sessions.is_none() {
-            return;
-        }
-        let conversation = ConversationId::new(self.conversation.as_str());
-        let listed = match self.inner.engine.sessions(&conversation).await {
-            Ok(listed) => listed,
-            Err(error) => {
-                tracing::debug!(%error, "the child sessions could not be read");
-                return;
-            }
-        };
-        let mut reports = Vec::with_capacity(listed.len());
-        for session in listed {
-            if let Some(run) = session.latest
-                && let Some(sessions) = self.sessions.as_mut()
-                && sessions.known.insert(run)
-                && sessions.stepped
-            {
-                // Before anybody is told of it. One that was there before this stream has its follower.
-                self.inner.heard.hear(&self.inner.engine, run).await;
-            }
-            let round = match session.latest {
-                Some(run) => self.inner.engine.get(run).await.ok().flatten(),
-                None => None,
-            };
-            reports.push(session_report(session, round.as_ref()));
-        }
         let Some(sessions) = self.sessions.as_mut() else {
             return;
         };
+        sessions.reading = None;
+        let (known, stepped) = (sessions.known.clone(), sessions.stepped);
+        let conversation = self.conversation.clone();
+        let listed = list_sessions(Arc::clone(&self.inner), conversation, known, stepped).await;
+        self.sessions_listed(listed);
+    }
+
+    /// Says the child sessions when they changed. A read that failed says nothing: the next one tells.
+    fn sessions_listed(&mut self, listed: Option<Listed>) {
+        let (Some(sessions), Some(listed)) = (self.sessions.as_mut(), listed) else {
+            return;
+        };
+        if listed.stepped != sessions.stepped {
+            // The first helper's step came meanwhile, and a session it started is not heard: again.
+            sessions.tick.reset_immediately();
+            return;
+        }
+        sessions.known.extend(listed.runs);
+        let reports = listed.reports;
         sessions.open = sessions.soon > 0
             || reports
                 .iter()
@@ -616,14 +665,42 @@ impl Follow {
         self.push(env);
     }
 
-    /// The run's next event, or `None` when it is time to read the sessions.
-    async fn next(&mut self) -> Option<Option<Result<EngineEvent, EngineError>>> {
-        match self.sessions.as_mut().filter(|sessions| sessions.open) {
-            Some(sessions) => tokio::select! {
-                event = self.events.next() => Some(event),
-                _ = sessions.tick.tick() => None,
-            },
-            None => Some(self.events.next().await),
+    /// The run's next event, or the child sessions when it is time to read them.
+    async fn next(&mut self) -> Next {
+        loop {
+            let Some(sessions) = self.sessions.as_mut() else {
+                return Next::Event(self.events.next().await);
+            };
+            let Sessions {
+                tick,
+                open,
+                reading,
+                known,
+                stepped,
+                ..
+            } = sessions;
+            if let Some(read) = reading {
+                let next = tokio::select! {
+                    biased;
+                    event = self.events.next() => return Next::Event(event),
+                    listed = read => Next::Listed(listed),
+                };
+                *reading = None;
+                return next;
+            }
+            if !*open {
+                return Next::Event(self.events.next().await);
+            }
+            tokio::select! {
+                biased;
+                event = self.events.next() => return Next::Event(event),
+                _ = tick.tick() => {
+                    let conversation = self.conversation.clone();
+                    let inner = Arc::clone(&self.inner);
+                    let read = list_sessions(inner, conversation, known.clone(), *stepped);
+                    *reading = Some(Box::pin(read));
+                }
+            }
         }
     }
 
@@ -892,9 +969,12 @@ pub(crate) fn follow(
             if st.ended {
                 return None;
             }
-            let Some(next) = st.next().await else {
-                st.read_sessions().await;
-                continue;
+            let next = match st.next().await {
+                Next::Event(event) => event,
+                Next::Listed(listed) => {
+                    st.sessions_listed(listed);
+                    continue;
+                }
             };
             match next {
                 Some(Ok(event)) => st.event(event).await,
