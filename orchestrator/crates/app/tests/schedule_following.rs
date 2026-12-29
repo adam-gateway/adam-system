@@ -338,6 +338,33 @@ async fn a_person_not_seen_past_the_max_age_holds_the_schedule_with_no_claim_unt
     assert_eq!(f.app.fire_due_schedules(due + days(1), 10).await, 0);
 }
 
+/// An edge in front of the orchestrator says who a person is and names no role, so nothing is ever recorded for them. Their
+/// task runs on the default role, as their own requests do.
+#[tokio::test]
+async fn a_schedule_of_a_person_whose_credential_names_no_role_fires_with_the_default_role() {
+    let f = fixture();
+    let default = Some(Role::new("plain"));
+    let plain = grant(&[
+        Permission::ThreadRead,
+        Permission::ThreadWrite,
+        Permission::AgentRead,
+        Permission::AgentInvoke,
+    ]);
+    let edge = f.world.app_with(AppConfig {
+        policy: Policy::new(BTreeMap::from([(Role::new("plain"), plain)]), default).unwrap(),
+        ..config(f.roles.clone(), &f.blocks, &f.keys)
+    });
+    let eve = with_roles("eve@example.test", &[]);
+    edge.record_person_roles(&eve).await;
+    let s = edge.create_schedule(&eve, daily("coder")).await.unwrap();
+
+    assert_eq!(edge.fire_due_schedules(s.next_due.unwrap(), 10).await, 1);
+    let got = edge.get_schedule(&eve, &s.id).await.unwrap();
+    assert!(got.thread.is_some());
+    assert_eq!(got.last_refusal, None);
+    assert!(edge.schedule_principal(&s).await.unwrap().roles.is_empty());
+}
+
 #[tokio::test]
 async fn a_person_never_seen_holds_the_schedule_as_well() {
     let f = fixture();
