@@ -18,6 +18,10 @@
     "vitepress-mermaid-renderer": "1.2.3",
     "vitepress-plugin-group-icons": "1.8.2",
     "vitepress-plugin-llms": "1.15.0",
-    "vue": "3.5.13"
+    "vue": "3.5.42"
+  },
+  "overrides": {
+    "vite": "6.4.6",
+    "esbuild": "0.25.12"
   }
 }
