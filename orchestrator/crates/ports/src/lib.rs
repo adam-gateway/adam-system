@@ -304,8 +304,8 @@ pub use registry::{
 pub use route::ByTransport;
 pub use safety_stops::{MAX_SAFETY_STOPS_LISTED, SAFETY_STOP_KEEP_DAYS, SafetyStop};
 pub use schedules::{
-    CALL_WINDOW, CallNoted, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS, ScheduleStore,
-    ScheduleStoreError,
+    CALL_WINDOW, CallNoted, DueSchedules, FIRING_LEASE, FiringId, MAX_CALLS, MAX_RUNS,
+    ScheduleStore, ScheduleStoreError,
 };
 pub use search::{
     MatchedMessage, SearchBackfill, SearchPosition, SearchRank, SearchRequest, SearchRow,
