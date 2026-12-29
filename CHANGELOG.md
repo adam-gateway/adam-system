@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.78.1](https://github.com/vymalo/another-agentic-system/compare/v0.78.0...v0.78.1) (2026-12-29)
+
+
+### Bug Fixes
+
+* **agui-projection:** nested subagents are told parents first, and end before what holds them ([#1494](https://github.com/vymalo/another-agentic-system/issues/1494)) ([728890f](https://github.com/vymalo/another-agentic-system/commit/728890f519dd52483b6a62b3f4647c782193ce60))
+* **schedules:** work whose limit was ended early waits for its person ([#1496](https://github.com/vymalo/another-agentic-system/issues/1496)) ([a9d1655](https://github.com/vymalo/another-agentic-system/commit/a9d1655006bc8e45a5fff053e745fd053006a999))
+
+
+### Tests
+
+* **e2e:** a shared chat's reader is told the level its link is served at ([#1493](https://github.com/vymalo/another-agentic-system/issues/1493)) ([82d710f](https://github.com/vymalo/another-agentic-system/commit/82d710f432be1e410ad561f1fb165e89f6e0aecb))
+
+
+### Chores
+
+* **deploy:** bump web to sha-7c7e632 ([441b95c](https://github.com/vymalo/another-agentic-system/commit/441b95cb0dd389f18c3f5c71c7f3af183f3ca5e4))
+
 ## [0.78.0](https://github.com/vymalo/another-agentic-system/compare/v0.77.0...v0.78.0) (2026-12-29)
 
 
