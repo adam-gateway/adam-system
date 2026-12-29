@@ -58,6 +58,18 @@ pub trait RunFollower: Send + Sync + 'static {
     fn follow(&self, run: &str, thread: Option<&ThreadId>) -> Option<Box<dyn Send>>;
 }
 
+/// The engine's word for what a message says about the summary.
+fn compaction_ask(hint: orch_core::CompactionHint) -> adam_engine::adam_model::CompactionAsk {
+    use adam_engine::adam_model::{CompactionAsk, CompactionPoint as Point};
+    use orch_core::{CompactionHint, CompactionPoint};
+    match hint {
+        CompactionHint::AgentDefault => CompactionAsk::AgentDefault,
+        CompactionHint::At(CompactionPoint::Early) => CompactionAsk::At(Point::Early),
+        CompactionHint::At(CompactionPoint::Normal) => CompactionAsk::At(Point::Normal),
+        CompactionHint::At(CompactionPoint::Late) => CompactionAsk::At(Point::Late),
+    }
+}
+
 /// A file the message names, as the engine takes it: by id, never read.
 fn file_part(file: &orch_ports::SendFile) -> SayPart {
     SayPart::File {
@@ -76,6 +88,8 @@ pub(crate) struct Inner {
     models: Option<ModelPickOffer>,
     /// The levels of the agent's own model (`reasoning/v1`), when a model the card lists takes one.
     efforts: Option<EffortOffer>,
+    /// The point the application's agent was built with (`compaction/v1`).
+    compaction: orch_core::CompactionPoint,
     input_modes: Vec<String>,
     signer: Option<Arc<dyn PromptSigner>>,
     runs: Option<Arc<dyn RunFollower>>,
@@ -142,6 +156,7 @@ impl EngineAgentClient {
                 description: None,
                 models: None,
                 efforts: None,
+                compaction: orch_core::CompactionPoint::Normal,
                 input_modes: Vec::new(),
                 signer: None,
                 runs: None,
@@ -156,6 +171,7 @@ impl EngineAgentClient {
             description: shared.description.clone(),
             models: shared.models.clone(),
             efforts: shared.efforts.clone(),
+            compaction: shared.compaction,
             input_modes: shared.input_modes.clone(),
             signer: shared.signer.clone(),
             runs: shared.runs.clone(),
@@ -231,6 +247,13 @@ impl EngineAgentClient {
             inner.models = offer;
             inner.efforts = efforts;
         })
+    }
+
+    /// The point the application built its agent with (`compaction/v1`): the one the card names as the
+    /// agent's own. The default is `Normal`, as the engine's.
+    #[must_use]
+    pub fn with_compaction(self, point: orch_core::CompactionPoint) -> Self {
+        self.with(|inner| inner.compaction = point)
     }
 
     /// The media types a person may attach (`file-refs/v1`): the engine passes a file on by its id
@@ -402,6 +425,9 @@ impl EngineAgentClient {
                 }
                 say = say.with_model(model.as_str());
             }
+        }
+        if let Some(hint) = req.compaction {
+            say = say.with_compaction(compaction_ask(hint));
         }
         if let Some(signer) = &self.inner.signer {
             say = say.with_prompt_statement(signer.statement(req, &text)?);
@@ -661,7 +687,9 @@ impl AgentClient for EngineAgentClient {
             takes_pledge: false,
             // a local agent is never sent a locale: the card it would list it on is not read
             locale: LocaleListing::Absent,
-            compaction: None,
+            compaction: Some(orch_core::CompactionOffer {
+                default: inner.compaction,
+            }),
             pick: PickListings {
                 model: inner
                     .models
