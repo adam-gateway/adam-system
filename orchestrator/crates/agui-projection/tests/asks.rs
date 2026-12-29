@@ -583,6 +583,24 @@ fn a_client_that_joins_while_an_ask_runs_is_told_its_subagent_again_parents_firs
 }
 
 #[test]
+fn a_client_that_joins_is_told_an_ask_before_the_sub_agent_step_of_the_asked_agent() {
+    let mut events = asking();
+    events.push(step(
+        4,
+        "t/s",
+        &["ask-1"],
+        StepKind::Subagent,
+        StepState::Running,
+        StepPhase::Start,
+    ));
+    let mut projector = Projector::new(meta());
+    for event in &events {
+        projector.apply(event, Audience::Viewer);
+    }
+    verify::check(&projector.resume_preamble()).unwrap();
+}
+
+#[test]
 fn the_asked_agents_own_words_are_untrusted_text_the_projection_only_carries() {
     // what was asked and what came back are agents' words: they travel as strings in the content,
     // never as anything the projection reads
