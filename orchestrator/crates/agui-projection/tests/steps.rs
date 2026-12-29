@@ -516,6 +516,59 @@ fn a_client_that_joins_while_steps_run_gets_their_subagents_again_parents_first(
     verify::check(&stream).unwrap();
 }
 
+/// What a client that joins after `events` is told, checked as the start of a stream.
+fn joining(events: &[Event]) -> Vec<String> {
+    let mut projector = Projector::new(meta());
+    for event in events {
+        projector.apply(event, Audience::Viewer);
+    }
+    let preamble = projector.resume_preamble();
+    verify::check(&preamble).unwrap();
+    lines(&preamble)
+}
+
+/// A step may say another path later than the one it started under. Its subagent stays where it was started, so that is
+/// what decides who is told first and who ends first.
+#[test]
+fn a_step_that_says_another_path_later_stays_after_the_subagent_it_started_under() {
+    let mut events = vec![
+        user(1, "go"),
+        status(2, AgentStatus::Working, None),
+        step(3, "t/a", &[], Subagent, Running, Start),
+        step(4, "t/b", &["t/a"], Subagent, Running, Start),
+        step(5, "t/a", &["t/x", "t/y"], Subagent, Running, Update),
+        step(6, "t/b", &[], Subagent, Running, Update),
+    ];
+    assert_eq!(
+        joining(&events)[1..4],
+        [
+            "SUBAGENT_STARTED sub-2 plain",
+            "SUBAGENT_STARTED sub-step-3 label t/a in sub-2",
+            "SUBAGENT_STARTED sub-step-4 label t/b in sub-step-3",
+        ]
+    );
+    events.push(step(7, "t/a", &["t/x", "t/y"], Subagent, Completed, End));
+    let ends: Vec<String> = all_lines(&events)
+        .into_iter()
+        .filter(|line| line.starts_with("SUBAGENT_FINISHED"))
+        .collect();
+    assert!(ends[0].contains("sub-step-4"), "{ends:?}");
+    assert!(ends[1].contains("sub-step-3"), "{ends:?}");
+}
+
+#[test]
+fn a_step_whose_parent_started_again_is_told_under_what_is_open() {
+    let events = [
+        user(1, "go"),
+        status(2, AgentStatus::Working, None),
+        step(3, "t/a", &[], Subagent, Running, Start),
+        step(4, "t/b", &["t/a"], Subagent, Running, Start),
+        step(5, "t/a", &[], Subagent, Running, Start),
+    ];
+    project(&events);
+    joining(&events);
+}
+
 #[test]
 fn a_suspended_step_subagent_is_not_in_the_preamble_of_the_run_that_resumes() {
     let events = vec![
