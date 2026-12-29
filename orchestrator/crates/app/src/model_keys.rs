@@ -1517,7 +1517,7 @@ impl<S: orch_ports::CloudAgentStore> KombiModelSource for StoreKombis<S> {
             self.0
                 .find(&id)
                 .await
-                .map_err(|e| AppError::from(orch_ports::StoreError::internal(e.to_string())))
+                .map_err(crate::cloud_agents::store_error)
         })
     }
 }
