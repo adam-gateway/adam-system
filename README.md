@@ -7,6 +7,9 @@
 </picture>
 </h1>
 
+[![Security scan](https://github.com/vymalo/another-agentic-system/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/vymalo/another-agentic-system/actions/workflows/security.yml)
+[![ISO/IEC 27001: in preparation](https://img.shields.io/badge/ISO%2FIEC%2027001-in%20preparation-lightgrey)](SECURITY.md#how-we-check-this-repository)
+
 A protocol-agnostic **orchestration layer** for multi-agent work. Start a job from a chat, over MCP or by webhook. An agent works it, the system checks it against real checks, and a pull request comes back. It hosts no agents; Postgres holds the only durable state.
 
 <picture>

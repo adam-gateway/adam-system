@@ -266,6 +266,52 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             lacks(cfg, "^  edge:$|trustedPeers")
         },
     );
+    // `auth.accounts`: written only when it is on, and only with a mode that reads the edge's stamp, as the orchestrator refuses it otherwise.
+    let accounts_off = [
+        "-f",
+        &bff_values,
+        "-f",
+        &edge_values,
+        "--set",
+        "auth.accounts=false",
+    ];
+    plan.require(spec(&accounts_off));
+    plan.check(
+        "auth.accounts off: the configuration's auth section does not name it",
+        spec(&accounts_off),
+        |out| lacks(&auth_section(out)?, "accounts"),
+    );
+    let accounts_on = [
+        "-f",
+        &bff_values,
+        "-f",
+        &edge_values,
+        "--set",
+        "auth.accounts=true",
+    ];
+    plan.require(spec(&accounts_on));
+    plan.check(
+        "auth.accounts on: it reaches the configuration's auth section",
+        spec(&accounts_on),
+        |out| has(&auth_section(out)?, "^  accounts: true$"),
+    );
+    plan.refused_says(
+        "auth.accounts needs auth.mode edge or jwt_or_edge",
+        "auth.accounts without the edge's stamp",
+        spec(&["--set", "auth.accounts=true"]),
+    );
+    plan.refused_says(
+        "auth.accounts must be true or false",
+        "auth.accounts as text",
+        spec(&[
+            "-f",
+            &bff_values,
+            "-f",
+            &edge_values,
+            "--set-string",
+            "auth.accounts=true",
+        ]),
+    );
     // Without the thread tools there is no agent to keep off the API port, and no listener is needed.
     plan.accepts(
         "auth.mode edge without the thread tools needs no agents' listener",
