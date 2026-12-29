@@ -1060,6 +1060,7 @@ pub fn conforms(component: &str, value: &Value) {
         "Me" => identity::Me,
         "Thread" => conversation::Thread,
         "ThreadShareLink" => collab::ThreadShareLink,
+        "AccountSharing" => collab::AccountSharing,
         "SharedThread" => collab::SharedThread,
         "HistoryPage" => conversation::HistoryPage,
         "MyUsage" => identity::MyUsage,

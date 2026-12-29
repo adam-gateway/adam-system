@@ -9,7 +9,8 @@
 //!
 //! **A reader** ([`App::open_shared`], [`App::open_public`]) has a token. The nonce in it finds the
 //! thread, the MAC is checked in constant time, and the thread is served at
-//! `min(visibility, cap)`, computed now and never stored. Every way a link can fail is the same
+//! `min(visibility, cap)`, computed now and never stored. The cap is the deployment's and, for a thread of an account of
+//! several members, the account's too ([`super::account_sharing`]). Every way a link can fail is the same
 //! [`AppError::NotFound`]: an unknown token, a bad MAC, a private or revoked thread, a cap that
 //! has been lowered, a file that is not the thread's. What the reader sees of the log is the
 //! [reader projection](crate::reader).
@@ -20,12 +21,13 @@ use std::time::Duration;
 use futures::StreamExt;
 use futures::stream::BoxStream;
 use orch_core::{
-    AgentId, EventBody, EventKind, Input, ShareLevel, ShareNonce, ThreadId, ThreadRecord,
-    Visibility,
+    AccountMember, AgentId, EventBody, EventKind, Input, ShareLevel, ShareNonce, ThreadId,
+    ThreadRecord, UserId, Visibility,
 };
 use orch_ports::{ArtifactMeta, ByteStream, IdGen, Ports, ThreadStore};
 use tokio::time::Instant;
 
+use super::account_sharing::{AccountSharingRefusal, SharingCaps};
 use super::downloads::{ReadableFile, Reader};
 use super::{ApplyOutcome, FeedItem};
 use crate::reader::{ReaderAudience, ReaderRules, SharedThreadView, reader_event, reader_thread};
@@ -53,6 +55,8 @@ pub struct SharedRead {
     nonce: ShareNonce,
     effective: Visibility,
     rules: ReaderRules,
+    /// Who reads: nobody known for a public read.
+    reader: Option<UserId>,
     is_owner: bool,
 }
 
@@ -63,7 +67,7 @@ impl SharedRead {
         &self.thread
     }
 
-    /// What the thread is served at: `min(visibility, cap)`, `internal` or `public`.
+    /// What the thread is served at: `min(visibility, cap)`, `members`, `internal` or `public`.
     pub fn effective(&self) -> Visibility {
         self.effective
     }
@@ -90,24 +94,14 @@ impl<P: Ports> App<P> {
         self.sharing_counters.snapshot()
     }
 
-    /// The cap `GET /api/me` tells `who`: the deployment's, when their roles hold `thread.share`,
-    /// else `disabled`. A hint for the web, never a check.
-    pub fn sharing_mode_for(&self, who: &impl Requester) -> SharingMode {
-        if self.access(who).has(Permission::ThreadShare) {
-            self.cfg.sharing.mode()
-        } else {
-            SharingMode::Disabled
-        }
-    }
-
     /// What the owner is told of `thread`'s share, or `None` for a thread that is private. **Only
-    /// ever for the owner**: it carries the link.
-    pub fn share_view(&self, thread: &ThreadRecord) -> Option<ShareView> {
+    /// ever for the owner**: it carries the link. `caps` are of [`App::sharing_caps`], for this thread or a list with it.
+    pub fn share_view(&self, thread: &ThreadRecord, caps: &SharingCaps) -> Option<ShareView> {
         let share = thread.share?;
         let settings = &self.cfg.sharing;
         Some(ShareView {
             visibility: share.level,
-            effective: settings.mode().effective(share.level.visibility()),
+            effective: caps.of(&thread.owner).effective(share.level.visibility()),
             shared_at: share.shared_at,
             // Recomputed from the row under the current secret: nothing secret is stored, and the
             // owner can copy the link again whatever secret it was first made under.
@@ -146,10 +140,13 @@ impl<P: Ports> App<P> {
         }
     }
 
-    /// The cap must allow sharing at all.
-    fn sharing_enabled(&self) -> Result<SharingMode, AppError> {
-        match self.cfg.sharing.mode() {
-            SharingMode::Disabled => Err(AppError::SharingDisabled),
+    /// The cap on `thread`, which must allow sharing at all.
+    async fn sharing_enabled(&self, thread: &ThreadRecord) -> Result<SharingMode, AppError> {
+        if self.cfg.sharing.mode() == SharingMode::Disabled {
+            return Err(AppError::SharingDisabled);
+        }
+        match self.sharing_cap(&thread.owner).await? {
+            SharingMode::Disabled => Err(AccountSharingRefusal::Off.into()),
             mode => Ok(mode),
         }
     }
@@ -164,6 +161,7 @@ impl<P: Ports> App<P> {
     /// # Errors
     /// [`AppError::Forbidden`] without `thread.share`; [`AppError::NotFound`] for a thread that is
     /// not the person's; [`AppError::SharingDisabled`] under a `disabled` cap;
+    /// [`AccountSharingRefusal`] when the thread's account turned sharing off, and for `members` on a person's own thread;
     /// [`AppError::OverCap`] for a level above the cap.
     pub async fn share_thread(
         &self,
@@ -177,12 +175,15 @@ impl<P: Ports> App<P> {
         if thread.child_of.is_some() {
             return Err(AppError::child_thread());
         }
-        let mode = self.sharing_enabled()?;
+        let mode = self.sharing_enabled(&thread).await?;
+        if level == ShareLevel::Members && !AccountMember::is_key(&thread.owner) {
+            return Err(AccountSharingRefusal::NotOfAccount.into());
+        }
         if !mode.allows(level) {
             return Err(AppError::OverCap { cap: mode });
         }
         if thread.share.is_some_and(|share| share.level == level) {
-            return self.shared_now(&thread);
+            return self.shared_now(&thread).await;
         }
         let mut action = None;
         let updated = self
@@ -204,7 +205,7 @@ impl<P: Ports> App<P> {
         if let Some(action) = action {
             self.sharing_counters.changed(action);
         }
-        self.shared_now(&updated)
+        self.shared_now(&updated).await
     }
 
     /// A new link for a thread that is shared: a new nonce, so the old link is a 404 from now on,
@@ -218,8 +219,8 @@ impl<P: Ports> App<P> {
         who: &impl Requester,
         id: ThreadId,
     ) -> Result<ShareView, AppError> {
-        self.owned_for_sharing(&self.access(who), id).await?;
-        self.sharing_enabled()?;
+        let thread = self.owned_for_sharing(&self.access(who), id).await?;
+        self.sharing_enabled(&thread).await?;
         let updated = self
             .apply_share(id, |now| {
                 let share = now.share.ok_or(AppError::NotShared)?;
@@ -231,7 +232,7 @@ impl<P: Ports> App<P> {
             })
             .await?;
         self.sharing_counters.changed(ShareAction::Rotate);
-        self.shared_now(&updated)
+        self.shared_now(&updated).await
     }
 
     /// Takes the link of one of the person's threads down: the thread is private again and the
@@ -290,8 +291,15 @@ impl<P: Ports> App<P> {
         }
     }
 
-    fn shared_now(&self, thread: &ThreadRecord) -> Result<ShareView, AppError> {
-        self.share_view(thread)
+    /// [`App::share_view`] of one thread, with its cap read now.
+    pub async fn share_now(&self, thread: &ThreadRecord) -> Option<ShareView> {
+        let caps = self.sharing_caps([thread]).await;
+        self.share_view(thread, &caps)
+    }
+
+    async fn shared_now(&self, thread: &ThreadRecord) -> Result<ShareView, AppError> {
+        self.share_now(thread)
+            .await
             .ok_or_else(|| AppError::internal("a thread that was just shared has no share"))
     }
 
@@ -318,7 +326,10 @@ impl<P: Ports> App<P> {
             return Err(AppError::NotFound);
         }
         let share = thread.share.ok_or(AppError::NotFound)?;
-        let effective = self.cfg.sharing.mode().effective(share.level.visibility());
+        let effective = self
+            .sharing_cap(&thread.owner)
+            .await?
+            .effective(share.level.visibility());
         if effective == Visibility::Private {
             return Err(AppError::NotFound);
         }
@@ -341,7 +352,10 @@ impl<P: Ports> App<P> {
         // effectively shared with signed-in people or wider.
         if !access.allows(
             Permission::ThreadRead,
-            &Resource::SharedThread { effective },
+            &Resource::SharedThread {
+                effective,
+                owner: &thread.owner,
+            },
         ) {
             return Err(AppError::NotFound);
         }
@@ -351,13 +365,14 @@ impl<P: Ports> App<P> {
             nonce,
             effective,
             rules: ReaderRules::internal(),
+            reader: Some(who.user().clone()),
             is_owner,
         };
         Ok((read, access))
     }
 
-    /// A thread opened by a signed-in person through its link (`internal`, or `public` when asked
-    /// while signed in). Counts one read.
+    /// A thread opened by a signed-in person through its link (`members` of the account they act
+    /// for, `internal`, or `public` when asked while signed in). Counts one read.
     ///
     /// # Errors
     /// [`AppError::Forbidden`] when the person's roles hold no `thread.read`;
@@ -390,6 +405,7 @@ impl<P: Ports> App<P> {
             nonce,
             effective,
             rules: ReaderRules::public(view.step_io, view.files),
+            reader: None,
             is_owner: false,
         })
     }
@@ -496,6 +512,7 @@ impl<P: Ports> App<P> {
             Permission::ArtifactRead,
             &Resource::SharedThread {
                 effective: read.effective,
+                owner: &read.thread.owner,
             },
         ) {
             return Err(AppError::NotFound);
@@ -553,7 +570,7 @@ impl<P: Ports> App<P> {
     ///
     /// **The stream ends** when the share changes under it: the link is taken down, replaced by a
     /// new one, or narrowed below what the stream was opened for (`public` for a public reader,
-    /// `internal` for a signed-in one); the client's reconnect then gets the 404. The share is
+    /// what lets a signed-in one in); the client's reconnect then gets the 404. The share is
     /// read again when a `thread_shared` or `thread_unshared` event passes, so a revocation ends a
     /// stream as soon as it is committed, and at least every
     /// [`SharingSettings::recheck`] (30 seconds) whatever else happens. A store that cannot answer
@@ -568,22 +585,28 @@ impl<P: Ports> App<P> {
             app: Arc<App<P>>,
             thread: ThreadId,
             nonce: ShareNonce,
-            needs: Visibility,
+            reader: Option<UserId>,
         }
         impl<P: Ports> Guard<P> {
+            /// Whether `thread` is still shared by this link, with this reader.
+            async fn serves(&self, thread: &ThreadRecord) -> bool {
+                let Some(share) = thread.share.filter(|share| share.nonce == self.nonce) else {
+                    return false;
+                };
+                let Ok(cap) = self.app.sharing_cap(&thread.owner).await else {
+                    return false;
+                };
+                let effective = cap.effective(share.level.visibility());
+                match &self.reader {
+                    Some(reader) => effective.lets_in(&thread.owner, reader),
+                    None => effective == Visibility::Public,
+                }
+            }
+
             /// Whether the link this stream was opened for still serves what it needs.
             async fn still_open(&self) -> bool {
                 match self.app.ports.store().get_thread(None, self.thread).await {
-                    Ok(Some(thread)) => thread.share.is_some_and(|share| {
-                        share.nonce == self.nonce
-                            && self
-                                .app
-                                .cfg
-                                .sharing
-                                .mode()
-                                .effective(share.level.visibility())
-                                >= self.needs
-                    }),
+                    Ok(Some(thread)) => self.serves(&thread).await,
                     Ok(None) => false,
                     Err(e) => {
                         tracing::warn!(error = %orch_core::report(&e), "a shared stream could not re-read its thread; ending it");
@@ -598,16 +621,12 @@ impl<P: Ports> App<P> {
             rules: ReaderRules,
             due: Instant,
         }
-        let needs = match read.rules.audience {
-            ReaderAudience::Public => Visibility::Public,
-            ReaderAudience::Internal => Visibility::Internal,
-        };
         let st = St {
             guard: Guard {
                 app: Arc::clone(self),
                 thread: read.thread.id,
                 nonce: read.nonce,
-                needs,
+                reader: read.reader.clone(),
             },
             inner: self.feed_of(&read.thread, None, after),
             rules: read.rules,

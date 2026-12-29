@@ -79,6 +79,8 @@ type HookOrigin {
 type ThreadShare {
   visibility ShareVisibility
   effective EffectiveVisibility
+  audience ShareAudience?
+  servedTo ShareAudience?
   url String?
 }
 

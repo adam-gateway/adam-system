@@ -34,3 +34,4 @@ Event kinds are checked on `events.kind`; a new kind widens the check.
 | `0115_task_proposal` | kind `task_proposal`: a task that the agent of a chat suggests, whole in its event ([proposal](../../../../docs/api/tasks-v1/proposal.md)). Only the check changes, rewrites no row |
 | `0109_schedule_unsigned` | `schedules.last_refusal` may be `unsigned`: held because no limit the person signed is in force (ADR 0145). Only the check changes, rewrites no row |
 | `0114_answer_ratings` | `answer_ratings`: a thumb per answer of a thread, with the model and, when shared, both texts for 90 days, `ON DELETE CASCADE`. `PgStore` implements `AnswerRatingStore` (`src/answer_ratings.rs`). A new table, no change to another |
+| `0116_account_sharing` | `account_sharing`: what an account of several members allows of links to its chats (`src/account_sharing.rs`), and the level `members` in the check of `threads.visibility` (ADR 0152). No row of `threads` changes |

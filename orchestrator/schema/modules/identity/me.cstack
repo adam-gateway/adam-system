@@ -30,6 +30,7 @@ type MeAgents {
 /// `maxNetworkTier` is one of offline, allow-list, open. It stays text because a name holds a hyphen.
 type Me {
   sharing SharingMode?
+  sharingAudience ShareAudience?
   user String
   email String?
   name String?

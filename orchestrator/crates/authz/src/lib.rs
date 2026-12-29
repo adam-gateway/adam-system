@@ -569,6 +569,12 @@ pub trait Requester {
         None
     }
 
+    /// Whether the person manages the account they act for ([`Principal::manages_account`]): `false` for a requester
+    /// that is not a request through the edge.
+    fn manages_account(&self) -> bool {
+        false
+    }
+
     /// The identity provider's subject ([`Principal::subject`]): `None` for a requester that has no token
     /// (a bare [`UserId`], the proxy). Told to the operator's sign-up hook and to nothing else.
     fn subject(&self) -> Option<&str> {
@@ -611,6 +617,10 @@ impl Requester for Principal {
         self.edge_client.as_ref()
     }
 
+    fn manages_account(&self) -> bool {
+        self.manages_account
+    }
+
     fn subject(&self) -> Option<&str> {
         self.subject.as_deref()
     }
@@ -651,6 +661,8 @@ pub enum Resource<'a> {
     SharedThread {
         /// `min(visibility, cap)`.
         effective: Visibility,
+        /// The thread's owner: what is served to `members` is for the members of their account (ADR 0152).
+        owner: &'a UserId,
     },
     /// An agent, with whom it is for (ADR 0045): `agent.read` and `agent.invoke` are asked of an
     /// agent together with its audience, which the registry's entry holds. Asking only the roles'
@@ -1009,11 +1021,12 @@ impl<'p> Access<'p> {
             // Erasing is the owner's act, over their own thread.
             (Permission::ThreadDelete, Resource::Thread { owner }) => **owner == self.user,
             // The link is the grant: any role that reads, at any scope, reads a thread that is
-            // effectively shared with signed-in people or wider. Nothing else is granted over it.
+            // effectively shared with signed-in people or wider, or with the members of an account the reader acts
+            // for. Nothing else is granted over it.
             (
                 Permission::ThreadRead | Permission::ArtifactRead,
-                Resource::SharedThread { effective },
-            ) => *effective >= Visibility::Internal,
+                Resource::SharedThread { effective, owner },
+            ) => effective.lets_in(owner, &self.user),
             // Starting a thread is not about anyone's: it is a thread of the person's own.
             (Permission::ThreadWrite, Resource::Anything) => true,
             (Permission::AgentRead | Permission::AgentInvoke, Resource::Agent { id, .. }) => {

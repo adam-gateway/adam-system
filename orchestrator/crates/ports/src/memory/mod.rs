@@ -2,6 +2,7 @@
 //! without any network dependency. Behind the `testkit` feature.
 
 mod account_erase;
+mod account_sharing;
 mod agent;
 mod agent_copies;
 mod answer_ratings;
@@ -51,6 +52,7 @@ mod vault;
 mod wakeup;
 
 pub use account_erase::MemoryAccountErase;
+pub use account_sharing::MemoryAccountSharing;
 pub use agent::{
     AnswerFault, Call, STREAM_PIECES, ScriptedAgent, SendCall, VerdictScript, stream_id,
     stream_text,

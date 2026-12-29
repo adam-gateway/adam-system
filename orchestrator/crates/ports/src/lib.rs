@@ -71,6 +71,7 @@
 //! `ToolServerClient` implementation must pass.
 
 mod account_erase;
+mod account_sharing;
 mod agent;
 mod agent_copies;
 mod agent_metrics;
@@ -144,6 +145,7 @@ pub mod memory;
 pub mod testkit;
 
 pub use account_erase::{AccountErase, EraseError, EraseOutcome};
+pub use account_sharing::{AccountSharing, AccountSharingError};
 pub use agent::{
     AGENT_NOT_STARTED, AgentCardInfo, AgentClient, AgentEndpoint, AgentEnvelope, AgentError,
     AgentStream, AgentTransport, AttachmentLinks, IdemKey, MentionInfo, PersonStamp,

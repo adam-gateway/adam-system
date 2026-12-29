@@ -6,6 +6,15 @@ enum ShareVisibility {
   public
 }
 
+/// Who a thread is shared with, or may be at most (ADR 0152): nobody, the members of its account, signed-in people,
+/// anybody. The enums before it have no `members`, and say `internal` for it: an installed app reads them.
+enum ShareAudience {
+  private
+  members
+  internal
+  public
+}
+
 enum ThreadState {
   queued
   working
@@ -49,6 +58,7 @@ type SharedThread {
   job ThreadJob?
   lastSeq Int
   visibility ShareVisibility
+  audience ShareAudience?
   isOwner Boolean
   createdAt DateTime
   updatedAt DateTime

@@ -4,18 +4,45 @@ part of "../collab.cstack"
 
 // Sharing a thread by a revocable link, and reading a thread shared with the signed-in reader.
 
+/// `audience` is `members` beside `visibility: internal`, for the members of the thread's account alone. Absent: as `visibility`.
 type ThreadShareRequest {
   visibility ShareVisibility
+  audience ShareAudience?
 }
 
+/// `audience` is who the thread is shared with, and `servedTo` who reads it now: the narrowest of that, what the account
+/// allows and what the deployment allows.
 type ThreadShareLink {
   visibility ShareVisibility
   effective EffectiveVisibility
+  audience ShareAudience?
+  servedTo ShareAudience?
   url String?
   sharedAt DateTime
 }
 
-// PUT /api/threads/{threadId}/share
+/// What the account the person acts for allows of links to its chats, at most. `private`: no link at all. An account nobody
+/// set is at `members`. `installation` is what the deployment allows: `widest` is never set above it.
+type AccountSharing {
+  widest ShareAudience
+  installation ShareAudience
+  canChange Boolean
+}
+
+type SetAccountSharingRequest {
+  widest ShareAudience
+}
+
+// GET /api/account/sharing. Any member of the account. 409 `sharing_not_of_account` for who acts for themselves.
+procedure getAccountSharing(): AccountSharing
+  @allow(auth() != null)
+
+// PUT /api/account/sharing. Its owner and its admins: 403 `account_managers_only` for the others. 409 `over_cap`.
+mutation procedure setAccountSharing(body: SetAccountSharingRequest): AccountSharing
+  @allow(auth() != null)
+
+// PUT /api/threads/{threadId}/share. 409 `sharing_not_of_account` for `members` on a person's own thread, 403
+// `sharing_off_in_account`.
 mutation procedure shareThread(threadId: Uuid, body: ThreadShareRequest): ThreadShareLink
   @allow(auth() != null)
 

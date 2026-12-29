@@ -59,9 +59,10 @@ pub(crate) fn render_sharing(stats: &SharingStats) -> String {
     out.push_str(&format!(
         "# HELP shared_reads_total Times a shared thread was opened through its link, by the visibility it was served at.\n\
          # TYPE shared_reads_total counter\n\
+         shared_reads_total{{visibility=\"members\"}} {}\n\
          shared_reads_total{{visibility=\"internal\"}} {}\n\
          shared_reads_total{{visibility=\"public\"}} {}\n",
-        stats.reads_internal, stats.reads_public
+        stats.reads_members, stats.reads_internal, stats.reads_public
     ));
     out
 }
@@ -751,6 +752,7 @@ thread_purges_pending 3
                 };
                 (a, n)
             }),
+            reads_members: 6,
             reads_internal: 7,
             reads_public: 9,
         };
@@ -766,6 +768,7 @@ share_changes_total{action=\"rotate\"} 1
 share_changes_total{action=\"revoke\"} 5
 # HELP shared_reads_total Times a shared thread was opened through its link, by the visibility it was served at.
 # TYPE shared_reads_total counter
+shared_reads_total{visibility=\"members\"} 6
 shared_reads_total{visibility=\"internal\"} 7
 shared_reads_total{visibility=\"public\"} 9
 "
