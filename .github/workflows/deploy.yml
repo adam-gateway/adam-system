@@ -84,7 +84,7 @@ jobs:
       deploy: ${{ steps.decide.outputs.deploy }}
       keycloak: ${{ steps.decide.outputs.keycloak }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The merge base of the two commits is what the diff starts from.
           fetch-depth: 0
@@ -106,10 +106,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # The whole history: the step that reads the model's address through the pinned image asks whether the tag is past a commit.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-      - uses: azure/setup-helm@v5
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
       # `mobileAppLinks` is live by default and production intentionally refuses to render without the real Android
@@ -644,8 +644,8 @@ jobs:
     if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: azure/setup-helm@v5
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
         with:
           version: ${{ env.HELM_VERSION }}
       - uses: ./.github/actions/xtask
@@ -661,7 +661,7 @@ jobs:
     if: needs.changes.outputs.deploy == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/xtask
       - name: the tag bump is idempotent and edits only the image tags
         run: cargo test --locked --manifest-path tools/xtask/Cargo.toml chart::bump_tag
@@ -686,7 +686,7 @@ jobs:
     if: needs.changes.outputs.keycloak == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/xtask
       - name: Keycloak (the version of home-os's operator, verified 2026-10-09 by pulling the tag; dev mode, an in-memory database)
         run: |
@@ -704,7 +704,7 @@ jobs:
     if: github.event_name == 'pull_request' && github.event.action != 'closed'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/xtask
       - name: What the bumps would change on main
         env:

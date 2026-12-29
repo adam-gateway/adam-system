@@ -109,7 +109,7 @@ jobs:
     outputs:
       rust: ${{ steps.decide.outputs.rust }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The merge base of the two commits is what the diff starts from, so the history is needed.
           fetch-depth: 0
@@ -136,7 +136,7 @@ jobs:
       run:
         working-directory: orchestrator
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The migrations guard diffs against the base branch.
           fetch-depth: 0
@@ -202,7 +202,7 @@ jobs:
         run: cargo xtask check embedded-deps orch-agent-adam embedded
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal -c rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "orchestrator -> target"
       - name: Every crate's licence, advisory and source (cargo-deny)
@@ -334,7 +334,7 @@ jobs:
       run:
         working-directory: orchestrator
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           # The migrations guard diffs against the base branch.
           fetch-depth: 0
@@ -354,7 +354,7 @@ jobs:
             -X PUT "$ORCH_TEST_S3_URL/$ORCH_TEST_S3_BUCKET"
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal -c rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "orchestrator -> target"
           key: ${{ matrix.part }}
@@ -433,7 +433,7 @@ jobs:
       run:
         working-directory: orchestrator
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: The server is the floor
         run: |
           v=$(docker exec "${{ job.services.postgres.id }}" psql -U postgres -Atc "SHOW server_version_num")
@@ -441,7 +441,7 @@ jobs:
           test "$v" -ge 180000 && test "$v" -lt 190000
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "orchestrator -> target"
       - run: cargo test -p orch-pg-migrate -p orch-pg-connect -p orch-store-postgres -p orch-secrets-pg --locked
@@ -469,10 +469,10 @@ jobs:
       run:
         working-directory: orchestrator
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal -c rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "orchestrator -> target"
       - run: cargo fmt --all --check
@@ -530,10 +530,10 @@ jobs:
       CARGO_TERM_COLOR: always
       CARGO_INCREMENTAL: "0"
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "orchestrator -> target"
           key: ${{ matrix.name }}
@@ -579,7 +579,7 @@ jobs:
       run:
         working-directory: orchestrator
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: Postgres 16 and PgBouncer
         # Postgres is run by hand and not as a service: its max_connections is raised (one pool per test database, and
         # the listeners and migrations connect directly). Both containers are on the host network, as the tests expect.
@@ -640,7 +640,7 @@ jobs:
           echo "$version" | awk '{split($2, v, "."); exit !(v[1] > 1 || (v[1] == 1 && v[2] >= 21))}'
       - name: Install the pinned toolchain
         run: rustup toolchain install 1.98.1 --profile minimal -c rustfmt,clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: "orchestrator -> target"
           key: pooler
@@ -696,18 +696,18 @@ jobs:
     env:
       IMAGE: ghcr.io/vymalo/another-agentic-system/orchestrator
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Tags and labels
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
           tags: |
             type=sha,prefix=sha-,format=short
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Build
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: orchestrator
           file: orchestrator/Dockerfile
@@ -788,24 +788,24 @@ jobs:
     env:
       IMAGE: ghcr.io/vymalo/another-agentic-system/orchestrator
     steps:
-      - uses: actions/checkout@v7
-      - uses: docker/setup-buildx-action@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
       - name: Log in to ghcr.io
-        uses: docker/login-action@v4
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Tags and labels
         id: meta
-        uses: docker/metadata-action@v6
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.IMAGE }}
           tags: |
             type=sha,prefix=sha-,format=short
             type=raw,value=latest,enable={{is_default_branch}}
       - name: Push
-        uses: docker/build-push-action@v7
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: orchestrator
           file: orchestrator/Dockerfile
@@ -835,7 +835,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: main
           fetch-depth: 0
