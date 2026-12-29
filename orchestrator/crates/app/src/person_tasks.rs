@@ -18,9 +18,9 @@
 //! run: a repeat is refused, and a task takes [`MAX_CALLS`](orch_ports::MAX_CALLS) an hour.
 
 use orch_core::{
-    KeyPledgeRefusal, RunCause, Schedule, ScheduleId, ScheduleRefusal, ScheduleState,
-    TASK_CALL_KEY_PREFIX, TaskRun, ThreadId, Timetable, TriggerId, TriggerKind, UserId,
-    quote_untrusted,
+    Classify as _, KeyPledgeRefusal, RunCause, Schedule, ScheduleId, ScheduleRefusal,
+    ScheduleState, TASK_CALL_KEY_PREFIX, TaskRun, ThreadId, Timetable, TriggerId, TriggerKind,
+    UserId, quote_untrusted,
 };
 use orch_ports::{
     CallNoted, Clock as _, GithubEvent, IdGen as _, Ports, Principal, ScheduleStore as _,
@@ -252,7 +252,8 @@ impl<P: Ports> App<P> {
     /// is logged and not tried again, as a call's is not: an event starts a task at most once.
     ///
     /// # Errors
-    /// [`AppError`] when the tasks cannot be read: nothing was started then, and the event may come again.
+    /// [`AppError`] when the tasks cannot be read, or when a store out of reach could not note the event for one of them:
+    /// that task was not started, and the event may come again. The tasks it did start know it by then.
     pub async fn fire_github_tasks(&self, event: &GithubEvent) -> Result<usize, AppError> {
         let Some(happened) = event.happened.as_ref().filter(|_| self.tasks_on()) else {
             return Ok(0);
@@ -265,6 +266,7 @@ impl<P: Ports> App<P> {
         };
         let digest: [u8; 32] = Sha256::digest(format!("github:{}", happened.identity)).into();
         let mut began = 0;
+        let mut not_noted = None;
         for task in tasks {
             let waits = match &task.spec.timetable {
                 Timetable::Triggers(triggers) => triggers
@@ -285,6 +287,11 @@ impl<P: Ports> App<P> {
                 }
                 Err(e) => {
                     tracing::warn!(task = %task.id, error = %orch_core::report(&e), "an event of GitHub could not be noted");
+                    // what does not pass by keeps neither the other tasks nor the Kombi from the event
+                    let error = store_err(e);
+                    if error.is_retryable() {
+                        not_noted = Some(error);
+                    }
                     continue;
                 }
             }
@@ -300,7 +307,7 @@ impl<P: Ports> App<P> {
                 }
             }
         }
-        Ok(began)
+        not_noted.map_or(Ok(began), Err)
     }
 }
 

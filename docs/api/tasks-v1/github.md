@@ -15,6 +15,6 @@ Part of [tasks](../tasks-v1.md). A trigger `github` names a `repository` (`owner
 
 **What the agent gets:** the words of the task, then the repository, the number, who did it and the link, then at most 8 KiB of what they wrote, in a fence that says it is data. The chat reaches none of the person's notes.
 
-**Once:** one event starts a task once, however many Apps bring it. Events and calls share the 60 an hour of the task. A refused run is not tried again.
+**Once:** one event starts a task once, however many Apps bring it. Events and calls share the 60 an hour of the task. A refused run is not tried again. An event that could not be noted, because the database was away, started nothing and is worked again.
 
 `github_off` answers a task with such a trigger where `webhooks.githubApps` is not set.

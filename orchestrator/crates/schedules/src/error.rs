@@ -77,6 +77,10 @@ pub fn schedule_store_error(e: ScheduleStoreError) -> ScheduleError {
         ScheduleStoreError::Exists => {
             ScheduleError::Internal("a fresh schedule id was already taken".to_owned())
         }
+        // it passes by: whoever asked may ask again
+        away @ ScheduleStoreError::Unavailable { .. } => {
+            ScheduleError::Store(StoreError::unavailable(away))
+        }
         other => ScheduleError::Store(StoreError::internal(other)),
     }
 }
@@ -108,5 +112,13 @@ mod tests {
     fn a_store_that_refuses_the_limit_is_too_many() {
         let e = schedule_store_error(ScheduleStoreError::TooMany { limit: 7 });
         assert!(matches!(e, ScheduleError::TooMany { limit: 7 }));
+    }
+
+    #[test]
+    fn a_store_out_of_reach_may_be_asked_again_and_a_broken_one_may_not() {
+        let away = schedule_store_error(ScheduleStoreError::unavailable("away"));
+        assert_eq!(away.class(), ErrorClass::Transient);
+        let broken = schedule_store_error(ScheduleStoreError::Corrupt("a row".to_owned()));
+        assert_eq!(broken.class(), ErrorClass::Internal);
     }
 }

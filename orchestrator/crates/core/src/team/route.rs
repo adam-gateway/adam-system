@@ -185,7 +185,10 @@ pub fn routed_turns(events: &[Event], expiry_seconds: u32) -> Result<Vec<RoutedT
                 let Some(team_event) = TeamEvent::from_body(body) else {
                     continue;
                 };
-                if let TeamEvent::TurnFinished { member, .. } = &team_event {
+                // a member that left the team has no turn any more
+                if let TeamEvent::TurnFinished { member, .. }
+                | TeamEvent::MemberRemoved { name: member } = &team_event
+                {
                     open.retain(|(m, _)| m != member);
                 }
                 match team.apply(team_event) {

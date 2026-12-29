@@ -6,7 +6,8 @@
 |---|---|
 | no link | `NotLinked` |
 | a link that needs the person again, or a refresh GitHub refuses | `NeedsRelink`; the refusal marks the link |
-| GitHub down for a refresh | `ProviderUnavailable`; the link stays |
+| GitHub down for a refresh, or it refuses our client id or secret | `ProviderUnavailable`; the link stays |
+| the store down as the new tokens are kept | tried four times in about a second; then the token is still lent |
 
 The checks of who may ask are the application's (`App::lease_github_token`) and the route's (`POST /thread-tools/{threadId}/person/lease` of `orch-surface-thread-tools`). The flow knows only the owner. The token is in the answer and in no log, error or `Debug`.
 

@@ -18,8 +18,8 @@ use orch_core::{
 use orch_ports::memory::{FixedClock, MemoryStore, MemoryWakeup, ScriptedAgent, SeqIds};
 use orch_ports::{
     Decision, GITHUB_APP_SOURCE, GithubAppsError, GithubEvent, GithubTarget, GithubTargets,
-    Happened, InboxId, InboxPayload, InboxStatus, NewInbox, PortSet, ThreadListing, ThreadStore,
-    UntrustedText,
+    Happened, InboxId, InboxPayload, InboxStatus, NewInbox, PortSet, ScheduleStoreError,
+    ThreadListing, ThreadStore, UntrustedText,
 };
 use serde_json::json;
 use support::{Running, alice, bob, directory, eventually, fast, keys_of, target};
@@ -1036,6 +1036,27 @@ async fn a_new_pull_request_runs_the_task_that_waits_for_it_once() {
         "{}",
         texts[0]
     );
+}
+
+/// An event that a store out of reach could not note has started nothing, so it is worked again and not lost.
+#[tokio::test]
+async fn an_event_that_could_not_be_noted_comes_again_and_runs_its_task_once() {
+    let (rig, task) = with_a_task(true).await;
+    let who = orch_ports::Principal::of(alice());
+    let task = rig.app.put_task(&who, task, None).await.unwrap();
+    let runs = async || rig.app.get_task(&who, &task.id).await.unwrap().1.len();
+
+    rig.store
+        .fail_next_note_calls(1, || ScheduleStoreError::unavailable("the store is away"));
+    rig.deliver("d-1", opened("d-1", new_pull_request())).await;
+    rig.worker.tick().await;
+    assert_eq!(rig.applied(&["d-1"]).await, 0);
+    assert_eq!(runs().await, 0);
+
+    rig.clock.advance(std::time::Duration::from_secs(120));
+    rig.worker.tick().await;
+    assert_eq!(rig.applied(&["d-1"]).await, 1);
+    assert_eq!(runs().await, 1);
 }
 
 #[tokio::test]

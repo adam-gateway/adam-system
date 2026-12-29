@@ -3189,17 +3189,27 @@ impl ThreadStore for PgStore {
             ClaimOrder::Fair => CLAIM_FAIR,
             ClaimOrder::Fifo => CLAIM_FIFO,
         };
-        query(sql)
+        let rows = query(sql)
             .bind(to_db(now))
             .bind(owner)
             .bind(to_db(plus(ts(now), lease)))
             .bind(i64::from(limit))
             .fetch_all(&self.pool)
             .await
-            .map_err(store_err)?
+            .map_err(store_err)?;
+        // The claim is written by now. A row this build cannot read (a kind that a newer one wrote, in a rollout or after
+        // a way back) is left to its lease, and to whoever can read it: failing here would strand its whole batch.
+        Ok(rows
             .iter()
-            .map(outbox_from_row)
-            .collect()
+            .filter_map(|row| match outbox_from_row(row) {
+                Ok(item) => Some(item),
+                Err(error) => {
+                    let id = row.try_get("id").ok().map(OutboxId);
+                    tracing::error!(?id, error = %error, "an outbox row cannot be read; it is left out of the claim");
+                    None
+                }
+            })
+            .collect())
     }
 
     async fn renew_lease(&self, lease: &Lease, until: Timestamp) -> Result<bool, StoreError> {

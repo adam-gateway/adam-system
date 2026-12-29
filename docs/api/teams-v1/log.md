@@ -2,6 +2,8 @@
 
 A team thread's log holds ten event kinds: `team_formed`, `team_member_added`, `team_member_removed`, `turn_started`, `turn_finished`, `handoff_proposed`, `handoff_decided`, `fan_in`, `team_capped` and `team_checkpoint`. The `data` of each is the fields of the core's `TeamEvent` variant of the same meaning, in camelCase and without its tag.
 
+A member can leave while it works. Its turn ends with `team_member_removed`, and no `turn_finished` follows. When it was the last member a fan-out waited for, `fan_in` is written in the same commit. When nothing else runs or waits, the thread is settled.
+
 - `team_formed` holds the lead and the members, a copy of the preset's. It may hold `maxHandoffs`, `handoffApproval` and `checkpoints`. Without them a replay uses the default cap, `ask` and no rule.
 - `handoff_proposed` also holds the `proposal` number and the member's `note`. `handoff_decided` is what a person's answer writes ([answering](answering.md)).
 - A fanned-out member's `turn_finished` may hold its `result` (at most 16 KiB, ending in `…` when cut) and the `handoff` it asked for, `{to, note}`.

@@ -807,6 +807,11 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
                     code: "turn_not_running",
                     ..
                 }) => break,
+                // taken off the team while its turn ran: the removal ended the turn and settled the thread
+                Err(AppError::Arrangement {
+                    code: "not_team_member",
+                    ..
+                }) => return self.finish(row, OutboxFinal::Skipped).await,
                 // a thread that moved under the write too often: the row is tried again
                 Err(AppError::Contended) if tries + 1 < END_ATTEMPTS => {
                     tries += 1;

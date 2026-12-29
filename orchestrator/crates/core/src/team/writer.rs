@@ -243,6 +243,23 @@ impl TeamLedger {
         })
     }
 
+    /// Takes `name` off the team and answers the events of one commit: the removal and, when it was the
+    /// last member a fan-out waited for, the `fan_in` that hands the results to the member that fanned
+    /// out (ADR 0074 decision 14). Without it nobody would go on with them.
+    pub fn remove_member(&mut self, name: &MemberName) -> Vec<TeamEvent> {
+        let removed = TeamEvent::MemberRemoved { name: name.clone() };
+        let command = self.apply(removed.clone());
+        let mut events = vec![removed];
+        if let Some(TeamCommand::FanIn { from, .. }) = command
+            && self.member(&from).is_some()
+        {
+            let fan_in = TeamEvent::FanIn { member: from };
+            self.apply(fan_in.clone());
+            events.push(fan_in);
+        }
+        events
+    }
+
     /// Folds the end of `turn` and answers the events it writes (see the module's notes). The
     /// ledger moves as the log will when it is read back: the caller appends `events` in one
     /// commit, or drops the ledger.

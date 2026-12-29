@@ -432,7 +432,7 @@ impl<P: Ports> AskTools<P> {
                 () = ctx.cancel.cancelled() => return Ok(refused(CANCELLED)),
                 () = tokio::time::sleep_until(bound) => {
                     return Ok(refused(format!(
-                        "ask {ask} is still running after {} s; call again with the same \\
+                        "ask {ask} is still running after {} s; call again with the same \
                          callId to wait for it",
                         (timeout + WAIT_MARGIN).as_secs()
                     )));
