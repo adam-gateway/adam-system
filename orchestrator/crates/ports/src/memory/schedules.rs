@@ -25,6 +25,19 @@ pub(super) struct ScheduleShelf {
     calls: Vec<(ScheduleId, [u8; 32], Timestamp)>,
     /// The runs noted, the oldest first.
     runs: Vec<(ScheduleId, TaskRun)>,
+    /// What the next `note_call`s fail with.
+    note_faults: std::collections::VecDeque<ScheduleStoreError>,
+}
+
+impl MemoryStore {
+    /// The next `n` calls of `note_call` fail with what `error` builds and note nothing.
+    pub fn fail_next_note_calls(&self, n: usize, error: impl Fn() -> ScheduleStoreError) {
+        self.schedules.with(|shelf| {
+            for _ in 0..n {
+                shelf.note_faults.push_back(error());
+            }
+        });
+    }
 }
 
 impl ScheduleStore for MemoryStore {
@@ -386,9 +399,12 @@ impl ScheduleStore for MemoryStore {
         call: &[u8; 32],
         now: Timestamp,
     ) -> Result<CallNoted, ScheduleStoreError> {
-        Ok(self.schedules.with(|shelf| {
+        self.schedules.with(|shelf| {
+            if let Some(fault) = shelf.note_faults.pop_front() {
+                return Err(fault);
+            }
             if !shelf.rows.get(id).is_some_and(|row| row.state.is_active()) {
-                return CallNoted::Gone;
+                return Ok(CallNoted::Gone);
             }
             shelf
                 .calls
@@ -396,16 +412,16 @@ impl ScheduleStore for MemoryStore {
             let mut held = 0;
             for (_, noted, _) in shelf.calls.iter().filter(|(task, ..)| task == id) {
                 if noted == call {
-                    return CallNoted::Repeated;
+                    return Ok(CallNoted::Repeated);
                 }
                 held += 1;
             }
             if held >= MAX_CALLS {
-                return CallNoted::TooMany;
+                return Ok(CallNoted::TooMany);
             }
             shelf.calls.push((id.clone(), *call, now));
-            CallNoted::New
-        }))
+            Ok(CallNoted::New)
+        })
     }
 
     async fn note_run(&self, id: &ScheduleId, run: &TaskRun) -> Result<bool, ScheduleStoreError> {
