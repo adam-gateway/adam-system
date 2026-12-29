@@ -1733,7 +1733,7 @@ mod tests {
 
     #[test]
     fn a_form_says_when_long_chats_are_summarised_and_what_to_keep() {
-        let id = CloudAgentId::parse(&format!("u-{}-abc234", "0".repeat(ID_OWNER_CHARS)));
+        let id = CloudAgentId::parse(&format!("k-{}-abc234", "0".repeat(ID_OWNER_CHARS)));
         let with = |when, keep: Option<&str>| {
             let mut f = form();
             (f.compaction, f.compaction_keep) = (when, keep.map(str::to_owned));
