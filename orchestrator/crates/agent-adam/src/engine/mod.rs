@@ -18,12 +18,15 @@
 mod map;
 mod tools;
 
+use std::collections::VecDeque;
 use std::sync::Arc;
 
 use adam_engine::adam_core::RunId;
 use adam_engine::adam_error::{Classify as _, ErrorClass};
 use adam_engine::adam_model::{ModelProfile, ModelProfiles, PromptStatement};
-use adam_engine::{ConversationId, Decision, Delivered, Engine, EngineError, Say, SayPart};
+use adam_engine::{
+    ConversationId, Decision, Delivered, Engine, EngineError, RunEvents, Say, SayPart,
+};
 use orch_core::{
     CommandsListing, EffortOffer, KnownExtension, Listing, LocaleListing, ModelChoice, ModelId,
     ModelPickOffer, PickListings, QUESTIONS_ANSWER_MEDIA_TYPE, QuestionAnswers, ReasoningEffort,
@@ -93,6 +96,44 @@ pub(crate) struct Inner {
     input_modes: Vec<String>,
     signer: Option<Arc<dyn PromptSigner>>,
     runs: Option<Arc<dyn RunFollower>>,
+    heard: Heard,
+}
+
+/// The events of sub-agents' runs, subscribed the moment the run that started them learnt of them, for the
+/// stream that follows each in its own thread. The orchestrator makes that thread first, and a quick
+/// sub-agent may be over by then: the engine says no step of a run that has ended.
+///
+/// Each is a place in the engine's own ring of events, so one that waits holds no copy of them.
+#[derive(Clone, Default)]
+pub(crate) struct Heard(Arc<tokio::sync::Mutex<VecDeque<RunEvents>>>);
+
+/// The most runs whose events wait to be followed: the oldest goes first.
+const MOST_HEARD: usize = 64;
+
+impl Heard {
+    /// Keeps the events of `run` from now on, unless they are kept.
+    pub(crate) async fn hear(&self, engine: &Engine, run: RunId) {
+        let mut heard = self.0.lock().await;
+        if heard.iter().any(|events| events.run() == run) {
+            return;
+        }
+        match engine.events(run).await {
+            Ok(events) => {
+                if heard.len() == MOST_HEARD {
+                    heard.pop_front();
+                }
+                heard.push_back(events);
+            }
+            Err(error) => tracing::debug!(%error, "a sub-agent's run is not heard"),
+        }
+    }
+
+    /// The events kept of `run`, for the one that follows it.
+    async fn take(&self, run: RunId) -> Option<RunEvents> {
+        let mut heard = self.0.lock().await;
+        let at = heard.iter().position(|events| events.run() == run)?;
+        heard.remove(at)
+    }
 }
 
 impl Inner {
@@ -160,6 +201,7 @@ impl EngineAgentClient {
                 input_modes: Vec::new(),
                 signer: None,
                 runs: None,
+                heard: Heard::default(),
             }),
         }
     }
@@ -175,6 +217,7 @@ impl EngineAgentClient {
             input_modes: shared.input_modes.clone(),
             signer: shared.signer.clone(),
             runs: shared.runs.clone(),
+            heard: shared.heard.clone(),
         });
         change(&mut inner);
         Self {
@@ -549,22 +592,33 @@ impl EngineAgentClient {
         started: bool,
         thread: Option<&ThreadId>,
     ) -> Result<AgentStream, AgentError> {
-        let id = run.0.to_string();
         let events = self
             .inner
             .engine
             .events(run)
             .await
-            .map_err(|error| engine_error(error, &id))?;
+            .map_err(|error| engine_error(error, &run.0.to_string()))?;
+        Ok(self.follow_events(run, conversation, started, thread, events))
+    }
+
+    fn follow_events(
+        &self,
+        run: RunId,
+        conversation: &ConversationId,
+        started: bool,
+        thread: Option<&ThreadId>,
+        events: RunEvents,
+    ) -> AgentStream {
+        let id = run.0.to_string();
         let guard = self.inner.follow(&id, thread);
-        Ok(map::follow(
+        map::follow(
             Arc::clone(&self.inner),
             events,
             id,
             conversation.as_str().to_owned(),
             started,
             guard,
-        ))
+        )
     }
 }
 
@@ -740,6 +794,12 @@ impl AgentClient for EngineAgentClient {
     async fn resubscribe(&self, task: &TaskHandle) -> Result<AgentStream, AgentError> {
         self.serves(&task.endpoint)?;
         let run = self.inner.run_id(&task.task_id);
+        // A sub-agent's run is followed from where it was first heard of, also when it is over by now.
+        if let Some(events) = self.inner.heard.take(run).await
+            && let Ok(Some(info)) = self.inner.engine.get(run).await
+        {
+            return Ok(self.follow_events(run, &info.conversation, false, None, events));
+        }
         // The A2A rule: a finished task cannot be re-attached to (the dispatcher polls it).
         match self
             .inner

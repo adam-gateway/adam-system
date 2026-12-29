@@ -16,23 +16,32 @@
 //! | the run waits on a `questions/v1` set | `QuestionsAsked`, **before** the `input_required` status, once per `ask_id` | `Task("a2a:<run>:questions:<ask id>")` |
 //! | the run waits on a hook's approval of a tool call (`approvals/v1`): the call's id, tool, question and arguments | `ToolApprovalAsked`, **before** the `input_required` status, once per call id; `run` is the run's id, and `arguments_cut` says the arguments are not what runs | `Task("a2a:<run>:approval:<call id>")` |
 //! | a model call's usage report (`usage/v1`): its model, tokens and window | `Usage(Call)`, its step `<run>/<step id>`; a report that fails the door is `UsageRejected` | `Task("a2a:<run>:usage:<call>")`, `Turn("<run>:usage-rejected")` |
+//! | the conversation's child sessions, read when a helper's step came, each second while one is open, and before the end; only when they changed | `ChildSessions(Listed)` | `Turn("<run>:sessions:<n>")` |
 //!
 //! A run that waits (a question, or a hook's approval) is `input_required` with the question as its
 //! words; a set of questions is read as `orch-a2a-mapping` reads an A2A agent's (`QuestionsAskedData::from_value`, which
 //! fails closed: a set that breaks a rule is dropped and the words stay the one text question); a finished run is `completed` with its output. The stream ends with the status that leaves
 //! the run finished or waiting. A failure's words (the engine's `error`) are never passed on.
 
-use std::collections::VecDeque;
+use std::collections::{HashSet, VecDeque};
+use std::sync::Arc;
+use std::time::Duration;
 
+use adam_engine::adam_core::RunId;
 use adam_engine::adam_runtime::{
     RunEvent, StepEvent, StepKind as EngineStepKind, StepState as EngineStepState, UsageEvent,
 };
-use adam_engine::{EngineEvent, RunEvents, RunInfo, RunState};
+use adam_engine::{
+    ConversationId, EngineError, EngineEvent, RunEvents, RunInfo, RunState, SessionInfo,
+    SessionState as EngineSessionState,
+};
 use futures::StreamExt as _;
+use futures::future::BoxFuture;
 use orch_core::{
-    AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MessagePurpose, QuestionsAskedData,
-    StepKind, StepOutput, StepReport, StepState, TokenCounts, ToolApprovalAsked, UsageCall,
-    UsageUpdate, bound_reasoning,
+    AgentTaskState, AgentUpdate, LiveChunk, LiveEnd, LiveKind, MAX_SESSION_DESCRIPTION_CHARS,
+    MessagePurpose, QuestionsAskedData, RoundReport, SessionBy, SessionNews, SessionReport,
+    SessionState, StepKind, StepOutput, StepReport, StepState, TokenCounts, ToolApprovalAsked,
+    UsageCall, UsageUpdate, bound_reasoning,
 };
 use orch_ports::{AgentEnvelope, AgentError, AgentStream, IdemKey};
 
@@ -111,8 +120,141 @@ struct Follow {
     asked: Option<String>,
     /// The call whose approval this stream said, so that it is said once.
     approval_asked: Option<String>,
+    /// What this stream knows of the conversation's child sessions; `None` for an agent with no helper
+    /// and for a session's own run, which has none.
+    sessions: Option<Sessions>,
     /// Held while the stream lives (the host's [`RunFollower`](super::RunFollower)).
     _guard: Option<Box<dyn Send>>,
+}
+
+/// How often the sessions are read again while one of them is open. The engine says no event when a
+/// session moves, so the stream looks.
+const SESSIONS_EVERY: Duration = Duration::from_secs(1);
+
+/// How often they are read just after a helper's step, [`SESSIONS_SOON`] times: a session's run is heard
+/// from the moment it is seen here ([`Heard`](super::Heard)), and what it did before may be lost.
+const SESSIONS_AFTER_A_STEP: Duration = Duration::from_millis(50);
+
+/// How many reads after a helper's step come at that pace.
+const SESSIONS_SOON: u8 = 20;
+
+/// The conversation's child sessions as this stream said them last.
+struct Sessions {
+    /// Ticks while [`open`](Self::open).
+    tick: tokio::time::Interval,
+    /// A session was not closed when they were read last, or a helper's step came since.
+    open: bool,
+    /// The reads that still come soon after a helper's step.
+    soon: u8,
+    /// A helper's step came on this stream.
+    stepped: bool,
+    /// The read under way. The run's events go first and never wait for it: the engine says no step of a
+    /// run that has ended, so a stream that falls behind loses the last ones.
+    reading: Option<BoxFuture<'static, Option<Listed>>>,
+    /// The runs of the sessions, as read so far.
+    known: HashSet<RunId>,
+    said: Vec<SessionReport>,
+    count: u32,
+}
+
+impl Sessions {
+    fn new() -> Self {
+        let mut tick = tokio::time::interval(SESSIONS_EVERY);
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        Self {
+            tick,
+            // read once at the start: a stream that re-attaches finds the sessions that are there
+            open: true,
+            soon: 0,
+            stepped: false,
+            reading: None,
+            known: HashSet::new(),
+            said: Vec::new(),
+            count: 0,
+        }
+    }
+}
+
+/// One read of the conversation's child sessions.
+struct Listed {
+    reports: Vec<SessionReport>,
+    runs: HashSet<RunId>,
+    /// [`Sessions::stepped`] when it began.
+    stepped: bool,
+}
+
+/// Reads the child sessions of `conversation`. After a helper's step, the run of a session that is not in
+/// `known` is heard from here on, before anybody is told of it. One that was there before this stream has
+/// its follower.
+async fn list_sessions(
+    inner: Arc<Inner>,
+    conversation: String,
+    known: HashSet<RunId>,
+    stepped: bool,
+) -> Option<Listed> {
+    let conversation = ConversationId::new(conversation);
+    let sessions = match inner.engine.sessions(&conversation).await {
+        Ok(sessions) => sessions,
+        Err(error) => {
+            tracing::debug!(%error, "the child sessions could not be read");
+            return None;
+        }
+    };
+    let mut reports = Vec::with_capacity(sessions.len());
+    let mut runs = HashSet::with_capacity(sessions.len());
+    for session in sessions {
+        let mut round = None;
+        if let Some(run) = session.latest {
+            if stepped && !known.contains(&run) {
+                inner.heard.hear(&inner.engine, run).await;
+            }
+            runs.insert(run);
+            round = inner.engine.get(run).await.ok().flatten();
+        }
+        reports.push(session_report(session, round.as_ref()));
+    }
+    Some(Listed {
+        reports,
+        runs,
+        stepped,
+    })
+}
+
+/// A child session as the port reports it, `round` being its latest round. Only an agent starts a
+/// session here (a person's start is refused, `embedded/limits.md`), so one that closes with its first
+/// round takes no message of a person; of one that stays open the engine's listing does not say.
+fn session_report(session: SessionInfo, round: Option<&RunInfo>) -> SessionReport {
+    let state = match session.state {
+        EngineSessionState::Idle => SessionState::Idle,
+        EngineSessionState::Closed => SessionState::Closed,
+        // `Working`, and a state a later engine adds: it is not an end.
+        _ => SessionState::Working,
+    };
+    SessionReport {
+        context_id: session.conversation.as_str().to_owned(),
+        session: session.session,
+        agent: session.helper,
+        description: session
+            .description
+            .chars()
+            .map(|c| if c.is_control() { ' ' } else { c })
+            .take(MAX_SESSION_DESCRIPTION_CHARS)
+            .collect(),
+        keep_open: session.keep_open,
+        by: Some(SessionBy::Agent),
+        agent_only: (!session.keep_open).then_some(true),
+        state,
+        closing: false,
+        round: session
+            .latest
+            .filter(|_| session.round > 0)
+            .map(|run| RoundReport {
+                number: session.round,
+                task_id: Some(run.0.to_string()),
+                state: round.map(|info| task_state(info.state)),
+            }),
+        parent_context_id: None,
+    }
 }
 
 fn envelope(run: &str, conversation: &str, key: IdemKey) -> AgentEnvelope {
@@ -473,6 +615,89 @@ impl Follow {
         self.push(status(info));
     }
 
+    /// Reads the child sessions now, and says them when they changed.
+    async fn read_sessions(&mut self) {
+        let Some(sessions) = self.sessions.as_mut() else {
+            return;
+        };
+        sessions.reading = None;
+        let (known, stepped) = (sessions.known.clone(), sessions.stepped);
+        let conversation = self.conversation.clone();
+        let listed = list_sessions(Arc::clone(&self.inner), conversation, known, stepped).await;
+        self.sessions_listed(listed);
+    }
+
+    /// Says the child sessions when they changed. A read that failed says nothing: the next one tells.
+    fn sessions_listed(&mut self, listed: Option<Listed>) {
+        let (Some(sessions), Some(listed)) = (self.sessions.as_mut(), listed) else {
+            return;
+        };
+        if listed.stepped != sessions.stepped {
+            // The first helper's step came meanwhile, and a session it started is not heard: again.
+            sessions.tick.reset_immediately();
+            return;
+        }
+        sessions.known.extend(listed.runs);
+        let reports = listed.reports;
+        sessions.open = sessions.soon > 0
+            || reports
+                .iter()
+                .any(|report| report.state != SessionState::Closed);
+        if sessions.soon > 0 {
+            sessions.soon -= 1;
+            sessions.tick.reset_after(SESSIONS_AFTER_A_STEP);
+        }
+        if sessions.said == reports {
+            return;
+        }
+        sessions.said.clone_from(&reports);
+        sessions.count += 1;
+        let key = format!("{}:sessions:{}", self.run, sessions.count);
+        let mut env = envelope(&self.run, &self.conversation, IdemKey::Turn(key));
+        env.update = Some(AgentUpdate::ChildSessions(SessionNews::Listed(reports)));
+        self.push(env);
+    }
+
+    /// The run's next event. `None` when the child sessions were read instead, and may have been said.
+    async fn next(&mut self) -> Option<Option<Result<EngineEvent, EngineError>>> {
+        loop {
+            let Some(sessions) = self.sessions.as_mut() else {
+                return Some(self.events.next().await);
+            };
+            let Sessions {
+                tick,
+                open,
+                reading,
+                known,
+                stepped,
+                ..
+            } = sessions;
+            if let Some(read) = reading {
+                let listed = tokio::select! {
+                    biased;
+                    event = self.events.next() => return Some(event),
+                    listed = read => listed,
+                };
+                *reading = None;
+                self.sessions_listed(listed);
+                return None;
+            }
+            if !*open {
+                return Some(self.events.next().await);
+            }
+            tokio::select! {
+                biased;
+                event = self.events.next() => return Some(event),
+                _ = tick.tick() => {
+                    let conversation = self.conversation.clone();
+                    let inner = Arc::clone(&self.inner);
+                    let read = list_sessions(inner, conversation, known.clone(), *stepped);
+                    *reading = Some(Box::pin(read));
+                }
+            }
+        }
+    }
+
     /// The run works: a worker took it, or a piece or a step came, as an A2A agent's `working`
     /// status comes before its words. Said once per stream; the orchestrator opens the agent's invocation on it, so the
     /// live pieces after it have a place on the screen.
@@ -646,6 +871,15 @@ impl Follow {
                 // Work after the words: they were working text.
                 self.flush_words();
                 self.works();
+                if event.kind == EngineStepKind::Subagent
+                    && let Some(sessions) = self.sessions.as_mut()
+                {
+                    // It may have started one: look until the listing says that all are closed.
+                    sessions.open = true;
+                    sessions.stepped = true;
+                    sessions.soon = SESSIONS_SOON;
+                    sessions.tick.reset_after(SESSIONS_AFTER_A_STEP);
+                }
                 let env = step(&self.run, &self.conversation, event);
                 self.push(env);
             }
@@ -668,7 +902,11 @@ impl Follow {
                     self.state(&info);
                 }
             }
-            EngineEvent::Ended(info) => self.state(&info),
+            EngineEvent::Ended(info) => {
+                // What became of the sessions comes before the status that ends the run.
+                self.read_sessions().await;
+                self.state(&info);
+            }
             // Artifacts, progress, the resource report and an answered approval say nothing the port
             // carries for a local agent yet. Nor does a piece of a drawing (`RunEvent::SurfaceDelta`): with
             // no artifact to take its place, it would appear and then be taken away.
@@ -691,6 +929,9 @@ pub(crate) fn follow(
     if started {
         queue.push_back(Ok(submitted(&run, &conversation)));
     }
+    // A session's own conversation (`<parent>/s/<session>`) holds none: the engine refuses to list them.
+    let sessions =
+        (!inner.engine.helpers().is_empty() && !conversation.contains("/s/")).then(Sessions::new);
     let mut state = Follow {
         inner,
         events,
@@ -705,6 +946,7 @@ pub(crate) fn follow(
         working: false,
         asked: None,
         approval_asked: None,
+        sessions,
         _guard: guard,
     };
     if started {
@@ -721,7 +963,10 @@ pub(crate) fn follow(
             if st.ended {
                 return None;
             }
-            match st.events.next().await {
+            let Some(next) = st.next().await else {
+                continue;
+            };
+            match next {
                 Some(Ok(event)) => st.event(event).await,
                 Some(Err(error)) => {
                     let error = engine_error(error, &st.run);
