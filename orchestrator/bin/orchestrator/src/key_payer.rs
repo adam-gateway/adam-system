@@ -33,6 +33,7 @@ impl KeyPledgesSettings {
     }
 
     /// Whether people make tasks: then a signed call to one is taken (ADR 0151).
+    #[cfg(feature = "surface-webhook")]
     pub fn tasks(&self) -> bool {
         self.section.tasks
     }
