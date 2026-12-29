@@ -4,7 +4,7 @@ Part of [stopping](schedule-stopping.md).
 
 ## A schedule follows the person (S5)
 
-- A person-made schedule fires as the roles of its ceiling (`Schedule::roles`) that the person holds now: `person_principal` intersects it with `fresh_person_roles`. A person not seen within `auth.followRoles.maxAgeHours` holds the firing (`roles_stale`). Without `PersonRolesSettings` the ceiling is it.
+- A person-made schedule fires as the roles of its ceiling (`Schedule::roles`) that the person holds now: `person_principal` intersects it with `fresh_person_roles`. A person not seen within `auth.followRoles.maxAgeHours` holds the firing (`roles_stale`). Without `PersonRolesSettings` the ceiling is it. An empty ceiling (an edge names no role, and none is recorded) follows nothing: the default role applies and nothing is stale.
 - `firing_standing` then asks the kill switch about the principal as read now: a person who lost `admin` is held.
 - `erase_account` calls `stop_schedules_of_person` (`stop_all_of`, `person_erased`) before revoking or erasing anything.
 - The reaper (`reap_stopped_agent_schedules`), at the start of `import_agent_firings`, deletes the agent's copy of each stopped agent-kept schedule (`stopped_agent_schedules`, `mark_agent_copy_deleted`, migration `0078`). Test: `tests/schedule_following.rs`.
