@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.77.0](https://github.com/vymalo/another-agentic-system/compare/v0.76.0...v0.77.0) (2026-12-29)
+
+
+### Features
+
+* **chat:** set when a long chat is summarised, per cloud agent and per chat ([#1472](https://github.com/vymalo/another-agentic-system/issues/1472)) ([0d9236c](https://github.com/vymalo/another-agentic-system/commit/0d9236ccce0796daef9b8e25301f53a58be9fa7e))
+* **orchestrator:** an account of several members says what a link to its chats may open (ADR 0152) ([#1478](https://github.com/vymalo/another-agentic-system/issues/1478)) ([601e3f8](https://github.com/vymalo/another-agentic-system/commit/601e3f8650f01ded47a13499b0799c100d6b32bb))
+
+
+### Bug Fixes
+
+* **link-github:** a moment without the store no longer loses a renewed token ([#1483](https://github.com/vymalo/another-agentic-system/issues/1483)) ([3010ffa](https://github.com/vymalo/another-agentic-system/commit/3010ffaa078f0957e6ed14edcf3a5f1d72205b48))
+* **schedules:** a store out of reach no longer loses the event a task waits for ([#1484](https://github.com/vymalo/another-agentic-system/issues/1484)) ([f17e9ec](https://github.com/vymalo/another-agentic-system/commit/f17e9ecf9abcf6620bf2763df750454568dd4766))
+* **store:** an outbox row that cannot be read leaves the rest of its claim ([#1473](https://github.com/vymalo/another-agentic-system/issues/1473)) ([926c8c6](https://github.com/vymalo/another-agentic-system/commit/926c8c63e5151963a2dfde8e666aa3a1f3d8b8ea))
+* **teams:** a team goes on when a member that works is taken off it ([#1485](https://github.com/vymalo/another-agentic-system/issues/1485)) ([4def744](https://github.com/vymalo/another-agentic-system/commit/4def744204fd64b671beb561eb0a66f798fe4e90))
+
+
+### Tests
+
+* **chart:** the setting for accounts of several members reaches the configuration ([#1480](https://github.com/vymalo/another-agentic-system/issues/1480)) ([adc2f9e](https://github.com/vymalo/another-agentic-system/commit/adc2f9e46b78a1ae54fc50916690a675fe292d5c))
+
+
+### Build System
+
+* **deps:** take the fixed quinn and curve25519-dalek ([#1486](https://github.com/vymalo/another-agentic-system/issues/1486)) ([13652c3](https://github.com/vymalo/another-agentic-system/commit/13652c3a165d0c0e96618409a695711961f17d40))
+* **orchestrator:** move the adam-rs crates to 2789cead, a freeze on SQLite is fixed ([#1482](https://github.com/vymalo/another-agentic-system/issues/1482)) ([499ea38](https://github.com/vymalo/another-agentic-system/commit/499ea3873723dacf6fa4f4d56ce51b2fbcc4e395))
+* **orchestrator:** move the adam-rs crates to v0.56.0 ([#1481](https://github.com/vymalo/another-agentic-system/issues/1481)) ([4725c08](https://github.com/vymalo/another-agentic-system/commit/4725c085f774f7429c11d2b08bf42daca04e97e2))
+
+
+### Continuous Integration
+
+* **security:** scan the code weekly with CodeQL and Scorecard ([#1468](https://github.com/vymalo/another-agentic-system/issues/1468)) ([7c30ad1](https://github.com/vymalo/another-agentic-system/commit/7c30ad1239fb71210f85773177ff4aa881ec9521))
+
 ## [0.76.0](https://github.com/vymalo/another-agentic-system/compare/v0.75.0...v0.76.0) (2026-12-29)
 
 
