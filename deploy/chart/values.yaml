@@ -113,6 +113,9 @@ auth:
   # 0033). The edge stamps no roles yet, so with an edge mode it is every verified person's role. Refused: a name that is not
   # a role of `roles`, and a role that holds `admin` (admin is never given by default).
   defaultRole: null
+  # `auth.accounts` (docs/api/config/sign-in/edge-stamp.md): a chat may belong to an account of several members, the edge's
+  # `x-account-id`. true needs an edge mode: only the edge says that a person is a member. false: no key is written.
+  accounts: false
   # `auth.followRoles`: how old the roles last seen for a person may be when an API key that follows its maker is used
   # (docs/api/config/sign-in/follow-roles.md). `maxAgeHours` is 1 to 720. null (the default): the key is not written and the
   # orchestrator's own default applies, 168 hours (seven days). Needs a mode that reads tokens: with `auth.mode: edge` there is

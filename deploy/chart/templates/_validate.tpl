@@ -1343,6 +1343,13 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- /* The default role is every person's whose credential names no role of auth.roles; with an edge mode, every person the edge verified, since the
        edge stamps no roles yet. The orchestrator refuses a default role that holds admin with an edge mode; this chart refuses it with any mode. */ -}}
+{{- /* `auth.accounts`: true or false, and true only with a mode that reads the edge's stamp, as the orchestrator refuses it otherwise. */ -}}
+{{- if not (kindIs "bool" .Values.auth.accounts) -}}
+{{- fail (printf "auth.accounts must be true or false, got %v" .Values.auth.accounts) -}}
+{{- end -}}
+{{- if and .Values.auth.accounts (not (include "agentic.authEdge" .)) -}}
+{{- fail "auth.accounts needs auth.mode edge or jwt_or_edge: only the edge says that a person is a member of an account" -}}
+{{- end -}}
 {{- /* `auth.followRoles.maxAgeHours`: null, or a whole number of hours, 1 to 720. The orchestrator checks the same range; it also needs
        `auth.jwt.rolesClaim`, which `auth.mode: edge` does not write. */ -}}
 {{- $followAge := .Values.auth.followRoles.maxAgeHours -}}
