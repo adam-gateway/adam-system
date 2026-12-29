@@ -712,11 +712,13 @@ fn the_boundaries_of_the_pages_of_every_golden_are_pinned() {
                     .collect(),
             )
         };
-        let value = json!({
+        let mut value = json!({
             "limit1": walks(1, 4 << 20),
             "limit2": walks(2, 4 << 20),
             "capped": walks(100, 1),
         });
+        // By name, whatever order this build keeps the fields in.
+        value.sort_all_objects();
         let mut text = serde_json::to_string_pretty(&value).unwrap();
         text.push('\n');
         let path = dir.join(format!("{name}.pages.json"));

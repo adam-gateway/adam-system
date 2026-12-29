@@ -420,6 +420,8 @@ impl CloudAgentForm {
         if key.is_empty() {
             return String::new();
         }
+        // In the order of the names, whatever order this build keeps: the text is compared with what an agent runs on.
+        key.sort_keys();
         format!("compaction: {}\n", serde_json::Value::Object(key))
     }
 }
