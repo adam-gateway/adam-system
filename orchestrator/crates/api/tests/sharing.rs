@@ -1063,6 +1063,7 @@ async fn deleting_a_shared_thread_ends_every_link_at_once_and_erases_its_files()
         "orphan_files",
         "answer_reports",
         "safety_stops",
+        "rated_texts",
     ];
     let samples: Vec<&str> = text
         .lines()

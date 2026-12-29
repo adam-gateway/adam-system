@@ -113,6 +113,9 @@ auth:
   # 0033). The edge stamps no roles yet, so with an edge mode it is every verified person's role. Refused: a name that is not
   # a role of `roles`, and a role that holds `admin` (admin is never given by default).
   defaultRole: null
+  # `auth.accounts` (docs/api/config/sign-in/edge-stamp.md): a chat may belong to an account of several members, the edge's
+  # `x-account-id`. true needs an edge mode: only the edge says that a person is a member. false: no key is written.
+  accounts: false
   # `auth.followRoles`: how old the roles last seen for a person may be when an API key that follows its maker is used
   # (docs/api/config/sign-in/follow-roles.md). `maxAgeHours` is 1 to 720. null (the default): the key is not written and the
   # orchestrator's own default applies, 168 hours (seven days). Needs a mode that reads tokens: with `auth.mode: edge` there is
@@ -1094,7 +1097,7 @@ web:
     repository: ghcr.io/vymalo/another-agentic-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
-    tag: sha-762b50d
+    tag: sha-b834d48
     pullPolicy: IfNotPresent
   replicas: 1
   # The web behind an external edge: the origin of the API the page calls, such as https://api.example.com. Empty (the default):

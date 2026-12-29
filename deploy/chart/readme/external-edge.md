@@ -5,6 +5,7 @@ Part of the [chart](../README.md). A deployment can serve this chart's web on it
 - `edge.enabled: false`, `ingress.enabled: false`, `web.enabled: true`;
 - `web.apiOrigin`: that edge's origin, such as `https://api.example.com`;
 - `auth.mode: jwt_or_edge` or `edge`: the orchestrator reads that edge's stamp;
+- `auth.accounts: true`, if that edge admits accounts of several members ([the stamp](../../../docs/api/config/sign-in/edge-stamp.md));
 - `auth.browser.enabled: true`: the page signs in itself with DPoP-bound tokens, as it has no cookie on the API's origin (ADR 0054);
 - `networkPolicy.webCallers`: namespace and pod labels of the gateway serving the web's host.
 
