@@ -34,7 +34,7 @@ Each call is a step. What a page says comes after a line that tells the model to
 
 ## How long a browser lives
 
-It starts at the first page and is gone 5 minutes after the last call, when it is closed, or when another chat needs its place. A person has two at most.
+It starts at the first page. It is gone 5 minutes after the last call, when it is closed, or when another chat needs its place. A person has two at most.
 
 ## Refusals
 
