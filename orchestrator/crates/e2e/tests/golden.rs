@@ -806,7 +806,9 @@ async fn transcripts_match_docs_api_examples() {
             None
         };
         let world = world_for(name, tool_server.as_ref()).await;
-        let got = normalise(run(&world, name).await);
+        let mut got = normalise(run(&world, name).await);
+        // By name, whatever order this build keeps the fields in.
+        got.sort_all_objects();
         let path = dir.join(format!("{name}.events.json"));
         let mut text = serde_json::to_string_pretty(&got).unwrap();
         text.push('\n');

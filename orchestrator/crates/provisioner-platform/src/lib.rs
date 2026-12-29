@@ -1182,7 +1182,10 @@ impl CloudAgents for PlatformProvisioner {
         id: &CloudAgentId,
         form: &CloudAgentForm,
     ) -> Result<String, CloudAgentsError> {
-        let body = self.cloud_agent_form(owner, account, id, form)?;
+        let mut body = self.cloud_agent_form(owner, account, id, form)?;
+        // Digests are stored and compared, so they must not depend on the order in which this build keeps the fields (a feature of
+        // `serde_json` that any crate of the build can switch on).
+        body.sort_all_objects();
         let bytes = serde_json::to_vec(&body).map_err(|_| CloudAgentsError::Invalid)?;
         Ok(format!("{:x}", Sha256::digest(bytes)))
     }
