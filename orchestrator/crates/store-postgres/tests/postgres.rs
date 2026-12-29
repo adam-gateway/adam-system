@@ -730,6 +730,28 @@ async fn a_row_that_does_not_parse_is_corrupt() {
     assert!(std::error::Error::source(&err).is_some());
 }
 
+/// A row of a kind that only a newer build writes must not keep the messages claimed beside it from being sent.
+#[tokio::test]
+async fn an_outbox_row_that_does_not_parse_leaves_the_rest_of_its_claim() {
+    let db = db_or_skip!();
+    let store = db.store().await;
+    let bad = create(&store, vec![delegate()]).await;
+    let good = create(&store, vec![delegate()]).await;
+    query("UPDATE outbox SET payload = '{\"of_a_later_build\": {}}' WHERE thread_id = $1")
+        .bind(bad.0)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    for order in [orch_ports::ClaimOrder::Fair, orch_ports::ClaimOrder::Fifo] {
+        let claimed = store
+            .claim_outbox("a", t0(), Duration::ZERO, 10, order)
+            .await
+            .unwrap();
+        let threads: Vec<_> = claimed.iter().map(|row| row.thread_id).collect();
+        assert_eq!(threads, [good], "{order:?}");
+    }
+}
+
 #[tokio::test]
 async fn an_unreachable_database_is_unavailable_without_a_database() {
     // Nothing listens on port 1; the pool gives up quickly and the store reports it as a
