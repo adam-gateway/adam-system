@@ -1343,12 +1343,9 @@ missing identity must fail the render rather than silently serve a link another 
 {{- end -}}
 {{- /* The default role is every person's whose credential names no role of auth.roles; with an edge mode, every person the edge verified, since the
        edge stamps no roles yet. The orchestrator refuses a default role that holds admin with an edge mode; this chart refuses it with any mode. */ -}}
-{{- /* `auth.accounts`: true or false, and true only with a mode that reads the edge's stamp, as the orchestrator refuses it otherwise. */ -}}
+{{- /* `auth.accounts`: true or false (its mode is checked after the document server's). */ -}}
 {{- if not (kindIs "bool" .Values.auth.accounts) -}}
 {{- fail (printf "auth.accounts must be true or false, got %v" .Values.auth.accounts) -}}
-{{- end -}}
-{{- if and .Values.auth.accounts (not (include "agentic.authEdge" .)) -}}
-{{- fail "auth.accounts needs auth.mode edge or jwt_or_edge: only the edge says that a person is a member of an account" -}}
 {{- end -}}
 {{- /* `auth.followRoles.maxAgeHours`: null, or a whole number of hours, 1 to 720. The orchestrator checks the same range; it also needs
        `auth.jwt.rolesClaim`, which `auth.mode: edge` does not write. */ -}}
@@ -2287,6 +2284,11 @@ missing identity must fail the render rather than silently serve a link another 
 {{- range $key := list "agents" "defaultFor" "bearer" -}}
 {{- if hasKey $docs $key -}}{{- fail (printf "orchestrator.toolServers.documents.%s: the server takes the person's stamp and belongs to the cloud agents that name it, remove it" $key) -}}{{- end -}}
 {{- end -}}
+{{- end -}}
+{{- /* `auth.accounts` true needs a mode that reads the edge's stamp, as the orchestrator refuses it otherwise. After the document server's
+       rule, which names what it needs the stamp for. */ -}}
+{{- if and .Values.auth.accounts (not (include "agentic.authEdge" .)) -}}
+{{- fail "auth.accounts needs auth.mode edge or jwt_or_edge: only the edge says that a person is a member of an account" -}}
 {{- end -}}
 {{- /* The server of a person's messages elsewhere (`signing.perAgent`): the orchestrator's rules for it, and its key. */ -}}
 {{- $msgs := .Values.orchestrator.toolServers.messages -}}
