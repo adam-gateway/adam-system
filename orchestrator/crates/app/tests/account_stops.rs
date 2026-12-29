@@ -153,6 +153,33 @@ async fn a_run_an_accounts_limit_stopped_goes_on_by_itself_once_it_is_lifted() {
 }
 
 #[tokio::test]
+async fn a_member_who_may_go_on_again_need_not_wait_for_the_next_try() {
+    let rig = rig();
+    let running = rig.dispatch();
+    let other = AccountMember::new("team-1", &UserId::new("bob")).unwrap();
+    let theirs = rig.stopped(&other.owner(), ProjectStop::MemberLimit).await;
+    let elsewhere = AccountMember::new("team-2", &alice()).unwrap().owner();
+    let elsewhere = rig.stopped(&elsewhere, ProjectStop::MemberLimit).await;
+    let thread = rig.stopped(&member(), ProjectStop::MemberLimit).await;
+    let own = rig.stopped(&alice(), ProjectStop::AccountSpent).await;
+
+    // their cap grew a moment after the stop: no wait, and only in that account
+    rig.agent.limit_projects(None);
+    assert_eq!(rig.app.go_on_now(&member()).await.unwrap(), 1);
+    let thread = rig.settled(thread.id, ThreadState::Done).await;
+    assert!(thread.job.stopped.is_none());
+    for id in [theirs.id, elsewhere.id, own.id] {
+        let still = rig.settled(id, ThreadState::Blocked).await;
+        assert_eq!(still.job.stopped.as_ref().map(|run| run.tries), Some(0));
+    }
+
+    // nothing stands still there any more, and a person's own chats are nobody's account
+    assert_eq!(rig.app.go_on_now(&member()).await.unwrap(), 0);
+    assert_eq!(rig.app.go_on_now(&alice()).await.unwrap(), 0);
+    running.shutdown().await;
+}
+
+#[tokio::test]
 async fn a_persons_own_run_is_never_asked_to_go_on() {
     let rig = rig();
     let running = rig.dispatch();

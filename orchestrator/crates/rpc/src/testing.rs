@@ -1061,6 +1061,7 @@ pub fn conforms(component: &str, value: &Value) {
         "Thread" => conversation::Thread,
         "ThreadShareLink" => collab::ThreadShareLink,
         "AccountSharing" => collab::AccountSharing,
+        "AccountRuns" => conversation::AccountRuns,
         "SharedThread" => collab::SharedThread,
         "HistoryPage" => conversation::HistoryPage,
         "MyUsage" => identity::MyUsage,

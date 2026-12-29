@@ -269,6 +269,7 @@ pub mod conversation_table {
         unary arrange_thread = "arrangeThread" Patch "/api/threads/{threadId}/rail" query [] headers [] body true;
         unary put_thread_tools = "putThreadTools" Put "/api/threads/{threadId}/tools" query [] headers [] body true;
         unary cancel_thread = "cancelThread" Post "/api/threads/{threadId}/cancel" query [] headers [] body false;
+        unary go_on_in_account = "goOnInAccount" Post "/api/account/go-on" query [] headers [] body false;
         unary close_child_session = "closeChildSession" Post "/api/threads/{threadId}/session/close" query [] headers [] body true;
         unary start_child_session = "startChildSession" Post "/api/threads/{threadId}/sessions" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;
         unary fork_thread = "forkThread" Post "/api/threads/{threadId}/fork" query [] headers ["promptUserSignature" => "Prompt-User-Signature"] body true;

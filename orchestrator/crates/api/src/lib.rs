@@ -26,6 +26,7 @@
 
 mod account;
 mod account_sharing;
+mod account_stops;
 mod answer_ratings;
 mod answer_reports;
 mod api_keys;
@@ -566,6 +567,7 @@ pub fn router_with_surfaces<P: Ports>(
             "/api/agents/{agent_id}/main-thread",
             post(routes::open_main_thread::<P>),
         )
+        .route("/api/account/go-on", post(account_stops::go_on::<P>))
         .route(
             "/api/account/sharing",
             get(account_sharing::get::<P>).put(account_sharing::set::<P>),

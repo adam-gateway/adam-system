@@ -1295,6 +1295,16 @@ async fn an_account_sets_what_its_members_share_and_an_older_client_is_told_a_na
         assert_eq!(put(setting, "olga", bad).await.status, 400);
     }
 
+    // nothing of theirs stands still, for a member and for who acts for themselves
+    for who in ["ben", "alice"] {
+        let asked = h
+            .send(reqwest::Method::POST, "/api/account/go-on", Some(who), None)
+            .await;
+        assert_eq!(asked.status, 200);
+        h.contract.component("AccountRuns", &asked.json());
+        assert_eq!(asked.json(), json!({"threads": 0}));
+    }
+
     let me = h.get("/api/me", Some("ben")).await.json();
     h.contract.component("Me", &me);
     assert_eq!(

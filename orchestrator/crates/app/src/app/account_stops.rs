@@ -3,8 +3,10 @@
 //! The member asks for more, a manager says yes, and the model gateway then lets the same call through. This service is
 //! told nothing of it, so it tries: ten minutes after the stop at first, then less and less often, at most an hour apart
 //! ([`StoppedRun`](orch_core::StoppedRun)). A try that meets the limit again shows nobody anything.
+//!
+//! The member's app does learn of it, and says so with [`App::go_on_now`]: nothing waits for the next try then.
 
-use orch_core::{Input, ThreadId, report};
+use orch_core::{AccountMember, Input, ThreadId, ThreadRecord, ThreadState, UserId, report};
 use orch_ports::{Clock as _, Ports, ThreadStore as _};
 
 use super::App;
@@ -36,6 +38,34 @@ impl<P: Ports> App<P> {
                 _ => return Ok(()),
             }
         }
+    }
+
+    /// Asks the agent to go on with every run of `owner`, a member of an account, that a limit of the account stopped: in their own
+    /// chats and in those of their projects there. Says how many. None for who acts for themselves. A run that meets the
+    /// limit again waits as if it was stopped now.
+    ///
+    /// # Errors
+    /// The store's failures. Those that were asked before stay asked, and asking again is harmless.
+    pub async fn go_on_now(&self, owner: &UserId) -> Result<u32, AppError> {
+        if AccountMember::parse(owner).is_none() {
+            return Ok(0);
+        }
+        let mut stopped = self.all_threads(owner).await?;
+        stopped.retain(|thread| thread.job.stopped.is_some());
+        stopped.extend(self.stopped_in_projects_of(owner).await?);
+        stopped.retain(|thread: &ThreadRecord| thread.state == ThreadState::Blocked);
+        let now = self.ports.clock().now();
+        let mut asked = 0;
+        for thread in stopped {
+            let go_on = Input::GoOn { now, anew: true };
+            match self.apply(thread.id, go_on, None, None, None).await {
+                Ok(_) => asked += 1,
+                // deleted meanwhile
+                Err(AppError::NotFound) => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(asked)
     }
 
     async fn go_on_in_account(&self, id: ThreadId) -> Result<(), AppError> {

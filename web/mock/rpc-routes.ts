@@ -452,6 +452,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "goOnInAccount",
+    stream: false,
+    verb: "POST",
+    path: "/api/account/go-on",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "getAccountSharing",
     stream: false,
     verb: "GET",

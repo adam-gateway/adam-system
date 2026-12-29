@@ -15,3 +15,4 @@ Threads, what a person does to them, and search.
 | `arrangeThread` | mutation | Pins, archives or moves a thread in the list. | `threadId`: `Uuid`, `body`: `ThreadArrangement` | `Thread` |
 | `putThreadTools` | mutation | Sets the tool servers a thread uses. | `threadId`: `Uuid`, `body`: `ThreadToolsRequest` | `ThreadTools` |
 | `cancelThread` | mutation | Cancels the thread's running work. | `threadId`: `Uuid` | `NoContent` (`{}`) |
+| `goOnInAccount` | mutation | Goes on now with what a limit of the person's account stopped, once the limit is lifted. | none | `AccountRuns` |
