@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::Router;
 use axum::body::Bytes;
@@ -47,6 +48,10 @@ struct Mock {
     lifetime: u64,
     /// answer every call with this status
     down: Option<u16>,
+    /// refuse the client itself, as GitHub does when the deployment's client secret is wrong
+    client_refused: bool,
+    /// take this store down as a refresh is answered, for this long
+    store_down: Option<(MemorySecretStore, Duration)>,
     calls: Vec<String>,
 }
 
@@ -67,6 +72,7 @@ async fn access_token(State(mock): State<Shared>, body: Bytes) -> impl IntoRespo
     }
     if form.get("client_id").map(String::as_str) != Some(CLIENT_ID)
         || form.get("client_secret").map(String::as_str) != Some(CLIENT_SECRET)
+        || mock.client_refused
     {
         return Json(json!({"error": "incorrect_client_credentials"})).into_response();
     }
@@ -74,6 +80,13 @@ async fn access_token(State(mock): State<Shared>, body: Bytes) -> impl IntoRespo
         let Some(account) = mock.refresh.remove(form.get("refresh_token").unwrap()) else {
             return Json(json!({"error": "bad_refresh_token"})).into_response();
         };
+        if let Some((store, lasts)) = mock.store_down.take() {
+            store.set_down(true);
+            tokio::spawn(async move {
+                tokio::time::sleep(lasts).await;
+                store.set_down(false);
+            });
+        }
         account
     } else {
         let Some((challenge, redirect, account)) = mock.codes.remove(form.get("code").unwrap())
@@ -705,6 +718,52 @@ async fn github_being_down_for_a_refresh_is_unavailable_and_keeps_the_link() {
         .unwrap()
         .unwrap();
     assert_eq!(link.state(), LinkState::Linked);
+}
+
+/// GitHub ends the old refresh token as it answers, so the new one must not be lost to a moment without the store.
+#[tokio::test]
+async fn a_store_that_is_down_for_a_moment_does_not_lose_the_new_tokens() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    w.mock.lock().await.store_down = Some((w.secrets.clone(), Duration::from_millis(60)));
+    w.flow.lease(&ana, TEN_MINUTES, at(9 * 3600)).await.unwrap();
+    // the next refresh works too: the refresh token that was kept is the new one
+    w.flow
+        .lease(&ana, TEN_MINUTES, at(18 * 3600))
+        .await
+        .unwrap();
+    assert_eq!(
+        w.flow.status(&ana).await.unwrap().unwrap().state(),
+        LinkState::Linked
+    );
+}
+
+#[tokio::test]
+async fn new_tokens_that_cannot_be_kept_are_still_lent() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    w.mock.lock().await.store_down = Some((w.secrets.clone(), Duration::from_secs(3600)));
+    let lease = w.flow.lease(&ana, TEN_MINUTES, at(9 * 3600)).await.unwrap();
+    assert_eq!(lease.token().expose(), format!("{SENTINEL}-access-2"));
+}
+
+/// A wrong client secret is the operator's to repair: nobody has to link again for it.
+#[tokio::test]
+async fn a_client_github_refuses_keeps_every_link() {
+    let w = world().await;
+    let ana = person("ana");
+    link(&w, &ana, 583_231, "c", at(0)).await.unwrap();
+    w.mock.lock().await.client_refused = true;
+    let error = w
+        .flow
+        .lease(&ana, TEN_MINUTES, at(9 * 3600))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, LinkError::ProviderUnavailable), "{error:?}");
+    w.mock.lock().await.client_refused = false;
+    w.flow.lease(&ana, TEN_MINUTES, at(9 * 3600)).await.unwrap();
 }
 
 #[tokio::test]

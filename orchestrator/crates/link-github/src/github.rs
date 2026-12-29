@@ -17,6 +17,8 @@ const MAX_ANSWER_BYTES: usize = 64 * 1024;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const API_VERSION: &str = "2022-11-28";
+/// GitHub's `error` for a client id or secret it does not accept.
+const CLIENT_REFUSED: &str = "incorrect_client_credentials";
 
 /// Why a call to GitHub gave no answer to use. Fixed phrases.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -27,6 +29,9 @@ pub(crate) enum GithubError {
     /// A `429`, a `5xx`, or a status this code has no meaning for.
     #[error("GitHub answered with an error status")]
     Status(u16),
+    /// GitHub does not know this deployment's client: its id or secret is wrong. It says nothing about the person.
+    #[error("GitHub refused this deployment's client id or secret")]
+    ClientRefused,
     /// The token endpoint refused the request with this `error` (`bad_verification_code`, ...).
     #[error("GitHub refused the authorization: {0}")]
     Refused(String),
@@ -129,6 +134,13 @@ impl Github {
         let parsed: TokenAnswer = Self::parse(&answer)?;
         let mut parsed = parsed;
         if let Some(error) = parsed.error.take() {
+            if error == CLIENT_REFUSED {
+                tracing::error!(
+                    provider = "github",
+                    "GitHub refused the client id or secret this deployment is set up with"
+                );
+                return Err(GithubError::ClientRefused);
+            }
             return Err(GithubError::Refused(error));
         }
         if !(200..300).contains(&answer.status) {
