@@ -1,5 +1,24 @@
 # Changelog
 
+## [0.78.0](https://github.com/vymalo/another-agentic-system/compare/v0.77.0...v0.78.0) (2026-12-29)
+
+
+### Features
+
+* **orchestrator:** stopped runs of an account's member can go on at once ([#1488](https://github.com/vymalo/another-agentic-system/issues/1488)) ([2c73693](https://github.com/vymalo/another-agentic-system/commit/2c73693b12f3757c4aa18a34968832398fc7fdf5))
+
+
+### Bug Fixes
+
+* **deps:** clear the known vulnerabilities that have a fix ([#1487](https://github.com/vymalo/another-agentic-system/issues/1487)) ([6d71382](https://github.com/vymalo/another-agentic-system/commit/6d71382c532c8f179cd15d85e070b2d985790f29))
+* **schedules:** a task of a person whose sign-in names no role runs ([#1491](https://github.com/vymalo/another-agentic-system/issues/1491)) ([f7c0f35](https://github.com/vymalo/another-agentic-system/commit/f7c0f35e8989804208dba7e458c8786f843487b6))
+* **web:** put the mock's goOnInAccount row where the server's table has it ([#1492](https://github.com/vymalo/another-agentic-system/issues/1492)) ([7c7e632](https://github.com/vymalo/another-agentic-system/commit/7c7e6321008036cec169a221690ea047237b6e50))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-13652c3 ([536062a](https://github.com/vymalo/another-agentic-system/commit/536062a673fa2cd6a681cce0465331b37cfb9c80))
+
 ## [0.77.0](https://github.com/vymalo/another-agentic-system/compare/v0.76.0...v0.77.0) (2026-12-29)
 
 
