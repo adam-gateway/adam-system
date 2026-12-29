@@ -407,9 +407,9 @@ mod tests {
         assert_eq!(
             start.input_schema["$defs"]["GateArgs"]["properties"]
                 .as_object()
-                .map(|p| p.keys().cloned().collect::<Vec<_>>())
+                .map(|p| p.keys().cloned().collect::<std::collections::BTreeSet<_>>())
                 .unwrap_or_default(),
-            ["maxAttempts", "require"],
+            ["maxAttempts", "require"].map(str::to_owned).into(),
             "the gate object is {{require?, maxAttempts?}}"
         );
         let get = ToolName::GetJob.definition();
