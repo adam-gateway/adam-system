@@ -135,6 +135,8 @@ fn object(value: Value) -> Arc<JsonObject> {
 }
 
 /// The arguments, read as the schema says; a missing, mistyped or unknown member is `invalid`.
+// The refusal is the tool's own answer: it is made once and returned at once.
+#[allow(clippy::result_large_err)]
 fn parse(args: JsonObject) -> Result<CollectArgs, CallToolResult> {
     serde_json::from_value(Value::Object(args)).map_err(|_| {
         // the parser's own message quotes the value it could not read, which may be the key

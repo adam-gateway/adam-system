@@ -1268,6 +1268,7 @@ mod interleaved {
     }
 
     #[derive(Debug, Clone)]
+    #[allow(clippy::large_enum_variant)]
     enum Item {
         Log(Event),
         Live(LiveText),
