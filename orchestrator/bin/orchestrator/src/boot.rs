@@ -822,6 +822,11 @@ fn app_config_of(
     )]
     let mut app_config = cfg.app_config();
     app_config.links = links;
+    // What each account of several members allows of links to its chats (ADR 0152), in every role: whatever reads a thread's
+    // share says what it is served at.
+    app_config.account_sharing = Some(orch_app::AccountSharingSettings::new(
+        orch_store_postgres::PgAccountSharing::from_pool(store.pool().clone()),
+    ));
     // The API keys a person may make (ADR 0083, `ApiKeyCreate`): kept as digests in the thread store's own
     // pool. Every role: a schedule made with a key reads it at each firing, and a firing that finds no store
     // of keys takes the key for revoked. The permission `apikey.create`, which no role holds by default, is

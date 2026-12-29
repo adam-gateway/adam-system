@@ -181,6 +181,8 @@ fn check(stamp: &EdgeCredentials<'_>, keys: bool, accounts: bool) -> Result<Prin
         })?,
     };
     let edge_key = key(stamp, keys)?;
+    // Read closed: a role this service does not know, an unreadable one and none are a plain member's.
+    let manages_account = for_an_account && matches!(stamp.account_role, Some("owner" | "admin"));
     Ok(Principal {
         roles: roles.into_iter().collect(),
         subject: Some(sub.to_owned()),
@@ -196,6 +198,7 @@ fn check(stamp: &EdgeCredentials<'_>, keys: bool, accounts: bool) -> Result<Prin
         }),
         key_id: None,
         edge_key,
+        manages_account,
         expires_at: for_an_account
             .then(|| Timestamp::now().saturating_add(MEMBER_FOR).ok())
             .flatten(),
@@ -395,6 +398,27 @@ mod tests {
         assert_eq!(member.subject.as_deref(), Some("4F2A-Sub"));
         let left = member.expires_at.unwrap().duration_since(Timestamp::now());
         assert!(left > SignedDuration::from_secs(50) && left <= MEMBER_FOR);
+
+        assert!(!member.manages_account, "no role is a plain member's");
+        for (role, manages) in [
+            ("owner", true),
+            ("admin", true),
+            ("billing", false),
+            ("member", false),
+            ("Owner", false),
+            ("owner,admin", false),
+            ("", false),
+        ] {
+            let stamped = |account_id| EdgeCredentials {
+                account_id,
+                account_role: Some(role),
+                ..stamp("4f2a")
+            };
+            let there = run(stamped(Some("team-1"))).await.unwrap();
+            assert_eq!(there.manages_account, manages, "{role:?}");
+            // a role says nothing of one's own account
+            assert!(!run(stamped(None)).await.unwrap().manages_account);
+        }
 
         // one's own account is as it was
         let own = run(stamp("s")).await.unwrap();

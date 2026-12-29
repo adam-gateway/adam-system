@@ -218,10 +218,7 @@ pub async fn threads_page<P: Ports>(
         .await?;
     // The owner's own list says which of their threads are shared and at what: the sidebar shows
     // it. The link is not in a list, only in the thread itself.
-    Ok(threads
-        .iter()
-        .map(|thread| thread_view(app, thread, false))
-        .collect())
+    Ok(threads_json(app, &threads).await)
 }
 
 #[derive(Deserialize)]
@@ -252,12 +249,7 @@ pub(crate) async fn list_hook_threads<P: Ports>(
         .app
         .list_hook_threads(&principal, before, u32::try_from(limit).unwrap_or(50))
         .await?;
-    Ok(Json(
-        threads
-            .iter()
-            .map(|thread| thread_json(&state, thread, false))
-            .collect(),
-    ))
+    Ok(Json(threads_json(&state.app, &threads).await))
 }
 
 #[derive(Deserialize)]
@@ -309,11 +301,7 @@ pub(crate) async fn list_thread_changes<P: Ports>(
         )
         .await?;
     Ok(Json(ThreadChangesView {
-        changed: page
-            .changed
-            .iter()
-            .map(|thread| thread_json(&state, thread, false))
-            .collect(),
+        changed: threads_json(&state.app, &page.changed).await,
         removed: page.removed,
         aged: page.aged,
         cursor: page.cursor.to_string(),
@@ -362,26 +350,48 @@ pub(crate) async fn check_removed_threads<P: Ports>(
 /// The thread as the contract's `Thread`, with the `share` of its owner's view when it is shared
 /// (ADR 0040): what it is stored as, what is served now and, when `with_url`, the link. Only the
 /// owner ever gets the link, and these routes are the owner's.
-pub(crate) fn thread_json<P: Ports>(
+pub(crate) async fn thread_json<P: Ports>(
     state: &ApiState<P>,
     thread: &ThreadRecord,
     with_url: bool,
 ) -> serde_json::Value {
-    thread_view(&state.app, thread, with_url)
+    let caps = state.app.sharing_caps([thread]).await;
+    thread_view(&state.app, thread, &caps, with_url)
 }
 
-/// [`thread_json`] for a surface that has no [`ApiState`]. Call it for the thread's owner only: `with_url` adds
-/// the link of a shared thread.
+/// Each of `threads` as [`thread_json`] gives it, without the link: a list never has one.
+pub(crate) async fn threads_json<P: Ports>(
+    app: &App<P>,
+    threads: &[ThreadRecord],
+) -> Vec<serde_json::Value> {
+    let caps = app.sharing_caps(threads).await;
+    threads
+        .iter()
+        .map(|thread| thread_view(app, thread, &caps, false))
+        .collect()
+}
+
+/// [`thread_json`] for a surface that has no [`ApiState`], with the caps of [`App::sharing_caps`]. Call it for the thread's
+/// owner only: `with_url` adds the link of a shared thread.
 pub fn thread_view<P: Ports>(
     app: &App<P>,
     thread: &ThreadRecord,
+    caps: &orch_app::SharingCaps,
     with_url: bool,
 ) -> serde_json::Value {
     let mut value = serde_json::to_value(thread).unwrap_or(serde_json::Value::Null);
-    if let (Some(view), Some(object)) = (app.share_view(thread), value.as_object_mut()) {
+    if let (Some(view), Some(object)) = (app.share_view(thread, caps), value.as_object_mut()) {
+        let stored = view.visibility.visibility();
         let mut share = serde_json::Map::new();
-        share.insert("visibility".to_owned(), view.visibility.as_str().into());
-        share.insert("effective".to_owned(), view.effective.as_str().into());
+        // `visibility` and `effective` are for a client that knows no `members`; `audience` and `servedTo` say it all.
+        for (member, value) in [
+            ("visibility", stored.without_members()),
+            ("effective", view.effective.without_members()),
+            ("audience", stored),
+            ("servedTo", view.effective),
+        ] {
+            share.insert(member.to_owned(), value.as_str().into());
+        }
         if with_url && let Some(url) = view.url {
             share.insert("url".to_owned(), url.into());
         }
@@ -400,7 +410,7 @@ pub(crate) async fn get_thread<P: Ports>(
         .get_thread(&principal, parse_thread_id(&id)?)
         .await?;
     let shared = thread.share.is_some();
-    let mut body = thread_json(&state, &thread, true);
+    let mut body = thread_json(&state, &thread, true).await;
     // a team thread opened cold says its roster: the log's fold, as the stream's `vymalo.team` does
     if let Some(roster) = crate::team_members::of_thread(&state, thread.id).await?
         && let Some(object) = body.as_object_mut()
@@ -443,15 +453,17 @@ pub(crate) async fn open_main_thread<P: Ports>(
     } else {
         StatusCode::OK
     };
-    Ok((status, Json(thread_json(&state, &thread, true))).into_response())
+    Ok((status, Json(thread_json(&state, &thread, true).await)).into_response())
 }
 
 /// What the owner is told of a share: `PUT`, `POST …/rotate`.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ShareResponse {
-    visibility: ShareLevel,
+    visibility: Visibility,
     effective: Visibility,
+    audience: ShareLevel,
+    served_to: Visibility,
     #[serde(skip_serializing_if = "Option::is_none")]
     url: Option<String>,
     shared_at: Timestamp,
@@ -459,8 +471,10 @@ pub(crate) struct ShareResponse {
 
 fn share_response(view: orch_app::ShareView) -> Response {
     let mut response = Json(ShareResponse {
-        visibility: view.visibility,
-        effective: view.effective,
+        visibility: view.visibility.visibility().without_members(),
+        effective: view.effective.without_members(),
+        audience: view.visibility,
+        served_to: view.effective,
         url: view.url,
         shared_at: view.shared_at,
     })
@@ -472,7 +486,8 @@ fn share_response(view: orch_app::ShareView) -> Response {
     response
 }
 
-/// `PUT /api/threads/{threadId}/share` with `{"visibility": "internal" | "public"}`: shares the
+/// `PUT /api/threads/{threadId}/share` with `{"visibility": "internal" | "public"}`, and `"audience": "members"` beside
+/// `internal` for the members of the thread's account alone (ADR 0152): shares the
 /// thread, widens or narrows its share (see [`orch_app::App::share_thread`]). 200 with what the
 /// owner is told, link included; the same visibility as the thread has is the current link and
 /// writes nothing. 400 for a body that is not exactly that, `private` included (stop sharing with
@@ -485,12 +500,14 @@ pub(crate) async fn put_share<P: Ports>(
     ApiJson(body): ApiJson<serde_json::Map<String, serde_json::Value>>,
 ) -> ApiResult<Response> {
     let id = parse_thread_id(&id)?;
-    let mut visibility = None;
+    let (mut visibility, mut audience) = (None, None);
     for (member, value) in body {
         match (member.as_str(), value) {
             ("visibility", serde_json::Value::String(text)) => visibility = Some(text),
-            ("visibility", _) => {
-                return Err(Problem::bad_request("`visibility` must be a string").into());
+            ("audience", serde_json::Value::String(text)) => audience = Some(text),
+            ("audience", serde_json::Value::Null) => {}
+            ("visibility" | "audience", _) => {
+                return Err(Problem::bad_request(format!("`{member}` must be a string")).into());
             }
             (other, _) => {
                 return Err(Problem::bad_request(format!("unknown member `{other}`")).into());
@@ -510,6 +527,16 @@ pub(crate) async fn put_share<P: Ports>(
             return Err(Problem::bad_request("`visibility` is `internal` or `public`").into());
         }
         None => return Err(Problem::bad_request("`visibility` is required").into()),
+    };
+    let level = match audience.as_deref().map(ShareLevel::parse) {
+        None => level,
+        Some(Some(said)) if said.visibility().without_members() == level.visibility() => said,
+        Some(_) => {
+            return Err(Problem::bad_request(
+                "`audience` is `members` with `visibility: internal`, or the same as `visibility`",
+            )
+            .into());
+        }
     };
     Ok(share_response(
         state.app.share_thread(&principal, id, level).await?,
@@ -632,7 +659,7 @@ pub(crate) async fn arrange_thread<P: Ports>(
         .into());
     }
     let thread = state.app.arrange_thread(&principal, id, change).await?;
-    Ok(Json(thread_json(&state, &thread, false)))
+    Ok(Json(thread_json(&state, &thread, false).await))
 }
 
 /// `DELETE /api/threads/{threadId}` (`deleteThread`): deletes the caller's thread **and every thread
@@ -1509,9 +1536,12 @@ pub(crate) struct Me {
     roles: Vec<String>,
     permissions: Vec<PermissionView>,
     agents: AgentsView,
-    /// What the deployment lets this person share their threads as (ADR 0040): its cap when their
-    /// roles hold `thread.share`, else `disabled`.
+    /// What this person may share their threads as (ADR 0040): the cap when their
+    /// roles hold `thread.share`, else `disabled`. For a client that knows no `members`.
     sharing: &'static str,
+    /// The same with `members` in it (ADR 0152): what the deployment and the account the person acts for allow, `private`
+    /// for nothing.
+    sharing_audience: Visibility,
     /// The highest access tier the person may pick for a message (ADR 0061): the highest cap of
     /// their roles (`auth.roles.<role>.maxTier`), absent when any of their roles has none. A hint
     /// for the screen, never a check.
@@ -1546,6 +1576,7 @@ pub(crate) async fn me<P: Ports>(
     Extension(principal): Extension<Principal>,
 ) -> Response {
     let access = state.app.access(&principal);
+    let cap = state.app.sharing_mode_for(&principal).await.cap();
     let me = Me {
         user: principal.user.to_string(),
         email: principal.email.clone(),
@@ -1563,7 +1594,8 @@ pub(crate) async fn me<P: Ports>(
             read: access.agents(Permission::AgentRead).patterns(),
             invoke: access.agents(Permission::AgentInvoke).patterns(),
         },
-        sharing: state.app.sharing_mode_for(&principal).as_str(),
+        sharing: orch_app::SharingMode::of(cap.without_members()).as_str(),
+        sharing_audience: cap,
         max_tier: access.max_tier().map(orch_core::AccessTier::as_str),
         max_network_tier: access
             .max_network_tier()

@@ -13,4 +13,5 @@ Retention, the usage ledger and sharing by link.
 - [usage: how a price is written](data/usage-prices.md)
 - [Every key: sharing](data/sharing.md)
 - [Every key: sharing secrets and public options](data/sharing-secrets.md)
+- [sharing: accounts of several members](data/sharing-accounts.md)
 - [sharing: rate limits and notes](data/sharing-limits.md)

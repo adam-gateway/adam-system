@@ -126,8 +126,9 @@ pub async fn read_page<P: Ports>(
         after = last.seq;
         events.extend(read.into_iter().filter(|e| e.seq <= page.end));
     }
+    let caps = app.sharing_caps([&thread]).await;
     Ok(ThreadPage {
-        thread: orch_api::thread_view(app, &thread, false),
+        thread: orch_api::thread_view(app, &thread, &caps, false),
         messages: searched_messages(&events)
             .into_iter()
             .map(message)

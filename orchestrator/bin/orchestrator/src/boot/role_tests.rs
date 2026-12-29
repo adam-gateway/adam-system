@@ -130,6 +130,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             limits,
             person_roles,
             api_keys,
+            account_sharing,
             // a scheduled run's thread starts with the memory switch its person's grants give it
             memory,
             // what an account erase clears when a section is off
@@ -185,6 +186,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             ("limits", limits.is_some()),
             ("auth.jwt.rolesClaim", person_roles.is_some()),
             ("API keys", api_keys.is_some()),
+            ("what accounts allow of links", account_sharing.is_some()),
             ("erase stores", erase_stores.is_some()),
             ("memory", memory.is_some()),
         ]

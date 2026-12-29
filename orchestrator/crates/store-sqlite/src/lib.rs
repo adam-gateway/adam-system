@@ -71,6 +71,7 @@
 #![forbid(unsafe_code)]
 
 mod account_links;
+mod account_sharing;
 mod agent_copies;
 mod answer_ratings;
 mod api_keys;

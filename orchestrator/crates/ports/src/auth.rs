@@ -74,6 +74,9 @@ pub struct EdgeCredentials<'a> {
     pub api_key: Option<&'a str>,
     /// `x-edge-scope`: that key's scopes, separated by spaces.
     pub scope: Option<&'a str>,
+    /// `x-edge-account-role`: what the person is in the account of `x-account-id` (`owner`, `admin`, `billing`,
+    /// `member`), when that is not their own (ADR 0152).
+    pub account_role: Option<&'a str>,
 }
 
 impl EdgeCredentials<'_> {
@@ -87,6 +90,7 @@ impl EdgeCredentials<'_> {
             || self.roles.is_some()
             || self.api_key.is_some()
             || self.scope.is_some()
+            || self.account_role.is_some()
     }
 }
 
@@ -236,6 +240,11 @@ pub struct Principal {
     /// `key_scopes` are set as well. `None` is every other credential, an API key of this service's own included.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub edge_key: Option<orch_core::EdgeKey>,
+    /// Whether the person manages the account they act for (ADR 0152): its owner or one of its admins. Set **only** by the
+    /// edge-stamp authenticator, and only with a [`user`](Principal::user) that is the key of a member. `false` is
+    /// every other credential, and a stamp that names no role or one this service does not know.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub manages_account: bool,
 }
 
 impl Principal {
@@ -254,6 +263,7 @@ impl Principal {
             key_scopes: None,
             key_id: None,
             edge_key: None,
+            manages_account: false,
         }
     }
 }

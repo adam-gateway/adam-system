@@ -67,6 +67,10 @@ pub use app::{
     MAX_KEEP_DAYS, MIN_PSEUDONYM_KEY_BYTES,
 };
 pub use app::{
+    AccountSharingRefusal, AccountSharingSettings, AccountSharingStore, AccountSharingView,
+    SharingCaps,
+};
+pub use app::{
     AddressVault, Delivering, DeviceRefusal, DeviceRegistration, DeviceSettings,
     DeviceSubscription, NotificationsPublic, PushDelivery, SealedByStore, VaultError,
     address_digest,

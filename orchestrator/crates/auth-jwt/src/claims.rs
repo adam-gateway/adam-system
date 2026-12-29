@@ -115,6 +115,7 @@ pub(crate) fn principal(
         key_scopes: None,
         key_id: None,
         edge_key: None,
+        manages_account: false,
         user: UserId::new(user_id),
         email: text(claims, EMAIL).map(str::to_owned),
         name: text(claims, NAME).map(str::to_owned),

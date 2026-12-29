@@ -5,6 +5,9 @@
 //! link's MAC is made under ([`ShareKeys`]), and what a public reader may see beyond the default
 //! ([`PublicView`]). It cannot be built wrong: a cap above `disabled` has keys.
 //!
+//! An account of several members has a cap of its own (ADR 0152), in the same [`SharingMode`]: the narrower of the two
+//! counts.
+//!
 //! Nothing here reads the store or the clock.
 
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -14,13 +17,15 @@ use orch_core::{ShareLevel, Timestamp, Visibility};
 
 use crate::share_link::ShareKeys;
 
-/// The cap `sharing.mode` puts on every thread's visibility: what the deployment allows. Ordered
-/// like [`Visibility`]: `disabled < internal < public`.
+/// The cap on a thread's visibility: `sharing.mode` is what the deployment allows, and an account of several members has
+/// its own. Ordered like [`Visibility`]: `disabled < members < internal < public`.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum SharingMode {
     /// No thread is served through a link, and none can be shared; a link can still be taken down.
     #[default]
     Disabled,
+    /// The members of the thread's account with the link. An account's cap, never a deployment's.
+    Members,
     /// Signed-in people with the link.
     Internal,
     /// Anybody with the link.
@@ -32,6 +37,7 @@ impl SharingMode {
     pub const fn as_str(self) -> &'static str {
         match self {
             SharingMode::Disabled => "disabled",
+            SharingMode::Members => "members",
             SharingMode::Internal => "internal",
             SharingMode::Public => "public",
         }
@@ -41,6 +47,7 @@ impl SharingMode {
     pub fn parse(name: &str) -> Option<SharingMode> {
         [
             SharingMode::Disabled,
+            SharingMode::Members,
             SharingMode::Internal,
             SharingMode::Public,
         ]
@@ -52,8 +59,19 @@ impl SharingMode {
     pub const fn cap(self) -> Visibility {
         match self {
             SharingMode::Disabled => Visibility::Private,
+            SharingMode::Members => Visibility::Members,
             SharingMode::Internal => Visibility::Internal,
             SharingMode::Public => Visibility::Public,
+        }
+    }
+
+    /// The mode whose [`cap`](Self::cap) is `widest`.
+    pub const fn of(widest: Visibility) -> Self {
+        match widest {
+            Visibility::Private => SharingMode::Disabled,
+            Visibility::Members => SharingMode::Members,
+            Visibility::Internal => SharingMode::Internal,
+            Visibility::Public => SharingMode::Public,
         }
     }
 
@@ -266,6 +284,7 @@ impl ShareAction {
 #[derive(Debug, Default)]
 pub(crate) struct SharingCounters {
     changes: [AtomicU64; 5],
+    reads_members: AtomicU64,
     reads_internal: AtomicU64,
     reads_public: AtomicU64,
 }
@@ -277,6 +296,7 @@ impl SharingCounters {
 
     pub(crate) fn read(&self, effective: Visibility) {
         match effective {
+            Visibility::Members => self.reads_members.fetch_add(1, Ordering::Relaxed),
             Visibility::Internal => self.reads_internal.fetch_add(1, Ordering::Relaxed),
             Visibility::Public => self.reads_public.fetch_add(1, Ordering::Relaxed),
             // A read is never served at `private`: there is nothing to count.
@@ -287,6 +307,7 @@ impl SharingCounters {
     pub(crate) fn snapshot(&self) -> SharingStats {
         SharingStats {
             changes: ShareAction::ALL.map(|a| (a, self.changes[a.index()].load(Ordering::Relaxed))),
+            reads_members: self.reads_members.load(Ordering::Relaxed),
             reads_internal: self.reads_internal.load(Ordering::Relaxed),
             reads_public: self.reads_public.load(Ordering::Relaxed),
         }
@@ -300,6 +321,8 @@ impl SharingCounters {
 pub struct SharingStats {
     /// `share_changes_total`, by action.
     pub changes: [(ShareAction, u64); 5],
+    /// `shared_reads_total{visibility="members"}`.
+    pub reads_members: u64,
     /// `shared_reads_total{visibility="internal"}`.
     pub reads_internal: u64,
     /// `shared_reads_total{visibility="public"}`.

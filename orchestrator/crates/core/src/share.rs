@@ -1,8 +1,8 @@
 //! Sharing a thread by a revocable link (ADR 0040): who may read it besides its owner, and the
 //! two events that say so.
 //!
-//! A thread has a [`Visibility`], `private` (every thread starts so, a fork too), `internal` or
-//! `public`. What is shared is a [`ShareLevel`], the two that are not private: a share is a level
+//! A thread has a [`Visibility`], `private` (every thread starts so, a fork too), `members` (the members
+//! of the account it is of, ADR 0152), `internal` or `public`. What is shared is a [`ShareLevel`], those that are not private: a share is a level
 //! and a nonce, the nonce being the capability the link is built on. The log keeps the audit trail
 //! (`thread_shared` with the digest of the nonce, `thread_unshared`) and **never the nonce**: the
 //! export carries the log, and the log must not hold a working capability. The thread's row keeps
@@ -20,10 +20,13 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::{AccountMember, UserId};
+
 /// Bytes of a share's nonce.
 pub const NONCE_LEN: usize = 16;
 
-/// Who may read a thread besides its owner. Ordered by how wide: `Private < Internal < Public`.
+/// Who may read a thread besides its owner. Ordered by how wide:
+/// `Private < Members < Internal < Public`.
 #[derive(
     Debug, Clone, Copy, Default, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize,
 )]
@@ -32,6 +35,8 @@ pub enum Visibility {
     /// Nobody: the thread is its owner's.
     #[default]
     Private,
+    /// A member of the account the thread is of, who acts for it and has the link (ADR 0152).
+    Members,
     /// A person who is signed in and has the link.
     Internal,
     /// Anybody who has the link, signed in or not.
@@ -43,6 +48,7 @@ impl Visibility {
     pub const fn as_str(self) -> &'static str {
         match self {
             Visibility::Private => "private",
+            Visibility::Members => "members",
             Visibility::Internal => "internal",
             Visibility::Public => "public",
         }
@@ -52,6 +58,7 @@ impl Visibility {
     pub fn parse(name: &str) -> Option<Visibility> {
         [
             Visibility::Private,
+            Visibility::Members,
             Visibility::Internal,
             Visibility::Public,
         ]
@@ -65,6 +72,27 @@ impl Visibility {
     pub fn capped_by(self, cap: Visibility) -> Visibility {
         self.min(cap)
     }
+
+    /// The name a client built before `members` is told: `internal` for it, the nearest it knows. It says that more people
+    /// may read than do, never fewer.
+    #[must_use]
+    pub const fn without_members(self) -> Visibility {
+        match self {
+            Visibility::Members => Visibility::Internal,
+            other => other,
+        }
+    }
+
+    /// Whether a thread of `owner` served at this visibility is read by `reader`, who is signed in and has its link.
+    /// `members` is for who acts for the account the thread is of: a person's own thread has no such account, so nobody.
+    pub fn lets_in(self, owner: &UserId, reader: &UserId) -> bool {
+        match self {
+            Visibility::Private => false,
+            Visibility::Members => AccountMember::account_of(owner)
+                .is_some_and(|account| AccountMember::account_of(reader) == Some(account)),
+            Visibility::Internal | Visibility::Public => true,
+        }
+    }
 }
 
 impl fmt::Display for Visibility {
@@ -73,11 +101,13 @@ impl fmt::Display for Visibility {
     }
 }
 
-/// What a share lets a reader do: the two visibilities that are not private. Closed (ADR 0004):
+/// What a share lets a reader do: the visibilities that are not private. Closed (ADR 0004):
 /// there is no share that is private, a revocation is [`Input::Unshare`](crate::Input::Unshare).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ShareLevel {
+    /// The members of the thread's account with the link. Only a thread of an account has it.
+    Members,
     /// Signed-in people with the link.
     Internal,
     /// Anybody with the link.
@@ -88,6 +118,7 @@ impl ShareLevel {
     /// The visibility a thread has when it is shared at this level.
     pub const fn visibility(self) -> Visibility {
         match self {
+            ShareLevel::Members => Visibility::Members,
             ShareLevel::Internal => Visibility::Internal,
             ShareLevel::Public => Visibility::Public,
         }
@@ -98,9 +129,10 @@ impl ShareLevel {
         self.visibility().as_str()
     }
 
-    /// The level named `name`, exactly (`internal` or `public`).
+    /// The level named `name`, exactly (`members`, `internal` or `public`).
     pub fn parse(name: &str) -> Option<ShareLevel> {
         match name {
+            "members" => Some(ShareLevel::Members),
             "internal" => Some(ShareLevel::Internal),
             "public" => Some(ShareLevel::Public),
             _ => None,
@@ -188,7 +220,8 @@ mod tests {
 
     #[test]
     fn visibility_is_ordered_by_how_wide_it_is() {
-        assert!(Visibility::Private < Visibility::Internal);
+        assert!(Visibility::Private < Visibility::Members);
+        assert!(Visibility::Members < Visibility::Internal);
         assert!(Visibility::Internal < Visibility::Public);
         assert_eq!(
             Visibility::Public.capped_by(Visibility::Internal),
@@ -209,12 +242,17 @@ mod tests {
     fn names_round_trip_and_nothing_else_parses() {
         for v in [
             Visibility::Private,
+            Visibility::Members,
             Visibility::Internal,
             Visibility::Public,
         ] {
             assert_eq!(Visibility::parse(v.as_str()), Some(v));
         }
-        for l in [ShareLevel::Internal, ShareLevel::Public] {
+        for l in [
+            ShareLevel::Members,
+            ShareLevel::Internal,
+            ShareLevel::Public,
+        ] {
             assert_eq!(ShareLevel::parse(l.as_str()), Some(l));
             assert_eq!(Visibility::from(l).as_str(), l.as_str());
         }
@@ -222,6 +260,32 @@ mod tests {
             assert_eq!(Visibility::parse(bad), None, "{bad:?}");
         }
         assert_eq!(ShareLevel::parse("private"), None);
+    }
+
+    #[test]
+    fn members_lets_in_who_acts_for_the_account_of_the_thread_and_nobody_else() {
+        let of = |account: &str, person: &str| {
+            AccountMember::new(account, &UserId::new(person))
+                .unwrap_or_else(|| panic!("{account} is an account"))
+                .owner()
+        };
+        let own = UserId::new("ana");
+        let anas = of("team-1", "ana");
+        for (visibility, reader, let_in) in [
+            (Visibility::Members, of("team-1", "ben"), true),
+            (Visibility::Members, anas.clone(), true),
+            (Visibility::Members, of("team-2", "ben"), false),
+            (Visibility::Members, UserId::new("ben"), false),
+            (Visibility::Members, own.clone(), false),
+            (Visibility::Internal, UserId::new("ben"), true),
+            (Visibility::Public, UserId::new("ben"), true),
+            (Visibility::Private, of("team-1", "ben"), false),
+        ] {
+            assert_eq!(visibility.lets_in(&anas, &reader), let_in, "{visibility}");
+        }
+        // a person's own thread is of no account
+        assert!(!Visibility::Members.lets_in(&own, &own));
+        assert!(!Visibility::Members.lets_in(&own, &of("team-1", "ana")));
     }
 
     #[test]

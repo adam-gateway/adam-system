@@ -408,6 +408,9 @@ pub async fn search_page<P: Ports>(
             &print,
         )
     });
+    let caps = app
+        .sharing_caps(rows.rows.iter().map(|row| &row.thread))
+        .await;
     let results: Vec<ThreadHit> = rows
         .rows
         .iter()
@@ -450,7 +453,7 @@ pub async fn search_page<P: Ports>(
                 }
             }
             ThreadHit {
-                thread: thread_view(app, &row.thread, false),
+                thread: thread_view(app, &row.thread, &caps, false),
                 rank: row.rank.number(),
                 hits,
                 message_hits: row.message_hits,

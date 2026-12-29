@@ -78,6 +78,7 @@ mod answer_ratings;
 mod answer_reports;
 mod api_keys;
 pub(crate) use api_keys::KeyStanding;
+mod account_sharing;
 mod agent_memory;
 mod blocks;
 mod cloud_agent_sharing;
@@ -116,6 +117,10 @@ mod uploads;
 pub use account::{
     AccountEraseSettings, AccountEraseSettingsError, AccountErased, AccountRefusal, EraseStores,
     MAX_KEEP_DAYS, MIN_PSEUDONYM_KEY_BYTES,
+};
+pub use account_sharing::{
+    AccountSharingRefusal, AccountSharingSettings, AccountSharingStore, AccountSharingView,
+    SharingCaps,
 };
 pub use agent_memory::{AgentMemory, NoteAnswer, NoteCall, NoteFailure};
 pub use answer_reports::{AnswerReportRequest, AnswerReportStats};
@@ -310,6 +315,9 @@ pub struct AppConfig {
     /// configuration). The default is `disabled`: a process that configures nothing shares
     /// nothing.
     pub sharing: SharingSettings,
+    /// What each account of several members allows of links to its chats (ADR 0152). `None`: every account stays at the
+    /// default, its members alone, and nobody can change it.
+    pub account_sharing: Option<AccountSharingSettings>,
     /// What one page of a thread's history may hold (ADR 0059: `server.history` of the
     /// configuration).
     pub history: HistorySettings,
@@ -503,6 +511,7 @@ impl Default for AppConfig {
             tool_servers: Vec::new(),
             asks: AskLimits::default(),
             sharing: SharingSettings::default(),
+            account_sharing: None,
             history: HistorySettings::default(),
             teams: TeamSettings::default(),
             uploads: None,

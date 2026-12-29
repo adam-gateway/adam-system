@@ -403,8 +403,10 @@ pub struct SharedThreadView {
     pub job: Option<JobView>,
     /// The last event's sequence number.
     pub last_seq: i64,
-    /// What the link is served at now: `min(visibility, cap)`, `internal` or `public`.
+    /// What the link is served at now, for a client that knows no `members`: `internal` or `public`.
     pub visibility: Visibility,
+    /// What the link is served at now: `min(visibility, cap)`, `members`, `internal` or `public`.
+    pub audience: Visibility,
     /// Whether the person reading is the thread's owner: the web sends the owner to the thread
     /// itself. Always `false` for a public read, which has no person.
     pub is_owner: bool,
@@ -432,7 +434,8 @@ pub fn reader_thread(
         state: thread.state,
         job: thread.job.view(),
         last_seq: thread.last_seq,
-        visibility: effective,
+        visibility: effective.without_members(),
+        audience: effective,
         is_owner,
         created_at: thread.created_at,
         updated_at: thread.updated_at,
@@ -1028,6 +1031,7 @@ mod tests {
                 "state": "done",
                 "lastSeq": 12,
                 "visibility": "public",
+                "audience": "public",
                 "isOwner": false,
                 "createdAt": "2026-09-21T14:13:20Z",
                 "updatedAt": "2026-09-21T14:15:00Z",
