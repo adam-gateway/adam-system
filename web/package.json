@@ -82,7 +82,7 @@
   "devDependencies": {
     "@axe-core/playwright": "4.13.0",
     "@biomejs/biome": "2.5.14",
-    "@cratestack/cli": "0.26.0",
+    "@cratestack/cli": "0.26.1",
     "@playwright/test": "1.60.0",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/react": "~16.3.3",

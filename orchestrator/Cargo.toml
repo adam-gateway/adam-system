@@ -220,7 +220,7 @@ cratestack-cose = "0.17.2"
 # `default-features = false` plus the default the SDK needs: `orch-sdk` forwards `cbor-field-paths` (field names in decode error
 # details) and `codec-json` (the JSON codec, `JsonCodec`) as its own default-on features, so a browser build can leave them out to
 # shrink its wasm. A crate that needs the JSON codec of the facade says `features = ["codec-json"]` on this entry.
-cratestack = { package = "cratestack-client", version = "=0.26.0", default-features = false, features = ["decimal-rust-decimal"] }
+cratestack = { package = "cratestack-client", version = "=0.26.1", default-features = false, features = ["decimal-rust-decimal"] }
 # Ed25519 for the signed requests to a tool server (`orch-signed-request`, ADR 0080): already in the tree as rustls'
 # crypto provider, so the crate adds no new library.
 aws-lc-rs = "1.18"
