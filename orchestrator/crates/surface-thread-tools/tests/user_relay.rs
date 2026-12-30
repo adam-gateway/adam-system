@@ -292,6 +292,8 @@ struct Upstream {
     before_call: Arc<Cell<Option<Hook>>>,
     /// Every request is answered 403 with no challenge.
     forbid: Arc<std::sync::atomic::AtomicBool>,
+    /// A listing never answers.
+    asleep: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl Upstream {
@@ -310,6 +312,9 @@ impl ToolServerClient for Upstream {
         &self,
         server: &orch_ports::ToolServerEndpoint,
     ) -> Result<Vec<ToolDef>, orch_ports::ToolServerError> {
+        if self.asleep.load(std::sync::atomic::Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
         if self.forbidden() {
             return Err(orch_ports::ToolServerError::Forbidden);
         }
@@ -671,6 +676,7 @@ impl Rig {
             inner: memory.clone(),
             before_call: Arc::default(),
             forbid: Arc::default(),
+            asleep: Arc::default(),
         };
         let mut relay =
             RelayTools::new(Arc::clone(&app), upstream.clone(), [(websearch, endpoint)]).unwrap();
@@ -840,6 +846,15 @@ impl Rig {
                 _ => None,
             })
             .collect()
+    }
+
+    /// Writes the definition again: the same server at a new revision.
+    async fn touch(&self, id: &UserToolServerId) {
+        let now = self.servers.get(&Self::alice(), id).await.unwrap().unwrap();
+        self.servers
+            .replace(&Self::alice(), now.server(), now.revision())
+            .await
+            .unwrap();
     }
 
     async fn state_of(&self, id: &UserToolServerId) -> UserToolServerState {
@@ -1057,16 +1072,24 @@ async fn the_deployments_servers_keep_their_annotations_and_come_first() {
 }
 
 #[tokio::test]
-async fn every_list_takes_a_fresh_lease_and_the_server_sees_each_one() {
+async fn a_listing_is_used_again_until_the_server_changes_and_each_real_one_takes_a_fresh_lease() {
     let r = Rig::start().await;
     let id = r.bearer("Tracker", TRACKER).await;
     let thread = r.working_thread(&[&id]).await;
     let client = r.client(thread).await;
     assert_eq!(r.broker.leases(), 0, "attaching asked nobody");
 
-    client.list_all_tools().await.unwrap();
-    client.list_all_tools().await.unwrap();
-    assert_eq!(r.broker.leases(), 2, "a lease for each list");
+    let first = tool_names(&client).await;
+    assert_eq!(tool_names(&client).await, first);
+    assert_eq!(
+        r.broker.leases(),
+        1,
+        "the second list was kept from the first"
+    );
+    // the definition moved (an edit, a new sign-in): what was kept is of another revision
+    r.touch(&id).await;
+    assert_eq!(tool_names(&client).await, first);
+    assert_eq!(r.broker.leases(), 2, "a lease for each real list");
     let seen = r.seen(TRACKER);
     let bearers: Vec<_> = seen.iter().map(|s| s.bearer.clone().unwrap()).collect();
     assert_eq!(
@@ -1080,6 +1103,33 @@ async fn every_list_takes_a_fresh_lease_and_the_server_sees_each_one() {
             .lent_to()
             .iter()
             .all(|(owner, server)| owner == &Rig::alice() && server == &id)
+    );
+}
+
+#[tokio::test]
+async fn a_server_that_does_not_answer_holds_no_answer_back_for_long_and_is_then_left_alone() {
+    let r = Rig::start().await;
+    let id = r.bearer("Tracker", TRACKER).await;
+    let thread = r.working_thread(&[&id]).await;
+    let client = r.client(thread).await;
+    r.upstream
+        .asleep
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let asked = std::time::Instant::now();
+    let theirs = |names: Vec<String>| names.iter().any(|n| n.starts_with(id.as_str()));
+    assert!(!theirs(tool_names(&client).await));
+    assert!(
+        asked.elapsed() < Duration::from_secs(20),
+        "{:?}",
+        asked.elapsed()
+    );
+    // the next message does not wait for it again
+    let asked = std::time::Instant::now();
+    assert!(!theirs(tool_names(&client).await));
+    assert!(
+        asked.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        asked.elapsed()
     );
 }
 
@@ -2349,6 +2399,86 @@ async fn once_the_owner_loses_the_permission_the_next_message_detaches_the_serve
 }
 
 // ---- the person reads the tools ---------------------------------------------------------------
+
+/// `POST /api/user-tools/call` as Alice.
+async fn call_from_afar(r: &Rig, name: &str, arguments: Value) -> (u16, Value) {
+    let body = json!({"name": name, "arguments": arguments});
+    r.http_json(reqwest::Method::POST, "/api/user-tools/call", Some(body))
+        .await
+}
+
+#[tokio::test]
+async fn an_agent_on_the_persons_computer_is_offered_every_ready_server_and_calls_it_with_no_thread()
+ {
+    let r = Rig::start().await;
+    let tracker = r.bearer("Tracker", TRACKER).await;
+    let _unsigned = r
+        .server(
+            "Notes",
+            NOTES,
+            UserAuth::Bearer,
+            UserToolServerState::NeedsReauth,
+        )
+        .await;
+    r.memory.add(
+        TRACKER,
+        MemoryToolServer::new().with_tool(
+            def("find", Some("Looks with lent-token-1.".to_owned()), None),
+            ToolScript::Echo,
+        ),
+    );
+
+    let (status, body) = r
+        .http_json(reqwest::Method::GET, "/api/user-tools", None)
+        .await;
+    assert_eq!(status, 200, "{body}");
+    let tools = body["tools"].as_array().unwrap();
+    assert_eq!(tools.len(), 1, "the one that is ready: {body}");
+    assert_eq!(tools[0]["name"], format!("{tracker}__find"));
+    assert_eq!(tools[0]["server"], "Tracker");
+    assert!(tools[0]["inputSchema"].is_object(), "{body}");
+    assert!(!body.to_string().contains("lent-token"), "{body}");
+
+    let (status, body) =
+        call_from_afar(&r, &format!("{tracker}__find"), json!({"q": "leak"})).await;
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["isError"], false, "{body}");
+    assert!(body["text"].as_str().unwrap().contains("leak"), "{body}");
+    assert!(!body.to_string().contains("lent-token"), "{body}");
+}
+
+#[tokio::test]
+async fn a_call_from_the_persons_computer_reaches_no_server_that_is_not_ones_own_or_not_ready() {
+    let r = Rig::start().await;
+    let bobs = r
+        .server_for(
+            &UserId::new("bob@example.com"),
+            "Bob's",
+            NOTES,
+            UserAuth::Bearer,
+            UserToolServerState::Connected,
+        )
+        .await;
+    let unsigned = r
+        .server(
+            "Tracker",
+            TRACKER,
+            UserAuth::Bearer,
+            UserToolServerState::NeedsReauth,
+        )
+        .await;
+    for name in [
+        format!("{bobs}__echo"),
+        "websearch__search".to_owned(),
+        "nothing".to_owned(),
+    ] {
+        assert_eq!(call_from_afar(&r, &name, json!({})).await.0, 404, "{name}");
+    }
+    let (status, body) = call_from_afar(&r, &format!("{unsigned}__echo"), json!({})).await;
+    assert_eq!(status, 422, "{body}");
+    assert_eq!(r.broker.leases(), 0);
+    assert!(r.seen(NOTES).is_empty() && r.seen(TRACKER).is_empty());
+}
 
 /// `GET /api/user-tool-servers/{id}/tools` as Alice.
 async fn shown(r: &Rig, id: &str) -> (u16, Value) {

@@ -377,6 +377,12 @@ pub struct Job {
     /// before the field existed has none.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tools: Vec<String>,
+    /// The person's own servers that were settled for this conversation: attached by themselves once, or switched on or off
+    /// by the person. None of them is attached by itself again ([`Input::OfferTools`](crate::Input::OfferTools)), so a
+    /// server that was switched off stays off. Belongs to the conversation, not to a job: a new job keeps it
+    /// ([`Job::next`]). A ledger stored before the field existed has none.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tools_settled: Vec<String>,
     /// The thread's memory switch (ADR 0091): whether the thread's main agent may use the notes of the person, when
     /// the person's grant allows it too. Off by default, and belongs to the conversation, not to a job: a new job keeps
     /// it ([`Job::next`]). A ledger stored before the field existed says off.
@@ -669,6 +675,7 @@ impl Default for Job {
             description: DescriptionLedger::default(),
             suggestions: SuggestionsLedger::default(),
             tools: Vec::new(),
+            tools_settled: Vec::new(),
             memory: false,
             builds: Vec::new(),
             signed_prompt: None,
@@ -774,6 +781,7 @@ impl Job {
             description: self.description,
             suggestions: self.suggestions,
             tools: self.tools.clone(),
+            tools_settled: self.tools_settled.clone(),
             memory: self.memory,
             outside_words: self.outside_words,
             builds: self.builds.clone(),

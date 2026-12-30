@@ -410,6 +410,8 @@ pub(crate) async fn get_thread<P: Ports>(
         .get_thread(&principal, parse_thread_id(&id)?)
         .await?;
     let shared = thread.share.is_some();
+    let mut thread = thread;
+    thread.job.tools = state.app.tools_next(&principal, &thread).await;
     let mut body = thread_json(&state, &thread, true).await;
     // a team thread opened cold says its roster: the log's fold, as the stream's `vymalo.team` does
     if let Some(roster) = crate::team_members::of_thread(&state, thread.id).await?

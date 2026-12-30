@@ -3799,6 +3799,7 @@ fn busy_job() -> Job {
         suggestions: SuggestionsLedger::of(2, true),
         usage: orch_core::UsageLedger::of(42, 3),
         tools: vec!["docs".to_owned(), "websearch".to_owned()],
+        tools_settled: vec!["u-settled000".into()],
         // ADR 0036: the text a job being stopped holds for the next one
         after_stop: Some("do X instead".to_owned()),
         // ADR 0087: and its prompt signature, which survives a restart with the text

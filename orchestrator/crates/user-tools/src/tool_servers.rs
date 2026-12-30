@@ -15,6 +15,10 @@ use orch_core::{AgentId, AttachedServer};
 /// (ADR 0024): an array of server ids.
 pub const THREAD_TOOLS_KEY: &str = "vymalo.tools";
 
+/// The key of a run's `forwardedProps` with the servers the person switched off before the thread it creates exists: an
+/// array of server ids. None of them is attached by itself.
+pub const THREAD_TOOLS_OFF_KEY: &str = "vymalo.toolsOff";
+
 /// What a `defaultFor` list holds to say every agent (`toolServers[].defaultFor: ["*"]`).
 pub const EVERY_AGENT: &str = "*";
 

@@ -169,7 +169,7 @@ pub use orch_schedules::{NewSchedule, NewTask, NewTrigger, TimetableInput};
 pub use orch_user_tools::{
     AddUserToolServer, AuthorizationOutcome, EditUserToolServer, MAX_CALLBACK_CODE_BYTES,
     MAX_USER_SECRET_BYTES, OAuthCallback, OwnReason, OwnServers, OwnToolServer,
-    StartedAuthorization, THREAD_TOOLS_KEY, ToolServerInfo, UserToolRefusal,
+    StartedAuthorization, THREAD_TOOLS_KEY, THREAD_TOOLS_OFF_KEY, ToolServerInfo, UserToolRefusal,
 };
 pub use parts::{PartRequest, THREAD_PARTS_KEY};
 pub use pick::{THREAD_MODEL_KEY, THREAD_REASONING_KEY};

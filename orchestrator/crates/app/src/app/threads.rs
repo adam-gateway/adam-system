@@ -13,6 +13,7 @@ use orch_ports::{
     Admission, Arrangement, Clock, CommitOutcome, IdGen, MainThread, NewThreadRecord, Ports,
     StoreError, ThreadListing, ThreadStore, Topic,
 };
+use orch_user_tools::is_own_server_id;
 use tokio::time::Instant;
 
 use super::agent_memory::switch_memory;
@@ -23,6 +24,9 @@ use super::{
     check_catalog, validate_text,
 };
 use crate::{AppError, GateLayer, Layer, Permission, Requester, Resource};
+
+/// The most servers a person can switch off before a chat begins; the rest of a longer list is not read.
+const MAX_TOOLS_OFF: usize = 256;
 
 /// The hook origin a new thread is made with. A thread a webhook started is a GitHub run and no row of the person's
 /// list: when the request names no origin but its first message carries a webhook's key, the thread gets an unknown
@@ -151,6 +155,7 @@ impl<P: Ports> App<P> {
                 .tool_servers
                 .iter()
                 .filter(|s| s.attached_by_default(&req.target.agent_id))
+                .filter(|s| !inbound.tools_off.contains(&s.id))
                 .map(|s| s.id.clone()),
         );
         // And those the form of a cloud agent names (ADR 0131), as far as there is room for them.
@@ -159,6 +164,9 @@ impl<P: Ports> App<P> {
             .await?;
         let mut all: BTreeSet<String> = wanted.iter().cloned().collect();
         of_agent.retain(|id| {
+            if inbound.tools_off.contains(id) {
+                return false;
+            }
             let fits = all.contains(id) || all.len() < MAX_ATTACHED_SERVERS;
             if fits {
                 all.insert(id.clone());
@@ -210,6 +218,8 @@ impl<P: Ports> App<P> {
         };
         // the wait may have taken seconds: the message is stamped when it is written, after it
         let now = self.ports.clock().now();
+        let scheduled =
+            inbound.origin == orch_core::Origin::Schedule || inbound.agent_firing.is_some();
         // a firing the agent ran already is told, not delegated (an agent's schedule)
         let first = match inbound.agent_firing.take() {
             Some(fired) => fired,
@@ -251,6 +261,14 @@ impl<P: Ports> App<P> {
             other => other,
         };
         let (mut next, mut cmds) = start_thread(gate, &first)?;
+        // what the person switched off before the chat began stays off; the offer below forgets an id that is not theirs
+        next.job.tools_settled = inbound
+            .tools_off
+            .iter()
+            .filter(|id| is_own_server_id(id))
+            .take(MAX_TOOLS_OFF)
+            .cloned()
+            .collect();
         // The team exists in the commit of its first message, so the dispatcher, which reads the
         // log when it takes the message, never sees a team's message as a thread of one agent.
         let anothers = team.as_ref().is_some_and(|formed| {
@@ -281,8 +299,20 @@ impl<P: Ports> App<P> {
                 &Input::SetTools {
                     user: user.clone(),
                     servers: tools,
+                    settled: Vec::new(),
                 },
             )?;
+            next = after;
+            cmds.extend(attach);
+        }
+        // And the person's own, which are on by themselves in their chats. Not in a scheduled run, whose servers are the
+        // ones its owner signed for, nor where somebody else's words are in.
+        if !scheduled
+            && !next.job.outside_words
+            && let Some(offer) = self.own_offer(who, user, &req.target.agent_id).await
+            && let Some(input) = offer.input_for(&next.job)
+        {
+            let (after, attach) = transition(&next, &input)?;
             next = after;
             cmds.extend(attach);
         }

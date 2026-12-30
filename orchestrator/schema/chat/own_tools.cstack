@@ -1,0 +1,36 @@
+part of "../chat.cstack"
+
+/// A tool of one of the person's own servers, as an agent on their computer is offered it (ADR 0046). `name` is
+/// `<server id>__<tool>`, `server` the name the person gave the server. The other words are the server's.
+type OfferedUserTool {
+  name String
+  server String
+  title String?
+  description String?
+  inputSchema Json
+}
+
+type OfferedUserTools {
+  tools OfferedUserTool[]
+}
+
+type CallUserToolRequest {
+  name String
+  arguments Json?
+}
+
+/// `isError` is the server's word, or the relay's for a call that was not made: `text` says why.
+type UserToolResult {
+  text String
+  isError Boolean
+}
+
+// GET /api/user-tools: the tools of the servers that are ready, 16 servers at most. 403 for an API key
+procedure offerUserTools(): OfferedUserTools
+  @allow(auth() != null)
+  @no_share
+
+// POST /api/user-tools/call: 404 for a server that is not the caller's, 422 `tool_server_needs_auth` or
+// `tool_server_unavailable`
+mutation procedure callUserTool(body: CallUserToolRequest): UserToolResult
+  @allow(auth() != null)

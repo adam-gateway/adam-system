@@ -418,6 +418,7 @@ fn row3b_the_next_job_keeps_the_gate_and_the_verification_count_and_clears_the_r
         let before = Snapshot {
             state: s,
             job: Job {
+                tools_settled: Vec::new(),
                 after_stop_network: orch_core::NetworkPin::default(),
                 // somebody else wrote in the conversation: the next job is told so too
                 outside_words: true,

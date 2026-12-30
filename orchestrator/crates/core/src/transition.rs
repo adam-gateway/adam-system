@@ -54,7 +54,7 @@ use crate::team::WrittenEvent;
 use crate::thread::ThreadState;
 use crate::thread_tools::Caller;
 use crate::title::{ThreadTitledData, TitleSource, TitledBy, check_title, speaks};
-use crate::tools::{ToolsData, changes, normalized};
+use crate::tools::{ToolsData, changes, normalized, offered, settle};
 use crate::ui::{UiActionData, UiSurfaceData, check_operation_list};
 use crate::ui_catalog::{UiCatalogData, UiDelivery};
 use crate::usage::{ModelTokens, UsageUpdate, record_relay_call, record_small_job, record_usage};
@@ -616,6 +616,18 @@ pub enum Input {
         user: UserId,
         /// The servers to have attached.
         servers: Vec<String>,
+        /// The person's own servers there were when they chose: what they left off stays off
+        /// ([`Job::tools_settled`](crate::Job::tools_settled)). Empty when no person chose.
+        settled: Vec<String>,
+    },
+    /// The person's own servers that are on by themselves in this conversation (ADR 0046, amended 2026-12-30). Each one
+    /// that is not settled ([`Job::tools_settled`](crate::Job::tools_settled)) is attached, as far as there is room, and
+    /// settled with it. Valid in every state, like [`Input::SetTools`]; the caller decides whose conversation it is.
+    OfferTools {
+        /// Every server the person has: one they deleted is forgotten here.
+        owned: Vec<String>,
+        /// Those of them that work now, in the order they are attached.
+        ready: Vec<String>,
     },
     /// The orchestrator read an agent's live card as it was about to give it work, and says what
     /// the card said (ADR 0053): the build of the agent that works on this thread. Valid in every
@@ -973,6 +985,7 @@ impl Input {
             Input::Suggested { .. } => "suggestions",
             Input::SuggestionsDeclined { .. } => "suggestions declined",
             Input::SetTools { .. } => "set tools",
+            Input::OfferTools { .. } => "offer tools",
             Input::AgentBuild { .. } => "agent build",
             Input::Ask { .. } => "ask",
             Input::AskSent { .. } => "ask sent",
@@ -3181,9 +3194,14 @@ fn decide(
             crate::build::note_build(&mut job.builds, build.recorded_in(job.number));
             Ok((state, vec![]))
         }
-        Input::SetTools { user, servers } => {
+        Input::SetTools {
+            user,
+            servers,
+            settled,
+        } => {
             let wanted = normalized(servers);
             let (attached, detached) = changes(&job.tools, &wanted);
+            settle(&mut job.tools_settled, settled);
             let mut cmds = Vec::new();
             if !attached.is_empty() {
                 cmds.push(append(
@@ -3199,6 +3217,22 @@ fn decide(
             }
             job.tools = wanted;
             Ok((state, cmds))
+        }
+        Input::OfferTools { owned, ready } => {
+            job.tools_settled.retain(|id| owned.contains(id));
+            let fresh = offered(&job.tools, &job.tools_settled, ready);
+            settle(&mut job.tools_settled, &fresh);
+            if fresh.is_empty() {
+                return Ok((state, vec![]));
+            }
+            job.tools = normalized(&[job.tools.as_slice(), &fresh].concat());
+            Ok((
+                state,
+                vec![append(
+                    Actor::system(),
+                    EventBody::ToolsAttached(ToolsData { servers: fresh }),
+                )],
+            ))
         }
         Input::Ask {
             actor,

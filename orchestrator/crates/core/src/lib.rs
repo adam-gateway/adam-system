@@ -364,7 +364,7 @@ pub use title::{
 };
 pub use tools::{
     AttachedServer, MAX_ATTACHED_SERVERS, MAX_SERVER_ID_BYTES, ToolsData, ToolsError, attached_by,
-    check_servers, is_valid_server_id,
+    check_servers, is_valid_server_id, offered,
 };
 pub use transition::{
     Command, EventDraft, Input, TransitionError, may_start_waiting, start_thread, transition,

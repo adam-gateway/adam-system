@@ -1,0 +1,45 @@
+[
+  {
+    "procedure": "offerUserTools",
+    "method": "GET",
+    "path": "/api/user-tools",
+    "status": 200,
+    "answer": {
+      "tools": [
+        {
+          "name": "u-k3v9x2m1qa__find_issue",
+          "server": "Tracker",
+          "title": "Find an issue",
+          "description": "Finds issues by their words.",
+          "inputSchema": {
+            "type": "object",
+            "properties": {
+              "query": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "query"
+            ]
+          }
+        }
+      ]
+    }
+  },
+  {
+    "procedure": "callUserTool",
+    "method": "POST",
+    "path": "/api/user-tools/call",
+    "body": {
+      "name": "u-k3v9x2m1qa__find_issue",
+      "arguments": {
+        "query": "export"
+      }
+    },
+    "status": 200,
+    "answer": {
+      "text": "#7 The export button does nothing",
+      "isError": false
+    }
+  }
+]

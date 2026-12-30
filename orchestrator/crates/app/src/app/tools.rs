@@ -3,11 +3,11 @@
 use std::collections::BTreeSet;
 
 use orch_core::{
-    AgentId, CloudAgentId, Input, MAX_ATTACHED_SERVERS, ThreadId, ThreadRecord, ToolsError, UserId,
-    check_servers,
+    AgentId, Classify, CloudAgentId, Input, Job, MAX_ATTACHED_SERVERS, ProjectThreads, ThreadId,
+    ThreadRecord, ToolsError, UserId, check_servers,
 };
 use orch_ports::{AgentOwner, Ports, ThreadStore};
-use orch_user_tools::{ToolServerInfo, is_own_server_id};
+use orch_user_tools::{OwnServers, OwnToolServer, ToolServerInfo, is_own_server_id};
 
 use super::{App, ApplyOutcome};
 use crate::{AppError, Permission, Requester};
@@ -22,7 +22,137 @@ pub(super) fn is_somebody_elses(agent: &AgentId, person: &UserId) -> bool {
         .is_ok_and(|id| id.owner() != AgentOwner::of(person).as_str())
 }
 
+/// The servers of a person's own that a conversation of theirs is given by itself, as [`Input::OfferTools`] takes them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct OwnOffer {
+    owned: Vec<String>,
+    ready: Vec<String>,
+    /// The chat is of a project nobody else has ever been in. Such a chat is marked as holding other people's words all
+    /// the same, since somebody may join.
+    of_one: bool,
+}
+
+impl OwnOffer {
+    pub(super) fn in_a_chat_of_one(self, of_one: bool) -> Self {
+        Self { of_one, ..self }
+    }
+
+    pub(super) const fn is_of_one(&self) -> bool {
+        self.of_one
+    }
+
+    /// The input that settles the offer in a conversation with `job`; none when it changes nothing.
+    pub(super) fn input_for(&self, job: &Job) -> Option<Input> {
+        (!orch_core::offered(&job.tools, &job.tools_settled, &self.ready).is_empty()).then(|| {
+            Input::OfferTools {
+                owned: self.owned.clone(),
+                ready: self.ready.clone(),
+            }
+        })
+    }
+}
+
 impl<P: Ports> App<P> {
+    /// The person's own servers that are on by themselves in a conversation of `owner` with `agent` (ADR 0046, amended
+    /// 2026-12-30): all that are ready, or, for a Kombi whose form names some of them, those. None where the person is not
+    /// the one who asks (an API key, a project's chat) and none with a cloud agent somebody else made, whose words decide
+    /// what it does with them: there the person switches a server on.
+    ///
+    /// What cannot be read is no offer: a message is never refused for it.
+    pub(super) async fn own_offer(
+        &self,
+        who: &impl Requester,
+        owner: &UserId,
+        agent: &AgentId,
+    ) -> Option<OwnOffer> {
+        if owner != who.user()
+            || self.access(who).is_api_key()
+            || !self.may_add_own(who)
+            || is_somebody_elses(agent, owner)
+        {
+            return None;
+        }
+        let read = async {
+            let OwnServers::Listed(servers) = self.list_own_tool_servers(who).await? else {
+                return Ok(None);
+            };
+            if servers.is_empty() {
+                return Ok(None);
+            }
+            let named = match &self.cfg.cloud_agents {
+                Some(service) => service.tool_servers_of(agent.as_str()).await?,
+                None => BTreeSet::new(),
+            };
+            let picks = servers
+                .iter()
+                .any(|s| named.iter().any(|id| id == s.id().as_str()));
+            let id = |s: &OwnToolServer| s.id().as_str().to_owned();
+            Ok::<_, AppError>(Some(OwnOffer {
+                of_one: false,
+                owned: servers.iter().map(id).collect(),
+                ready: servers
+                    .iter()
+                    .filter(|s| s.reason().is_none())
+                    .map(id)
+                    .filter(|id| !picks || named.contains(id))
+                    .collect(),
+            }))
+        };
+        read.await.unwrap_or_else(|error| {
+            tracing::warn!(
+                class = ?error.class(),
+                "a person's own servers could not be read: none is attached by itself"
+            );
+            None
+        })
+    }
+
+    /// The servers `thread` has when its owner writes next: those attached, and those of their own that are on by
+    /// themselves from that message on. What a screen shows of the thread's tools.
+    pub async fn tools_next(&self, who: &impl Requester, thread: &ThreadRecord) -> Vec<String> {
+        let mut tools = thread.job.tools.clone();
+        let in_project = ProjectThreads::is_key(&thread.owner);
+        let seat = match in_project {
+            true => self.seat_of(who.user(), &thread.owner).await.ok(),
+            false => None,
+        };
+        if in_project
+            && seat
+                .as_ref()
+                .and_then(|seat| seat.own_servers(thread))
+                .as_ref()
+                != Some(who.user())
+        {
+            // attached while the chat was the person's alone, and of no use since others are in it
+            tools.retain(|id| !is_own_server_id(id));
+            return tools;
+        }
+        let by_themselves = match &seat {
+            Some(seat) => seat.is_alone(),
+            None => !in_project && thread.owner == *who.user() && !thread.has_outside_words(),
+        };
+        if thread.child_of.is_none()
+            && by_themselves
+            && let Some(offer) = self
+                .own_offer(who, who.user(), &thread.target.agent_id)
+                .await
+        {
+            tools.extend(orch_core::offered(
+                &tools,
+                &thread.job.tools_settled,
+                &offer.ready,
+            ));
+            tools.sort();
+        }
+        tools
+    }
+
+    /// Whether `agent` is a cloud agent somebody else made that does not lead `thread`: one that was asked, or a member of
+    /// its team. The servers of the thread's owner are not for it, whoever attached them.
+    pub fn works_for_another(&self, thread: &ThreadRecord, agent: &AgentId) -> bool {
+        *agent != thread.target.agent_id && is_somebody_elses(agent, &thread.owner)
+    }
+
     /// The servers a person may attach, in the order the deployment lists them: what
     /// `GET /api/tool-servers` shows. It needs `thread.write`, as attaching does.
     ///
@@ -62,7 +192,15 @@ impl<P: Ports> App<P> {
         servers: Vec<String>,
     ) -> Result<ThreadRecord, AppError> {
         let access = self.access(who);
-        let record = self.writable_thread(&access, id).await?;
+        let (record, seat) = self.writable(&access, id).await?;
+        // in a chat of a project, only the person who alone reads it, and only their own servers
+        let owner = match &seat {
+            None => record.owner.clone(),
+            Some(seat) => seat.own_servers(&record).ok_or(AppError::NotFound)?,
+        };
+        if owner != *who.user() {
+            return Err(AppError::NotFound);
+        }
         // Attaching a server is for the agent that will use it (ADR 0045): a person who may no
         // longer use the thread's agent attaches nothing to it. Taking servers off is not
         // attaching, and a thread's owner can always do it.
@@ -75,18 +213,25 @@ impl<P: Ports> App<P> {
         let wanted = self
             .checked_tools(
                 who,
-                &record.owner,
+                &owner,
                 &record.target.agent_id,
                 &record.job.tools,
                 &servers,
             )
             .await?;
-        if wanted == record.job.tools {
+        // what they left off stays off: each server of their own they have now is settled by this choice
+        let settled: Vec<String> = match self.list_own_tool_servers(who).await? {
+            OwnServers::Listed(own) => own.iter().map(|s| s.id().as_str().to_owned()).collect(),
+            _ => Vec::new(),
+        };
+        let known = |id: &String| record.job.tools_settled.contains(id);
+        if wanted == record.job.tools && settled.iter().all(known) {
             return Ok(record);
         }
         let input = Input::SetTools {
-            user: who.user().clone(),
+            user: seat.map_or_else(|| who.user().clone(), |seat| seat.name()),
             servers: wanted,
+            settled,
         };
         match self.apply(id, input, None, None, None).await? {
             ApplyOutcome::Applied { thread, .. } => Ok(thread),

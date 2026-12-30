@@ -30,6 +30,7 @@
 //!   mock's first link; the log has one `tools_attached` and EXACTLY ONE tool step, the frames say the
 //!   same; the mock was called once, with that query, on the name of the URL, carrying THE TOKEN and
 //!   none of the deployment's header, after a handshake and a listing;
+//! * BY ITSELF. A thread created with no server named has it, attached by the system, and calls it;
 //! * ANOTHER PERSON'S ID. `tool-maker-2` naming that id in a run is refused, nothing is created, and
 //!   the mock was called no more;
 //! * REVOCATION. The same person with a token whose role was taken away: the picker still lists the
@@ -170,6 +171,8 @@ struct Scene<'a> {
     secrets: Secrets,
     /// What the journals of the mocks held, for the search for secrets at the end.
     journals: String,
+    /// The ids of the servers the person added in this run.
+    servers: Vec<String>,
 }
 
 pub(super) fn run(env: &Env, sheet: &mut Sheet) -> Result<i32> {
@@ -221,6 +224,7 @@ fn body(env: &Env, sheet: &mut Sheet, docker: Docker, watch: Watch) -> Result<()
         people,
         secrets: Secrets::new(&env.or("USER_TOKEN_PREFIX", "user-token-"))?,
         journals: String::new(),
+        servers: Vec::new(),
     };
     let me = scene.call("getMe as the person", maker, "getMe", &[], "200")?;
     if !permitted(&me, "tools.user.add")?.0 {
@@ -235,6 +239,7 @@ fn body(env: &Env, sheet: &mut Sheet, docker: Docker, watch: Watch) -> Result<()
     forget_tool_servers(&mut scene.said, &scene.people.maker)?;
     let own = scene.a_server()?;
     let thread = scene.the_call(&own)?;
+    scene.by_itself(&own)?;
     scene.another_person(&own)?;
     scene.revocation(&own, &thread)?;
     scene.the_permission_back(&own, &thread)?;
@@ -316,7 +321,9 @@ impl Scene<'_> {
         let url = format!("http://{host}/mcp");
         let body = tool_server(label, &url, BEARER, Some(secret))?;
         let args = [Arg::Json("body", &body)];
-        self.call(name, maker, "createUserToolServer", &args, "200")
+        let created = self.call(name, maker, "createUserToolServer", &args, "200")?;
+        self.servers.push(field(&created, ".id")?);
+        Ok(created)
     }
 
     /// One message to the chat, with `server` attached by the run or none.
@@ -328,7 +335,22 @@ impl Scene<'_> {
         server: Option<&str>,
     ) -> Result<(String, Reply)> {
         let props = match server {
-            Some(id) => made(&[Arg::Text("id", id)], r#"{"vymalo.tools": [$id]}"#)?,
+            // The person's other servers would be on by themselves: the thread is created with them off.
+            Some(id) => {
+                let others: Vec<String> = self
+                    .servers
+                    .iter()
+                    .filter(|other| *other != id)
+                    .map(|other| format!("\"{other}\""))
+                    .collect();
+                made(
+                    &[
+                        Arg::Text("id", id),
+                        Arg::Json("off", &format!("[{}]", others.join(","))),
+                    ],
+                    r#"{"vymalo.tools": [$id], "vymalo.toolsOff": $off}"#,
+                )?
+            }
             None => "{}".into(),
         };
         let person = who(&self.people);
@@ -793,6 +815,30 @@ impl Scene<'_> {
             "the second model request holds no search result",
         );
         Ok(())
+    }
+
+    /// A thread created with no word of the server has it, attached by the system, and calls it.
+    fn by_itself(&mut self, own: &str) -> Result<()> {
+        self.sheet
+            .say("== by itself: a thread created with no server named");
+        self.reset_journals()?;
+        let thread = uuid()?;
+        let one = self.answered("the message is accepted", maker, &thread, QUESTION, None)?;
+        self.same(
+            "the thread has the server that is ready",
+            &one.attached()?,
+            own,
+        );
+        self.same(
+            "the log has one tools_attached, of the id, by the system",
+            &show(
+                &one.export,
+                &[],
+                r#"[.events[] | select(.kind == "tools_attached") | "\(.data.servers | join(",")) \(.actor.type)"] | join(" | ")"#,
+            )?,
+            &format!("{own} system"),
+        );
+        self.no_calls("the mock was called once", "1")
     }
 
     fn another_person(&mut self, own: &str) -> Result<()> {
@@ -1355,6 +1401,7 @@ mod tests {
             },
             secrets: Secrets::new("user-token-")?,
             journals: String::new(),
+            servers: Vec::new(),
         };
         let request = |role: &str, text: &str| {
             format!(r#"[{{"messages":[{{"role":"{role}","content":"{text}"}}]}}]"#)

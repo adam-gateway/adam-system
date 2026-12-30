@@ -1,6 +1,6 @@
 # Tool servers
 
-[Index](../reference.md).
+[Index](../reference.md). More: [on the person's computer](tool-servers-own.md).
 
 The deployment's tool servers and the person's own.
 

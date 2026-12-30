@@ -677,6 +677,10 @@ pub struct Inbound {
     /// server of the creator's that is not ready is [`UserToolRefusal::NotReady`](crate::UserToolRefusal::NotReady)). Recorded in the same commit as the first message,
     /// after it, so the first delegation already sees them.
     pub tools: Vec<String>,
+    /// The servers the person switched off before the thread the request creates exists (AG-UI
+    /// `forwardedProps["vymalo.toolsOff"]`), by id: none of them is attached by itself, neither one the deployment gives
+    /// every thread nor one of the person's own. An id that names nothing is ignored.
+    pub tools_off: Vec<String>,
     /// The agents the first message mentions (AG-UI `forwardedProps["vymalo.mentions"]`, ADR
     /// 0026), already read by a surface ([`mentions::parse`](crate::mentions::parse)); checked
     /// again here against the text, the registry and the person's roles before anything is
@@ -1008,6 +1012,9 @@ struct Claim<'a> {
     /// 4: with the permission gone a person's servers are not offered, and the relay refuses a call
     /// to a server the thread no longer has).
     detach_own_tools: bool,
+    /// The servers of the person's own that are on by themselves in this conversation: attached in the same commit, before
+    /// the input.
+    offer: Option<tools::OwnOffer>,
     /// A job the person starts is admitted first (ADR 0081, decisions 1 to 4): the person's
     /// unfinished jobs are counted and the commit is made in the same transaction, under their
     /// lock. `None` for an input the system applies (a redelivery, a report, a timer) and for a

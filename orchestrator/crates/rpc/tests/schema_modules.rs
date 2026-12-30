@@ -65,7 +65,7 @@ const PARTS: [(Module, &[&str]); 5] = [
             "key_pledges",
         ],
     ),
-    (Module::Projects, &["projects", "tasks"]),
+    (Module::Projects, &["projects", "tasks", "own_tools"]),
 ];
 
 /// The most procedures one module may hold. A dispatcher's frame is about 6 KiB per procedure at `opt-level = 0`

@@ -102,6 +102,29 @@ impl<P: Ports> App<P> {
         self.check_own_attach(who, owner, id).await
     }
 
+    /// The ids of the person's own servers that are ready, for an agent that runs on a computer of theirs.
+    ///
+    /// # Errors
+    /// [`UserToolRefusal::Off`] while the feature is off; [`AppError::Forbidden`] without `tools.user.add` and for an API
+    /// key, which nobody's servers are lent to; [`AppError::Store`].
+    pub async fn own_servers_ready(
+        &self,
+        who: &impl Requester,
+    ) -> Result<std::collections::BTreeSet<String>, AppError> {
+        let access = self.access(who);
+        if access.is_api_key() || !self.may_add_own(who) {
+            return Err(AppError::missing_permission(Permission::ToolsUserAdd));
+        }
+        match self.list_own_tool_servers(who).await? {
+            OwnServers::Listed(servers) => Ok(servers
+                .iter()
+                .filter(|server| server.reason().is_none())
+                .map(|server| server.id().as_str().to_owned())
+                .collect()),
+            _ => Err(UserToolRefusal::Off.into()),
+        }
+    }
+
     /// Whether `owner` has a server of the id `id` (a fork carries the servers its new owner owns).
     ///
     /// # Errors

@@ -24,6 +24,7 @@ fn set(servers: &[&str]) -> Input {
     Input::SetTools {
         user: user(),
         servers: ids(servers),
+        settled: Vec::new(),
     }
 }
 
