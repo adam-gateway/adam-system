@@ -186,7 +186,7 @@ fn ordinary_text_passes_through_untouched() {
     for text in [
         "npm test",
         "cargo build --release",
-        "git clone git@github.com:vymalo/another-agentic-system.git",
+        "git clone git@github.com:adam-gateway/adam-system.git",
         "ssh://git@github.com/vymalo/x.git",
         "https://example.com/a@b",
         "https://example.com/docs/token-bucket",

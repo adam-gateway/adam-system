@@ -45,7 +45,7 @@ function fixture(t) {
     const body = readFileSync(args[args.indexOf("--body-file") + 1], "utf8");
     assert.match(body, /AI Usage Declaration/);
     assert.match(body, /Verification/);
-    return "https://github.com/vymalo/homebrew-tap/pull/1";
+    return "https://github.com/adam-gateway/homebrew-tap/pull/1";
   };
   return { cwd, remote, git, run, calls, setPr: (value) => { pr = value; }, update: (version) => updateTap({ cwd, base: "main", version, shas, run }), generate: (version) => execFileSync(process.execPath, [writer, cwd, version, ...shas]) };
 }
@@ -63,7 +63,7 @@ test("updates the existing PR and preserves unrelated default-branch changes", (
   f.git("checkout", "main");
   writeFileSync(join(f.cwd, "README.md"), "New upstream instructions\n");
   f.git("add", "."); f.git("commit", "-m", "docs"); f.git("push", "origin", "main");
-  f.setPr([{ url: "https://github.com/vymalo/homebrew-tap/pull/1" }]);
+  f.setPr([{ url: "https://github.com/adam-gateway/homebrew-tap/pull/1" }]);
   assert.equal(f.update("0.5.0"), "updated");
   assert.equal(f.git("show", "origin/bot/another-agentic-desktop:README.md"), "New upstream instructions");
   assert.equal(f.calls.filter((args) => args[1] === "create").length, 1);
@@ -73,7 +73,7 @@ test("rerunning unchanged pending contents reuses the branch and PR", (t) => {
   const f = fixture(t);
   f.update("0.4.1");
   const previous = f.git("rev-parse", "origin/bot/another-agentic-desktop");
-  f.setPr([{ url: "https://github.com/vymalo/homebrew-tap/pull/1" }]);
+  f.setPr([{ url: "https://github.com/adam-gateway/homebrew-tap/pull/1" }]);
   assert.equal(f.update("0.4.1"), "updated");
   assert.equal(f.git("rev-parse", "origin/bot/another-agentic-desktop"), previous);
   assert.equal(f.git("status", "--porcelain"), "");
@@ -122,7 +122,7 @@ test("unknown existing tap version fails closed before touching the bot branch",
 test("a competing remote branch writer is rejected by the explicit push lease", (t) => {
   const f = fixture(t);
   f.update("0.4.1");
-  f.setPr([{ url: "https://github.com/vymalo/homebrew-tap/pull/1" }]);
+  f.setPr([{ url: "https://github.com/adam-gateway/homebrew-tap/pull/1" }]);
   f.calls.length = 0;
   const run = (command, args) => {
     if (command === "git" && args[0] === "push") {

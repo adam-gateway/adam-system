@@ -38,7 +38,7 @@ assert.equal(config["always-update"], true);
 assert.match(config["pull-request-header"], /## 4\. Verification/);
 assert.match(config["pull-request-header"], /## 7\. AI Usage Declaration/);
 assert.match(config["pull-request-header"], /\[x\]/);
-assert.match(config["pull-request-header"], /https:\/\/github\.com\/vymalo\/another-agentic-system\/commits\/main\//);
+assert.match(config["pull-request-header"], /https:\/\/github\.com\/adam-gateway\/adam-system\/commits\/main\//);
 assert.equal(config.packages["."]["include-v-in-tag"], true);
 assert.equal(config.packages["."]["include-component-in-tag"], false);
 assert.equal(
@@ -57,7 +57,7 @@ assert.match(desktopRelease, /gh release upload/);
 assert.match(desktopRelease, /GH_REPO: \$\{\{ github\.repository \}\}/);
 assert.doesNotMatch(desktopRelease, /gh release upload[^\n]*\*/);
 assert.match(desktopRelease, /update-homebrew-tap/);
-assert.match(desktopRelease, /repositories: another-agentic-system,homebrew-tap/);
+assert.match(desktopRelease, /repositories: adam-system,homebrew-tap/);
 assert.match(desktopRelease, /needs: publish/);
 assert.match(desktopRelease, /update-homebrew-tap\.mjs/);
 assert.match(tapUpdate, /--force-with-lease/);

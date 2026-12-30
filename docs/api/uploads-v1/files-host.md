@@ -2,7 +2,7 @@
 
 Part of [security](security.md).
 
-The bucket is reached through the public files host, so what sits in front of RustFS limits what reaches it. The chart's Caddy proxy (`rustfs.ingress`, step 6c; off by default; [the files host](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-files-host-adr-0058)) routes:
+The bucket is reached through the public files host, so what sits in front of RustFS limits what reaches it. The chart's Caddy proxy (`rustfs.ingress`, step 6c; off by default; [the files host](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/deploy/chart/README.md#the-files-host-adr-0058)) routes:
 
 - only `/<bucket>/[<prefix>/]threads/<uuid>/<sha256>`: the path decoded once, not cleaned, and any path with a `%` refused.
 - only `GET`, `HEAD`, `OPTIONS`, and `PUT` only while `artifacts.upload` is on.

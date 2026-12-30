@@ -4,7 +4,7 @@ For agents. The index is [`CLAUDE.md`](../../../CLAUDE.md), which moved its *Ski
 This page is not published: the site builds from `docs/` only.
 
 Skills live in `.agents/skills/` (symlinked into `.claude/skills/`, `.goose/skills/` and `.kiro/skills/`). Most are vendored from
-`addyosmani/agent-skills`, `actionbook/rust-skills`, `leonardomso/rust-skills`, `docker/skills` and `vymalo/another-adam-rs` (the
+`addyosmani/agent-skills`, `actionbook/rust-skills`, `leonardomso/rust-skills`, `docker/skills` and `adam-gateway/adam-rs` (the
 skills its maintainers wrote for consumers: `adam-*`) and pinned in `skills-lock.json` — update them with the skills CLI, never by
 hand-editing their files. Install with `-a claude-code -a goose -a kiro-cli` (a bare `-a claude-code` copies the files into
 `.claude/skills/` instead of symlinking `.agents/skills/`); `skills update -p -y` may report success and change nothing, then diff

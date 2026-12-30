@@ -2,7 +2,7 @@
 
 Part of [questions (v1)](../questions-v1.md).
 
-Adam can run inside the app instead of behind A2A. On the desktop the orchestrator embeds adam's engine through the `embedded` feature of `orch-agent-adam` ([#889](https://github.com/vymalo/another-agentic-system/pull/889)). A phone runs adam later, the same way.
+Adam can run inside the app instead of behind A2A. On the desktop the orchestrator embeds adam's engine through the `embedded` feature of `orch-agent-adam` ([#889](https://github.com/adam-gateway/adam-system/pull/889)). A phone runs adam later, the same way.
 
 There is no A2A hop, so the set and the answer pass as typed values of the crate `adam-questions`, never as data parts. Everything else is the same. The checks and codes are the same. So are the `questions_asked` and `questions_answered` log events. The interrupt to the app carries the set in `metadata["vymalo.questions"]` with the same `responseSchema`. The desktop and phone stepper is the cloud's, drawn from the same values.
 

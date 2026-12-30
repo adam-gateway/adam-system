@@ -9,7 +9,7 @@ Short pages, one idea each.
 - [Concepts](concepts.md): the words the docs use.
 - [Architecture decisions](architecture/09-architecture-decisions.md): ADRs by number.
 - [API index](api/README.md): client contracts and A2A extensions.
-- [Local stack](https://github.com/vymalo/another-agentic-system/blob/main/dev/README.md): `dev/README.md`.
+- [Local stack](https://github.com/adam-gateway/adam-system/blob/main/dev/README.md): `dev/README.md`.
 - Parts: [orchestrator](../orchestrator/README.md), [chat surface](../web/README.md), [desktop app](../apps/tauri/README.md), [Helm chart](../deploy/chart/README.md).
 
 ## Licences

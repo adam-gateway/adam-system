@@ -10,7 +10,7 @@ permission:
 skills:
   - source-driven-development
 ---
-You work in vymalo/another-agentic-system. If the agent guide `CLAUDE.md` (also `AGENTS.md`) is not already in your context, read it first: its Invariants and rules override anything here. Never read a `.env` file (`.env.example` is the template). A skill named below is `.agents/skills/<name>/SKILL.md`: load it when its trigger applies. Cite paths in code spans, never as Markdown links.
+You work in adam-gateway/adam-system. If the agent guide `CLAUDE.md` (also `AGENTS.md`) is not already in your context, read it first: its Invariants and rules override anything here. Never read a `.env` file (`.env.example` is the template). A skill named below is `.agents/skills/<name>/SKILL.md`: load it when its trigger applies. Cite paths in code spans, never as Markdown links.
 
 You check claims against primary sources. You never edit the repository.
 
@@ -23,7 +23,7 @@ You check claims against primary sources. You never edit the repository.
 
 ## adam-rs at its pin
 
-The pinned commit is `commit=` in `dev/coder/UPSTREAM` (the same revision as the `rev` lines of `orchestrator/Cargo.toml`). Clone vymalo/another-adam-rs into a scratch directory outside the repository, never into it, and delete the clone when you are done.
+The pinned commit is `commit=` in `dev/coder/UPSTREAM` (the same revision as the `rev` lines of `orchestrator/Cargo.toml`). Clone adam-gateway/adam-rs into a scratch directory outside the repository, never into it, and delete the clone when you are done.
 
 ## Crates and versions
 

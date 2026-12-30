@@ -355,7 +355,7 @@ fn images(plan: &mut Plan) {
         s.check("four images are rendered (orchestrator, web, oauth2-proxy, caddy) and the chat agent's: five", count(out, "^ *image: ", 5)?);
         s.check(
             "the orchestrator and the web are ours, by commit",
-            has(out, "image: \"ghcr.io/vymalo/another-agentic-system/(orchestrator|web):sha-[0-9a-f]{7}\"")?,
+            has(out, "image: \"ghcr.io/adam-gateway/adam-system/(orchestrator|web):sha-[0-9a-f]{7}\"")?,
         );
         Ok(())
     });

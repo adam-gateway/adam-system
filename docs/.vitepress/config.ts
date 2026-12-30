@@ -12,7 +12,7 @@ import { inDepth } from "./theme/in-depth";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 // The site's base, unless DOCS_BASE says otherwise.
-const DEFAULT_BASE = "/another-agentic-system/";
+const DEFAULT_BASE = "/adam-system/";
 
 // The label of a page in the sidebar: `sidebarTitle` of its front matter if it has one, else its first heading,
 // else the fallback. VitePress 1.6.4 has no key for it (verified 2026-11-27 in vitepress/dist/client/theme-default/
@@ -168,7 +168,7 @@ export function escapeUnknownTags(md: any) {
 // A relative link that leaves docs/ (or names a file of docs/ that is not a page: json, yaml, a page of examples/) is
 // the file on GitHub, not a page of the site; a link to a folder's README.md is that folder's index page. tools/docs-check
 // resolves the links as written, against the repository.
-const REPO = "https://github.com/vymalo/another-agentic-system";
+const REPO = "https://github.com/adam-gateway/adam-system";
 export function repoLinks(md: any) {
   md.core.ruler.push("repo-links", (state: any) => {
     // A page with no relativePath has no relative links; one that has a link to resolve fails.
@@ -224,7 +224,7 @@ export default defineMd3Config({
     ],
     sidebar,
     search: { provider: "local" },
-    socialLinks: [{ icon: "github", link: "https://github.com/vymalo/another-agentic-system" }],
+    socialLinks: [{ icon: "github", link: "https://github.com/adam-gateway/adam-system" }],
   },
   // Heading ids are GitHub's (github-slugger), so a link to #a-heading works on the site and on github.com (STRUCTURE.md). markdown-it-anchor adds -1, -2 to a repeat, as GitHub does.
   markdown: { anchor: { slugify: githubSlug }, headers: { slugify: githubSlug }, toc: { slugify: githubSlug }, config: (md) => { md.use(inDepth); escapeUnknownTags(md); md.use(groupIconMdPlugin); repoLinks(md); }, attrs: { disable: true } },

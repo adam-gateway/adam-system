@@ -194,7 +194,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
             &format!("web.image.digest={REL_DIGEST}"),
         ]),
     );
-    plan.runs("a first-party release version with its digest renders as repository:X.Y.Z@digest", vec![bare("x", "a", &["--set", "orchestrator.image.tag=1.2.3", "--set", &format!("orchestrator.image.digest={REL_DIGEST}"), "--set", "web.image.tag=1.2.3", "--set", &format!("web.image.digest={REL_DIGEST}")])], |r| Ok(r[0].ok && ["orchestrator", "web"].iter().try_fold(true, |all, image| { let line = format!("          image: \"ghcr.io/vymalo/another-agentic-system/{image}:1.2.3@{REL_DIGEST}\""); Ok::<_, anyhow::Error>(all && grep(&["-Fqx"], &line, &r[0].out)?.0) })?));
+    plan.runs("a first-party release version with its digest renders as repository:X.Y.Z@digest", vec![bare("x", "a", &["--set", "orchestrator.image.tag=1.2.3", "--set", &format!("orchestrator.image.digest={REL_DIGEST}"), "--set", "web.image.tag=1.2.3", "--set", &format!("web.image.digest={REL_DIGEST}")])], |r| Ok(r[0].ok && ["orchestrator", "web"].iter().try_fold(true, |all, image| { let line = format!("          image: \"ghcr.io/adam-gateway/adam-system/{image}:1.2.3@{REL_DIGEST}\""); Ok::<_, anyhow::Error>(all && grep(&["-Fqx"], &line, &r[0].out)?.0) })?));
     plan.refuses(
         "refused: the chat agent without a model name",
         spec(&["--set", "chat.model="]),

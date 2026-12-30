@@ -4,9 +4,9 @@ Production runs **fixed versions**. A release `vX.Y.Z` publishes the two images 
 
 | What | Where | Tags |
 |---|---|---|
-| The orchestrator | `ghcr.io/vymalo/another-agentic-system/orchestrator` | `X.Y.Z`, `X.Y` (highest patch); never `latest` |
-| The web | `ghcr.io/vymalo/another-agentic-system/web` | the same |
-| This chart | `oci://ghcr.io/vymalo/another-agentic-system/charts/another-agentic-system` | `X.Y.Z`, both images pinned to `X.Y.Z` **and their digests** |
+| The orchestrator | `ghcr.io/adam-gateway/adam-system/orchestrator` | `X.Y.Z`, `X.Y` (highest patch); never `latest` |
+| The web | `ghcr.io/adam-gateway/adam-system/web` | the same |
+| This chart | `oci://ghcr.io/adam-gateway/adam-system/charts/another-agentic-system` | `X.Y.Z`, both images pinned to `X.Y.Z` **and their digests** |
 
 ![A commit on main builds sha-7, and bump-tag writes it to values.yaml. release-please tags vX.Y.Z. Then release.yml finds the newest commit per image. It waits for that commit's sha-7. It checks the label, copies by digest, signs, and publishes the pinned chart.](releases/flow.svg)
 

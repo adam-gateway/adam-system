@@ -5,7 +5,7 @@
     "version": "v1"
   },
   "x-source": {
-    "repository": "vymalo/another-agentic-platform",
+    "repository": "adam-gateway/adam-platform",
     "file": "docs/api/platform-api-v1.openapi.json",
     "commit": "2389a98e8e02c3dac1edff4ebdb393f611eeebd3",
     "kept": [

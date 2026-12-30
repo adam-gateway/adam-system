@@ -6,7 +6,7 @@
 //! names no tag gets no line at all.
 //!
 //! `cargo xtask dev e2e locale-real` needs the `app` profile, a chat image at or after adam-rs
-//! 945208ef (the `interface_language_turn` of https://github.com/vymalo/another-adam-rs/pull/347) and
+//! 945208ef (the `interface_language_turn` of https://github.com/adam-gateway/adam-rs/pull/347) and
 //! `DEFAULT_LOCALE: en-GB` on the `chat` service of compose.yaml: without either, the card lists
 //! nothing and the first check fails, which is the red proof this scenario was written from. The two
 //! agents are the real folder agents of the stack (`chat`, `researcher`), so the model's own requests
