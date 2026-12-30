@@ -259,10 +259,10 @@ pub fn images_ok(render: &str) -> Result<bool> {
     Ok(true)
 }
 
-/// `ghcr.io/vymalo/another-agentic-system/*:sha-<7 hex>`, or `*:*@sha256:<64 characters>`.
+/// `ghcr.io/adam-gateway/adam-system/*:sha-<7 hex>`, or `*:*@sha256:<64 characters>`.
 fn pinned(image: &str) -> bool {
     let ours = image
-        .strip_prefix("ghcr.io/vymalo/another-agentic-system/")
+        .strip_prefix("ghcr.io/adam-gateway/adam-system/")
         .and_then(|rest| rest.rsplit_once(":sha-"))
         .is_some_and(|(_, sha)| {
             sha.len() == 7 && sha.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f'))
@@ -330,10 +330,10 @@ mod tests {
         let env = "  - name: A_TOKEN\n    value: x\n  - name: B\n    value: y\n  - name: C_KEY\n    valueFrom:\n";
         assert_eq!(literal_secret_env(env), ["A_TOKEN"]);
         assert!(pinned(
-            "ghcr.io/vymalo/another-agentic-system/web:sha-0123abc"
+            "ghcr.io/adam-gateway/adam-system/web:sha-0123abc"
         ));
         assert!(!pinned(
-            "ghcr.io/vymalo/another-agentic-system/web:sha-0123ab"
+            "ghcr.io/adam-gateway/adam-system/web:sha-0123ab"
         ));
         assert!(pinned(&format!("a/b:1@sha256:{}", "0".repeat(64))));
         assert!(!pinned(&format!("a/b@sha256:{}", "0".repeat(64))));

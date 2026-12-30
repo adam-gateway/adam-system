@@ -10,6 +10,6 @@ The only crate that depends on every adapter and the only place that picks imple
 | `SecretStore` | `orch-secrets-pg`, `orch-secrets-openbao` | `secrets.store` (ADR 0046) |
 | `CredentialBroker` | `orch-credential-broker` | `userToolServers.enabled` plus `secrets` |
 
-`Role` and `Host` come from `adam-host` in [adam-rs](https://github.com/vymalo/another-adam-rs), pinned to a full sha in `orchestrator/Cargo.toml` (ADR 0015); a PR bumps it. Without `agent-local` only `adam-host` and `adam-error` enter the tree: `cargo tree -p orchestrator -i adam-runtime` finds nothing.
+`Role` and `Host` come from `adam-host` in [adam-rs](https://github.com/adam-gateway/adam-rs), pinned to a full sha in `orchestrator/Cargo.toml` (ADR 0015); a PR bumps it. Without `agent-local` only `adam-host` and `adam-error` enter the tree: `cargo tree -p orchestrator -i adam-runtime` finds nothing.
 
 `orch-config` validates the file; this binary reads it, the environment and the secret files into its own `Config` ([ADR 0034](../../../../docs/architecture/09-architecture-decisions.md)).

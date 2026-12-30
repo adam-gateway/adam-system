@@ -11,7 +11,7 @@ if (!/^\d+\.\d+\.\d+$/.test(version) || ![macosArm64Sha, macosX64Sha, linuxX64Sh
   throw new Error("version or SHA-256 input is invalid");
 }
 
-const release = `https://github.com/vymalo/another-agentic-system/releases/download/v${version}`;
+const release = `https://github.com/adam-gateway/adam-system/releases/download/v${version}`;
 mkdirSync(join(tapDirectory, "Casks"), { recursive: true });
 mkdirSync(join(tapDirectory, "Formula"), { recursive: true });
 
@@ -32,7 +32,7 @@ writeFileSync(
 
   name "another-agentic"
   desc "Desktop chat for another-agentic-system"
-  homepage "https://github.com/vymalo/another-agentic-system"
+  homepage "https://github.com/adam-gateway/adam-system"
 
   app "another-agentic.app"
 end
@@ -43,7 +43,7 @@ writeFileSync(
   join(tapDirectory, "Formula", "another-agentic.rb"),
   `class AnotherAgentic < Formula
   desc "Desktop chat for another-agentic-system"
-  homepage "https://github.com/vymalo/another-agentic-system"
+  homepage "https://github.com/adam-gateway/adam-system"
   depends_on :linux
   on_intel do
     url "${release}/another-agentic_${version}_linux_x64.AppImage", using: :nounzip

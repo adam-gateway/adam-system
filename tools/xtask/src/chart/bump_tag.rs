@@ -122,18 +122,18 @@ mod tests {
 host: \"\"
 orchestrator:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/orchestrator
+    repository: ghcr.io/adam-gateway/adam-system/orchestrator
     tag: sha-1111111 # bumped by CI
     pullPolicy: IfNotPresent
   surfaces: [agui]
 web:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/web
+    repository: ghcr.io/adam-gateway/adam-system/web
     tag: sha-2222222
   replicas: 1
 webSearch:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/searxng-mcp
+    repository: ghcr.io/adam-gateway/adam-system/searxng-mcp
     tag: sha-4444444
 chat:
   image:

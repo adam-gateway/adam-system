@@ -4,7 +4,7 @@ name: Search MCP
 # 2026-10-04: Brave as our own pod, Context7 hosted, keys held by the orchestrator).
 #
 # check: `node --check` and the server's own tests (`node --test`; compose.yml runs them too, on every change under dev/).
-# image: builds ghcr.io/vymalo/another-agentic-system/searxng-mcp (pull requests: build only, to prove the Dockerfile; main:
+# image: builds ghcr.io/adam-gateway/adam-system/searxng-mcp (pull requests: build only, to prove the Dockerfile; main:
 #        build and push `sha-<7>` and `latest`), and before anything is pushed runs it: uid 1000, /healthz answers, /mcp
 #        refuses a call with no bearer token or a wrong one and lists its two tools with the right one.
 # bump:  on main, after the image is pushed, sets `webSearch.image.tag` in deploy/chart/values.yaml, as orchestrator.yml and
@@ -36,7 +36,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  IMAGE: ghcr.io/vymalo/another-agentic-system/searxng-mcp
+  IMAGE: ghcr.io/adam-gateway/adam-system/searxng-mcp
 
 jobs:
   check:

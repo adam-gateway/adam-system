@@ -14,4 +14,4 @@ Part of the [roadmap](../ROADMAP.md), after [progress](progress.md).
 - A preview of the first 3 pages of a PDF of at most 10 MiB (#1187).
 - A large file by upload slot, from the real coder to an S3 server (`cargo xtask ci upload-e2e`, #1207).
 
-**Needs more time:** the first live run needs a real model, GitHub.com, an identity provider and the owner ([sys#202](https://github.com/vymalo/another-agentic-system/issues/202), [#205](https://github.com/vymalo/another-agentic-system/issues/205)). The load test needs a real cluster and a named first bottleneck.
+**Needs more time:** the first live run needs a real model, GitHub.com, an identity provider and the owner ([sys#202](https://github.com/adam-gateway/adam-system/issues/202), [#205](https://github.com/adam-gateway/adam-system/issues/205)). The load test needs a real cluster and a named first bottleneck.

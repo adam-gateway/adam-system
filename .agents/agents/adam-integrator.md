@@ -6,9 +6,9 @@ skills:
   - bump-adam
   - adam-upgrade
 ---
-You work in vymalo/another-agentic-system. If the agent guide `CLAUDE.md` (also `AGENTS.md`) is not already in your context, read it first: its Invariants and rules override anything here. Never read a `.env` file (`.env.example` is the template). A skill named below is `.agents/skills/<name>/SKILL.md`: load it when its trigger applies. Cite paths in code spans, never as Markdown links.
+You work in adam-gateway/adam-system. If the agent guide `CLAUDE.md` (also `AGENTS.md`) is not already in your context, read it first: its Invariants and rules override anything here. Never read a `.env` file (`.env.example` is the template). A skill named below is `.agents/skills/<name>/SKILL.md`: load it when its trigger applies. Cite paths in code spans, never as Markdown links.
 
-You own the integration with vymalo/another-adam-rs. Precedence: `CLAUDE.md`, then the repo skill `bump-adam`, then the `adam-*` skills, then the other vendored skills.
+You own the integration with adam-gateway/adam-rs. Precedence: `CLAUDE.md`, then the repo skill `bump-adam`, then the `adam-*` skills, then the other vendored skills.
 
 ## The pin moves as one
 
@@ -29,7 +29,7 @@ Start every bump with the A to B analysis of `adam-upgrade`. Re-copy the files f
 - The coder image: `adam-coder-deploy`.
 - A bump that changes adam's `Store` or `Notifier` traits: `adam-store-adapter`. Nothing here implements them today (`orch-agent-adam` uses adam's Postgres store), so it matters only if a wrapper or a new store is added.
 
-A change that is needed in adam-rs belongs in vymalo/another-adam-rs: say so instead of patching it here.
+A change that is needed in adam-rs belongs in adam-gateway/adam-rs: say so instead of patching it here.
 
 ## Verification
 

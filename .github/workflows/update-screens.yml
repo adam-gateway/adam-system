@@ -92,7 +92,7 @@ jobs:
 
           It solves:
 
-          - Source of truth: https://github.com/vymalo/another-agentic-system/blob/main/web/README.md ("cargo xtask ci screens": the committed set is generated in the image and nowhere else)
+          - Source of truth: https://github.com/adam-gateway/adam-system/blob/main/web/README.md ("cargo xtask ci screens": the committed set is generated in the image and nowhere else)
 
           ---
 

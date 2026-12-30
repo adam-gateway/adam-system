@@ -6,4 +6,4 @@ version: 0.81.0 # x-release-please-version
 appVersion: "0.81.0" # x-release-please-version
 kubeVersion: ">=1.37.0-0"
 sources:
-  - https://github.com/vymalo/another-agentic-system
+  - https://github.com/adam-gateway/adam-system

@@ -1,4 +1,4 @@
-//! `check vendored`: the mocks and the agent folder vendored from vymalo/another-adam-rs under
+//! `check vendored`: the mocks and the agent folder vendored from adam-gateway/adam-rs under
 //! `dev/coder/` have not drifted (ADR 0014, `dev/coder/UPSTREAM`).
 //!
 //!     cargo xtask check vendored
@@ -215,9 +215,9 @@ fn compose_checks(compose: &str, short: &str) -> [(bool, String); 3] {
         (
             others == 0,
             if others == 0 {
-                "compose.yaml names no other image of vymalo/another-adam-rs (the services use *adam-image)".into()
+                "compose.yaml names no other image of adam-gateway/adam-rs (the services use *adam-image)".into()
             } else {
-                "compose.yaml names an image of vymalo/another-adam-rs outside x-adam-image: use *adam-image".into()
+                "compose.yaml names an image of adam-gateway/adam-rs outside x-adam-image: use *adam-image".into()
             },
         ),
         (

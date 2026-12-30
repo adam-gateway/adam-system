@@ -17,6 +17,6 @@ fromAgUiMessages([
 **Proposed change.** Keep an owner-less activity as an assistant message of its own (content: the
 data part). We did not patch it because the web never restores through `fromAgUiMessages`: it
 replays the connect stream through the run aggregator, which keeps every activity
-([`../README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#the-chat-layer)).
+([`../README.md`](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/web/README.md#the-chat-layer)).
 
 Continued: [observed-not-patched-2](observed-not-patched-2.md).

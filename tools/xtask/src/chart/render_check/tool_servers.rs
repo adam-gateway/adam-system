@@ -72,7 +72,7 @@ pub(super) fn plan(plan: &mut Plan, chart: &Chart) {
         |out| {
             has(
                 &doc(out, "Deployment", "another-agentic-websearch"),
-                r#"image: "ghcr.io/vymalo/another-agentic-system/searxng-mcp:sha-abc1234""#,
+                r#"image: "ghcr.io/adam-gateway/adam-system/searxng-mcp:sha-abc1234""#,
             )
         },
     );

@@ -1,6 +1,6 @@
 # Variables over the file
 
-The environment variables of [`orchestrator/bin/orchestrator`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#environment) still work, over the file.
+The environment variables of [`orchestrator/bin/orchestrator`](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/orchestrator/bin/orchestrator/README.md#environment) still work, over the file.
 
 - A flag or variable that is set wins over the file, which wins over the default. The process logs one warning per variable naming the variable and the key, never the value. `ORCH_ROLE`, `ORCH_INSTANCE_ID`, `RUST_LOG` and `HOSTNAME` are logged at info.
 - Each is read with its own parser first (`ORCH_STEPS_RECORD_IO=yes` is `true`; `ORCH_SURFACES` is a comma list). A value that does not parse is an error naming the variable.

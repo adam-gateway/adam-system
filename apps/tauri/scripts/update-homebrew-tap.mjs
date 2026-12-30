@@ -5,7 +5,7 @@ import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const branch = "bot/another-agentic-desktop";
-const repo = "vymalo/homebrew-tap";
+const repo = "adam-gateway/homebrew-tap";
 const files = ["Casks/another-agentic.rb", "Formula/another-agentic.rb"];
 
 export function gitAuthEnvironment(token) {
@@ -78,10 +78,10 @@ export function updateTap({ cwd, base, version, shas, run }) {
   const directory = mkdtempSync(join(tmpdir(), "tap-pr-body-"));
   try {
     const bodyFile = join(directory, "body.md");
-    const release = `https://github.com/vymalo/another-agentic-system/releases/tag/v${version}`;
+    const release = `https://github.com/adam-gateway/adam-system/releases/tag/v${version}`;
     const evidence = process.env.GITHUB_RUN_ID
-      ? `https://github.com/vymalo/another-agentic-system/actions/runs/${process.env.GITHUB_RUN_ID}`
-      : "https://github.com/vymalo/another-agentic-system/actions/workflows/desktop-release.yml";
+      ? `https://github.com/adam-gateway/adam-system/actions/runs/${process.env.GITHUB_RUN_ID}`
+      : "https://github.com/adam-gateway/adam-system/actions/workflows/desktop-release.yml";
     writeFileSync(bodyFile, `## 1. Summary\n\nUpdate another-agentic to ${version} from [the source release](${release}).\n\n## 2. Intent\n\nDistribute the released desktop binaries through Homebrew.\n\n## 3. Scope\n\nmacOS Cask and Linux Formula for arm64 and x64; no Windows or mobile distribution.\n\n## 4. Verification\n\nThe calling [desktop-release workflow](${evidence}) requires all four Homebrew installation smoke jobs to succeed before this update runs. Checksums come from its attached release assets. This script does not itself rebuild or launch the application.\n\n## 5. Screenshots / Evidence\n\n[Release workflow](${evidence}) and [release assets](${release}).\n\n## 6. Risk Assessment\n\nMedium: desktop binaries are unsigned; macOS Gatekeeper may require explicit user approval. Review checksums and architecture mappings before merging.\n\n## 7. AI Usage Declaration\n\n- [x] Generating the release automation implementation and tests\n\nThis update is mechanically generated; no human approval or app-runtime verification is implied.\n\n## 8. Reviewer Focus\n\nVerify version, checksums, architecture mapping, and source release readiness.\n`);
     const options = ["--title", `chore: update another-agentic to ${version}`, "--body-file", bodyFile];
     if (existing.length) {

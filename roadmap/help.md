@@ -16,4 +16,4 @@ Anyone may comment in the issue or pull request; the owner decides.
 4. **Follow the [contributing guide](../CONTRIBUTING.md).** AI-assisted work is welcome and declared in the pull request.
 5. **Report a security problem privately:** [SECURITY.md](../SECURITY.md).
 
-Siblings: [adam-rs](https://github.com/vymalo/another-adam-rs/blob/main/ROADMAP.md), [another-agentic-platform](https://github.com/vymalo/another-agentic-platform/blob/main/ROADMAP.md), [another-agentic-images](https://github.com/vymalo/another-agentic-images/blob/main/ROADMAP.md). ADRs: [arc42 section 9](../docs/architecture/09-architecture-decisions.md).
+Siblings: [adam-rs](https://github.com/adam-gateway/adam-rs/blob/main/ROADMAP.md), [another-agentic-platform](https://github.com/adam-gateway/adam-platform/blob/main/ROADMAP.md), [another-agentic-images](https://github.com/adam-gateway/adam-images/blob/main/ROADMAP.md). ADRs: [arc42 section 9](../docs/architecture/09-architecture-decisions.md).

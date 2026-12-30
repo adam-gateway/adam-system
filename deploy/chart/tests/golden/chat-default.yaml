@@ -1,6 +1,6 @@
 ---
 # Source: another-agentic-system/templates/chat.yaml
-# The chat agent: `adam-agent` (vymalo/another-adam-rs, bin/adam-agent) serving the folder below over A2A. The image is
+# The chat agent: `adam-agent` (adam-gateway/adam-rs, bin/adam-agent) serving the folder below over A2A. The image is
 # the coder's (one image, two binaries); the entrypoint is replaced. The folder is read once at startup: a change is a
 # new ConfigMap and a restart. Cluster-internal only: the orchestrator calls it with a bearer token.
 apiVersion: v1

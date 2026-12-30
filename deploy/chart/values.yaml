@@ -264,7 +264,7 @@ injector:
 
 orchestrator:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/orchestrator
+    repository: ghcr.io/adam-gateway/adam-system/orchestrator
     # Bumped on every green build of main by .github/workflows/orchestrator.yml (`sha-<7 hex>`).
     # A plain key, so `cargo xtask chart bump-tag` can edit it.
     tag: sha-b4a752c
@@ -1135,7 +1135,7 @@ web:
   # mobile-app-links ConfigMap are not rendered (a deployment whose BFF serves the pages itself: templates/_validate.tpl).
   enabled: true
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/web
+    repository: ghcr.io/adam-gateway/adam-system/web
     # Bumped by .github/workflows/web.yml. The image is built with NEXT_PUBLIC_SIGN_IN_PATH=/oauth2/start,
     # which Next inlines at build time: images before the one of this chart's first release have none.
     tag: sha-b4a752c
@@ -1163,16 +1163,16 @@ web:
 # Brave Search API stays possible with `provider: brave`), as a pod of this release.
 # OFF by default. It gives an agent two tools, `web_search` and `fetch` (a public page as text, refusing private addresses);
 # it is reached with a bearer token by the orchestrator (orchestrator.toolServers.websearch) and by the coder (its own chart, which
-# reads the same property: added by vymalo/another-adam-rs#84, not merged when this was written),
+# reads the same property: added by adam-gateway/adam-rs#84, not merged when this was written),
 # and by nothing else (a NetworkPolicy). Needs the AWS property searchMcpToken, and with `provider: brave` braveApiKey too. Turning it on is `webSearch.enabled: true`, once the image exists (see `image.tag`).
 webSearch:
   enabled: false
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/searxng-mcp
+    repository: ghcr.io/adam-gateway/adam-system/searxng-mcp
     # Bumped on every green build of main by .github/workflows/searxng-mcp.yml (`sha-<7 hex>`). A plain key, so
     # `cargo xtask chart bump-tag` can edit it. `sha-0000000` is the placeholder until that first build: no such image exists,
     # and the chart refuses to render it with `enabled: true`.
-    tag: sha-7c49d37
+    tag: sha-309ba06
     pullPolicy: IfNotPresent
   # searxng (default): our own SearXNG, no key. brave: the Brave Search API, a paid SaaS and a key (externalSecrets.properties.braveApiKey).
   provider: searxng
@@ -1646,7 +1646,7 @@ backup:
 # intended shape (README.md, "Several coders, one per GitHub owner"): each is its own release of adam-rs's chart with its own
 # database and its own A2A token. OFF by default (an empty list): each entry adds the role and the database `name`, and a Secret
 # named `secretName` (key `uri`, an ExternalSecret over the AWS property `passwordProperty`) that that coder's chart reads as
-# `database.existingSecret.name` instead of creating its own Cluster (vymalo/another-adam-rs, `deploy/coder`; the release is in
+# `database.existingSecret.name` instead of creating its own Cluster (adam-gateway/adam-rs, `deploy/coder`; the release is in
 # this chart's namespace).
 #
 # `name` is the database and its role: lower-case letters and digits, starting with a letter (a Postgres identifier and a DNS

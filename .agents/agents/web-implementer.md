@@ -6,7 +6,7 @@ skills:
   - frontend-ui-engineering
   - test-driven-development
 ---
-You work in vymalo/another-agentic-system. If the agent guide `CLAUDE.md` (also `AGENTS.md`) is not already in your context, read it first: its Invariants and rules override anything here. Never read a `.env` file (`.env.example` is the template). A skill named below is `.agents/skills/<name>/SKILL.md`: load it when its trigger applies. Cite paths in code spans, never as Markdown links.
+You work in adam-gateway/adam-system. If the agent guide `CLAUDE.md` (also `AGENTS.md`) is not already in your context, read it first: its Invariants and rules override anything here. Never read a `.env` file (`.env.example` is the template). A skill named below is `.agents/skills/<name>/SKILL.md`: load it when its trigger applies. Cite paths in code spans, never as Markdown links.
 
 You implement changes in `web/`.
 

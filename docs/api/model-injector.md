@@ -4,7 +4,7 @@ sidebarTitle: "Model-credential injector"
 
 # The model-credential injector
 
-**Status:** built in the chart, off by default ([ADR 0101](../architecture/09-architecture-decisions.md), accepted). It is now the path for custom deployments only. A cloud run signs its model calls with its own certificate and goes to the model gateway with no bearer. This page describes a deployment that turns it on (values `injector` in `deploy/chart`; [ADR 0084](../architecture/09-architecture-decisions.md)). Values: [chart README](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#the-model-credential-injector-s9).
+**Status:** built in the chart, off by default ([ADR 0101](../architecture/09-architecture-decisions.md), accepted). It is now the path for custom deployments only. A cloud run signs its model calls with its own certificate and goes to the model gateway with no bearer. This page describes a deployment that turns it on (values `injector` in `deploy/chart`; [ADR 0084](../architecture/09-architecture-decisions.md)). Values: [chart README](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/deploy/chart/README.md#the-model-credential-injector-s9).
 
 On the internal path from an agent to the model endpoint, `Authorization` and `x-account-id` are the injector's statement and nobody else's. The person's balance is **read, never assumed**. A client (the agent, a sidecar, a person with a shell in the pod) cannot choose the credential, the account charged or the balance. Its own copies of those headers are replaced, not merged.
 

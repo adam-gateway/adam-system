@@ -1,7 +1,7 @@
 # A2A extension: steer (v1)
 
 - **URI:** `https://agents.vymalo.com/a2a/extensions/steer/v1`
-- **Status:** ✅ built · The orchestrator's side is the `steer` outbox row, the adapter that activates the extension, and the fallback. The adam-rs side is [another-adam-rs#75](https://github.com/vymalo/another-adam-rs/pull/75).
+- **Status:** ✅ built · The orchestrator's side is the `steer` outbox row, the adapter that activates the extension, and the fallback. The adam-rs side is [another-adam-rs#75](https://github.com/adam-gateway/adam-rs/pull/75).
 - **Decided in:** [ADR 0036](../architecture/09-architecture-decisions.md); the optional-extension pattern is [ADR 0008](../architecture/09-architecture-decisions.md).
 - **Defined by:** the orchestrator. **Used by:** agents that can read a message while a task runs (adam-coder and `adam-agent` first).
 

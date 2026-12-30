@@ -8,7 +8,7 @@ kubectl get crd clusters.postgresql.cnpg.io databases.postgresql.cnpg.io \
   externalsecrets.external-secrets.io clustersecretstores.external-secrets.io clusterissuers.cert-manager.io
 kubectl get clustersecretstore,clusterissuer
 kubectl get ingressclass,storageclass
-git clone https://github.com/vymalo/another-agentic-system.git
+git clone https://github.com/adam-gateway/adam-system.git
 cd another-agentic-system   # run every later command from here
 ```
 
