@@ -3,12 +3,14 @@
 For agents. The index is [`CLAUDE.md`](../../../CLAUDE.md), which moved its *Skills* section here.
 This page is not published: the site builds from `docs/` only.
 
-Skills live in `.agents/skills/` (symlinked into `.claude/skills/`, `.goose/skills/` and `.kiro/skills/`). Most are vendored from
-`addyosmani/agent-skills`, `actionbook/rust-skills`, `leonardomso/rust-skills`, `docker/skills` and `adam-gateway/adam-rs` (the
-skills its maintainers wrote for consumers: `adam-*`) and pinned in `skills-lock.json` — update them with the skills CLI, never by
-hand-editing their files. Install with `-a claude-code -a goose -a kiro-cli` (a bare `-a claude-code` copies the files into
-`.claude/skills/` instead of symlinking `.agents/skills/`); `skills update -p -y` may report success and change nothing, then diff
-against a fresh clone and re-`add` the skills that differ.
+Skills live in `.agents/skills/` (symlinked into `.claude/skills/`, `.goose/skills/` and `.kiro/skills/`). Most come from
+`addyosmani/agent-skills`, `actionbook/rust-skills`, `leonardomso/rust-skills` and `docker/skills`. The `adam-*` skills come from
+`adam-gateway/adam-rs`, whose maintainers wrote them for consumers. `skills-lock.json` pins them all. Update them with the skills
+CLI, never by hand-editing their files.
+
+Install with `-a claude-code -a goose -a kiro-cli`. A bare `-a claude-code` copies the files into `.claude/skills/` instead of
+symlinking `.agents/skills/`. `skills update -p -y` may report success and change nothing. Then diff against a fresh clone and
+re-`add` the skills that differ.
 
 **Precedence when they disagree:** this file's *Invariants* → the repo's own skills (`write-adr`, `bump-adam`) → `aa-*` → vendored
 skills, adam-rs's `adam-*` first for anything about adam (e.g. `documentation-and-adrs` carries its own ADR template; ADRs
