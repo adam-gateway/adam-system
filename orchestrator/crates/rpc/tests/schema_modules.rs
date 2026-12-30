@@ -35,7 +35,10 @@ const PARTS: [(Module, &[&str]); 5] = [
             "answer_reports",
         ],
     ),
-    (Module::Collab, &["teams", "sharing", "files", "devices"]),
+    (
+        Module::Collab,
+        &["teams", "sharing", "files", "devices", "profiles"],
+    ),
     (
         Module::Agents,
         &[
@@ -44,7 +47,6 @@ const PARTS: [(Module, &[&str]); 5] = [
             "cloud_agents",
             "cloud_agent_github",
             "my_skills",
-            "profiles",
             "schedules",
         ],
     ),

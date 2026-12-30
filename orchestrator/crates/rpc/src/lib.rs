@@ -99,7 +99,7 @@ pub mod conversation {
     pub use cratestack_schema::*;
 }
 
-/// The `collab` module of the signed-in schema: teams, sharing, files and devices.
+/// The `collab` module of the signed-in schema: teams, sharing, files, devices and limit profiles.
 pub mod collab {
     #![allow(missing_docs, clippy::all)]
 
@@ -112,7 +112,7 @@ pub mod collab {
     pub use cratestack_schema::*;
 }
 
-/// The `agents` module of the signed-in schema: agents, tool servers, cloud agents, limit profiles and schedules.
+/// The `agents` module of the signed-in schema: agents, tool servers, cloud agents and schedules.
 pub mod agents {
     #![allow(missing_docs, clippy::all)]
 
