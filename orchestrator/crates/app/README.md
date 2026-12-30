@@ -9,4 +9,5 @@ The orchestrator application: the thread service `App`, the durable outbox `Disp
 - Parts: [message parts](message-parts.md), [surfaces and dispatch](message-parts-surfaces.md), [a person's files](person-files.md)
 - [Artifacts and default servers](artifacts-defaults.md), [import](import.md), [stack headroom](stack-headroom.md)
 - Schedules: [schedules](schedules.md), [credential](schedule-credential.md), [stopping](schedule-stopping.md), [following](schedule-following.md)
+- A starting cloud agent: `StartTeller` tells the person what a waiting message waits for, as a live piece
 - [Person, push, gates and the rest](topics.md)

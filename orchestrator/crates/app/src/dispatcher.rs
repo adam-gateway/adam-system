@@ -28,6 +28,7 @@ use tokio::task::JoinSet;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
+use crate::agent_starts::Waiting;
 use crate::app::sandbox_rejection;
 use crate::provisioning::PrivateProvisioning;
 use crate::{
@@ -1858,7 +1859,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         )
         .then(|| binding.task_id.clone())
         .flatten();
-        match self.app.ports().agents().send_stream(req).await {
+        match self.sent(&ctx, req).await {
             Ok(stream) => {
                 let guard_stale = continues.is_some();
                 match self
@@ -1881,6 +1882,25 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             }
             Err(e) => self.unsent(&ctx, answered_task, e).await,
         }
+    }
+
+    /// Sends `req`. A cloud agent that sleeps starts first, which can take minutes: the viewers of the thread are
+    /// told what it waits for meanwhile (ADR 0155).
+    async fn sent(&self, ctx: &Ctx, req: SendRequest) -> Result<AgentStream, AgentError> {
+        let send = self.app.ports().agents().send_stream(req);
+        let Some(teller) = self.app.start_teller() else {
+            return send.await;
+        };
+        let waited = self.now().duration_since(ctx.row.created_at);
+        let waiting = Waiting {
+            thread: ctx.thread,
+            agent: &ctx.agent,
+            id: format!("start-{}", ctx.row.id),
+            waited: Duration::try_from(waited).unwrap_or_default(),
+        };
+        teller
+            .beside(self.app.ports().wakeup(), waiting, send)
+            .await
     }
 
     /// A message the agent did not take. `answered_task` is the task an answer to a held call was

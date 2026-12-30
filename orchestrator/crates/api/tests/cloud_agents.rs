@@ -591,6 +591,18 @@ async fn anas_agent(api: &Api) -> String {
     made.body["id"].as_str().unwrap().to_owned()
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wake_of_an_agent_the_person_cannot_reach_is_not_found() {
+    let api = start(true, false).await;
+    let id = anas_agent(&api).await;
+    for (token, agent) in [("ben", id.as_str()), ("ana", "no-agent")] {
+        let path = format!("/api/cloud-agents/{agent}/wake");
+        let refused = api.call(token, "POST", &path, None).await;
+        assert_eq!(refused.status, 404);
+        assert_eq!(refused.body["code"], "cloud_agent_not_found");
+    }
+}
+
 async fn role(api: &Api, token: &str, id: &str) -> Result<String, (u16, String)> {
     let got = api
         .call(

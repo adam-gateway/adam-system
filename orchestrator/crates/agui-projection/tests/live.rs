@@ -1727,3 +1727,65 @@ fn a_drawing_stops_growing_at_the_size_a_surface_may_have() {
         3
     );
 }
+
+// ---- a starting agent (ADR 0155) ---------------------------------------------------------
+
+/// What the agent waits for, told `waited_ms` after the message.
+fn starting(phase: orch_core::StartPhase, waited_ms: u64) -> LiveText {
+    let notice = orch_core::StartNotice { phase, waited_ms };
+    let mut live = piece("start-7", 0, &notice.to_text(), LiveEnd::Open);
+    live.chunk.kind = LiveKind::Start;
+    live
+}
+
+fn starts(frames: &[Frame]) -> Vec<Value> {
+    frames
+        .iter()
+        .filter_map(|f| match &f.event {
+            Wire::ActivitySnapshot(a) if a.activity_type == "vymalo.start" => {
+                assert_eq!(a.message_id.as_str(), "start-7");
+                assert_eq!(a.replace, Some(true));
+                assert_eq!(f.resume_id, None, "a live frame is no resume point");
+                Some(Value::Object(a.content.clone()))
+            }
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn a_start_is_said_once_per_phase_from_the_message_until_the_agent_answers() {
+    use orch_core::StartPhase::{Agent, Machine, Waking};
+    let mut c = Conn::new();
+    let say = |c: &mut Conn, live: LiveText| {
+        let before = c.written.len();
+        c.live(live);
+        starts(&c.written[before..])
+    };
+    assert!(say(&mut c, starting(Waking, 1)).is_empty(), "no run yet");
+    c.log(user(1, "hello"));
+    assert_eq!(
+        say(&mut c, starting(Waking, 700)),
+        [json!({"phase": "waking", "waitedMs": 700})]
+    );
+    assert!(
+        say(&mut c, starting(Waking, 2_700)).is_empty(),
+        "said already"
+    );
+    assert_eq!(
+        say(&mut c, starting(Machine, 4_700)),
+        [json!({"phase": "machine", "waitedMs": 4_700})]
+    );
+    assert_eq!(
+        say(&mut c, starting(Agent, 90_000)),
+        [json!({"phase": "agent", "waitedMs": 90_000})]
+    );
+    let mut other = starting(Agent, 1);
+    other.chunk.text = "dreaming 1".to_owned();
+    assert!(say(&mut c, other).is_empty(), "words of another version");
+    c.log(status(2, AgentStatus::Working, None));
+    assert!(
+        say(&mut c, starting(Machine, 91_000)).is_empty(),
+        "it answered"
+    );
+}

@@ -899,6 +899,16 @@ export const ROUTES: readonly Route[] = [
   },
   {
     schema: "chat",
+    name: "wakeCloudAgent",
+    stream: false,
+    verb: "POST",
+    path: "/api/cloud-agents/{id}/wake",
+    query: [],
+    headers: [],
+    body: false,
+  },
+  {
+    schema: "chat",
     name: "getCloudAgentGithub",
     stream: false,
     verb: "GET",

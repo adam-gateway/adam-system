@@ -23,6 +23,7 @@ pub mod account_links;
 pub mod account_sharing;
 pub mod agent_client;
 pub mod agent_copies;
+pub mod agent_starts;
 pub mod answer_ratings;
 pub mod api_keys;
 pub mod artifact_store;
@@ -1996,6 +1997,26 @@ macro_rules! cloud_agents_conformance {
                 $crate::testkit::cloud_agents::$case($make()).await;
             }
         )*
+    };
+}
+
+/// Generates one `#[tokio::test]` per `AgentStarts` conformance case (ADR 0155). `$make` is a
+/// `fn() -> S` that returns a fresh implementation whose platform has no agent.
+#[macro_export]
+macro_rules! agent_starts_conformance {
+    ($make:path) => {
+        #[tokio::test]
+        async fn a_start_is_said_phase_by_phase_until_the_agent_runs() {
+            $crate::testkit::agent_starts::a_start_is_said_phase_by_phase_until_the_agent_runs(
+                $make(),
+            )
+            .await;
+        }
+        #[tokio::test]
+        async fn an_absent_agent_and_another_one_do_not_start() {
+            $crate::testkit::agent_starts::an_absent_agent_and_another_one_do_not_start($make())
+                .await;
+        }
     };
 }
 

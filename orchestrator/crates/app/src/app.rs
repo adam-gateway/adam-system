@@ -388,6 +388,9 @@ pub struct AppConfig {
     /// Writes a changed deployment to the cloud agents made before it (`cloudAgents.updateExisting`), where this
     /// process runs the sweeps. `None` (the default): an agent keeps what it was made or last saved with.
     pub cloud_agent_refresh: Option<crate::CloudAgentRefresh>,
+    /// Tells a person what their cloud agent waits for while it starts (ADR 0155), where this process sends messages to
+    /// agents. `None` (the default): the wait is told by nothing.
+    pub start_teller: Option<crate::StartTeller>,
     /// A person's own model key (`cloudAgents.ownKeys` of the configuration): the service that sets, lists
     /// and deletes the keys. `None` (the default) offers none; the four procedures then answer
     /// `model_keys_off`.
@@ -531,6 +534,7 @@ impl Default for AppConfig {
             cloud_agents: None,
             cloud_agent_audit: None,
             cloud_agent_refresh: None,
+            start_teller: None,
             model_keys: None,
             kombi_models: None,
             kombi_sharing: None,

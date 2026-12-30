@@ -339,6 +339,7 @@ pub mod agents_table {
         unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
         unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
         unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
+        unary wake_cloud_agent = "wakeCloudAgent" Post "/api/cloud-agents/{id}/wake" query [] headers [] body false;
         unary get_cloud_agent_github = "getCloudAgentGithub" Get "/api/cloud-agents/{id}/github" query [] headers [] body false;
         unary start_cloud_agent_github = "startCloudAgentGithub" Post "/api/cloud-agents/{id}/github" query [] headers [] body true;
         unary complete_cloud_agent_github = "completeCloudAgentGithub" Post "/api/cloud-agents/{id}/github/complete" query [] headers [] body true;

@@ -192,7 +192,9 @@ pub use language::{
     INSTRUCTION_UNKNOWN, Lang, Script, ScriptMismatch, detect, instruction_unknown_for,
     script_mismatch, script_mismatch_fixed, scripts_of,
 };
-pub use live::{LiveChunk, LiveEnd, LiveKind, LiveText, MAX_LIVE_PIECE_BYTES};
+pub use live::{
+    LiveChunk, LiveEnd, LiveKind, LiveText, MAX_LIVE_PIECE_BYTES, StartNotice, StartPhase,
+};
 pub use locale::{
     LOCALE_EXTENSION, LocaleError, LocaleHint, LocaleListing, LocaleOffer, MAX_LOCALE_LEN,
 };

@@ -258,6 +258,35 @@ pub fn audit_for_role(
     }
 }
 
+/// Tells a person what their cloud agent waits for while it starts (ADR 0155), or `None` when the section is absent or
+/// this process sends no message to an agent. It reads one agent at the platform, with the credential the procedures use.
+pub fn start_teller_for_role(
+    role: Role,
+    settings: Option<&CloudAgentsSettings>,
+    provisioner: Option<&crate::provisioner::ProvisionerSettings>,
+) -> Result<Option<orch_app::StartTeller>, crate::config::ConfigError> {
+    let (Some(settings), Role::All | Role::Worker) = (settings, role) else {
+        return Ok(None);
+    };
+    #[cfg(feature = "provisioner-platform")]
+    {
+        let provisioner = provisioner.ok_or(crate::config::ConfigError::Invalid {
+            var: "cloudAgents",
+            reason: "needs the provisioner section".to_owned(),
+        })?;
+        let platform = crate::provisioner::build_with_cloud_agents(provisioner, Some(settings))?;
+        Ok(Some(orch_app::StartTeller::new(
+            platform,
+            orch_app::StartTelling::default(),
+        )))
+    }
+    #[cfg(not(feature = "provisioner-platform"))]
+    {
+        let _ = (settings, provisioner);
+        Ok(None)
+    }
+}
+
 /// The writer of a changed deployment to the agents made before it (`cloudAgents.updateExisting`), or `None`
 /// when it is off or this process runs no sweeps.
 pub fn refresh_for_role(

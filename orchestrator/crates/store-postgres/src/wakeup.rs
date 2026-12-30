@@ -334,7 +334,9 @@ fn decode_live(payload: &str) -> Option<LiveText> {
     // A reply says its text in `x`, any other kind in `y`; a payload that says it in the other is not ours.
     let text = match kind {
         LiveKind::Reply => wire.x.filter(|_| wire.y.is_none())?,
-        LiveKind::Reasoning | LiveKind::Surface => wire.y.filter(|_| wire.x.is_none())?,
+        LiveKind::Reasoning | LiveKind::Surface | LiveKind::Start => {
+            wire.y.filter(|_| wire.x.is_none())?
+        }
     };
     Some(LiveText {
         thread: wire.t,
