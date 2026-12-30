@@ -1,0 +1,34 @@
+[package]
+name = "orch-browser"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+description = "The Browser port (ADR 0154): one call to the headless browser of a chat, with its wire to the browser-runner service, a fake, a conformance testkit and the HTTP adapter."
+readme = "README.md"
+
+[features]
+default = []
+# `HttpBrowser`, the adapter that calls the `browser-runner` service. The binary turns it on.
+http = ["dep:reqwest", "dep:tokio"]
+# `FakeBrowser` and the conformance testkit. Enable as a dev-dependency feature.
+testkit = ["dep:orch-cell"]
+
+[dependencies]
+orch-cell = { workspace = true, optional = true }
+base64.workspace = true
+reqwest = { workspace = true, optional = true }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, optional = true }
+url.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+orch-browser = { workspace = true, features = ["http", "testkit"] }
+tokio.workspace = true
+
+[lints]
+workspace = true

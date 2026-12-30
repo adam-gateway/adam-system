@@ -28,6 +28,7 @@ mod binary_check;
 mod browser_agent;
 mod browser_tokens;
 mod caddy;
+mod chat_browser;
 mod chat_folder;
 mod cloud_agents;
 mod commands;
@@ -184,6 +185,8 @@ pub enum Section {
     Retention,
     /// Quick commands: the pod that runs them, and what surrounds it
     Commands,
+    /// The browser of cloud chats: its pod, and what surrounds it
+    ChatBrowser,
     /// The sign-up gate and the hook it asks
     Signup,
     /// Notifications to people's devices (`orchestrator.push`).
@@ -713,6 +716,7 @@ fn plan_of(section: Section, plan: &mut Plan, chart: &Arc<Chart>) -> Result<()> 
         Section::Memory => memory::plan(plan),
         Section::Retention => retention::plan(plan),
         Section::Commands => commands::plan(plan),
+        Section::ChatBrowser => chat_browser::plan(plan),
         Section::Signup => signup::plan(plan, chart),
         Section::Push => push::plan(plan, chart),
         Section::UserToolServers => user_tool_servers::plan(plan, chart),
@@ -934,7 +938,7 @@ mod tests {
              mobile-links backups chat-folder agent-names rate-limit alerts db-scaling run-routes \
              agent-registry provisioner cloud-agents own-keys leaf dac-plane openbao injector bff-only \
              base-path external-database replicas edge-stamp agent-listener shipped-values \
-             external-edge github-link github-webhooks person account-erase kill-switch model-relay report-reader project-reader key-pledges memory retention commands signup push user-tool-servers platform-api binary-check"
+             external-edge github-link github-webhooks person account-erase kill-switch model-relay report-reader project-reader key-pledges memory retention commands chat-browser signup push user-tool-servers platform-api binary-check"
         );
     }
 

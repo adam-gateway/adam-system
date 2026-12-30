@@ -226,6 +226,9 @@ pub struct Config {
     /// `commands` of the configuration file (ADR 0143): where quick commands run. `None` without the section (it
     /// has no variable): no agent is given the `bash` tool.
     pub commands: Option<orch_config::Commands>,
+    /// `chatBrowser` of the configuration file (ADR 0154): where the browsers of cloud chats run. `None` without the section (it
+    /// has no variable): no agent has the tools.
+    pub chat_browser: Option<orch_config::ChatBrowser>,
     /// `limits` of the configuration file (issue #282): `Some` only when the section is there. The composition
     /// root builds the rules from it, with the store of profile assignments. `None` without it (it has no
     /// variable): nobody is limited and nothing changes.
@@ -418,6 +421,7 @@ impl fmt::Debug for Config {
             .field("kill_switch", &self.kill_switch)
             .field("memory", &self.memory)
             .field("commands", &self.commands)
+            .field("chatBrowser", &self.chat_browser)
             .field("limits", &self.limits)
             .field("cloud_agents", &self.cloud_agents)
             .field("own_keys", &self.own_keys)
@@ -959,6 +963,7 @@ impl Config {
             kill_switch: resolved.kill_switch,
             memory: resolved.memory,
             commands: resolved.commands,
+            chat_browser: resolved.chat_browser,
             limits: resolved.limits,
             cloud_agents: resolved.cloud_agents,
             own_keys: resolved.own_keys,

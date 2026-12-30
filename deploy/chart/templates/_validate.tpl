@@ -800,6 +800,34 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail "orchestrator.commands.resources.limits needs cpu and memory: without them one person's command could take the node" -}}
 {{- end -}}
 {{- end -}}
+{{- /* The browser of cloud chats (ADR 0154): strangers' pages run in that pod, so it is never without its policy. */ -}}
+{{- $chatBrowser := .Values.orchestrator.chatBrowser -}}
+{{- if not (kindIs "bool" $chatBrowser.enabled) -}}
+{{- fail (printf "orchestrator.chatBrowser.enabled must be true or false, got %v" $chatBrowser.enabled) -}}
+{{- end -}}
+{{- if $chatBrowser.enabled -}}
+{{- if not .Values.networkPolicy.enabled -}}
+{{- fail "orchestrator.chatBrowser.enabled needs networkPolicy.enabled: the policy is what keeps the pod that opens strangers' pages off our own network" -}}
+{{- end -}}
+{{- if not (has "thread-tools" .Values.orchestrator.surfaces) -}}
+{{- fail "orchestrator.chatBrowser.enabled needs the thread-tools surface in orchestrator.surfaces: the tools are served there" -}}
+{{- end -}}
+{{- if or (lt (int $chatBrowser.places) 1) (gt (int $chatBrowser.places) 16) -}}
+{{- fail (printf "orchestrator.chatBrowser.places must be 1 to 16, got %v" $chatBrowser.places) -}}
+{{- end -}}
+{{- if or (lt (int $chatBrowser.timeoutSecs) 42) (gt (int $chatBrowser.timeoutSecs) 50) -}}
+{{- fail (printf "orchestrator.chatBrowser.timeoutSecs must be 42 to 50, got %v" $chatBrowser.timeoutSecs) -}}
+{{- end -}}
+{{- if not (and $chatBrowser.resources.limits $chatBrowser.resources.limits.cpu $chatBrowser.resources.limits.memory) -}}
+{{- fail "orchestrator.chatBrowser.resources.limits needs cpu and memory: without them one page could take the node" -}}
+{{- end -}}
+{{- if or (lt (int $chatBrowser.idleSecs) 60) (gt (int $chatBrowser.idleSecs) 3600) -}}
+{{- fail (printf "orchestrator.chatBrowser.idleSecs must be 60 to 3600, got %v" $chatBrowser.idleSecs) -}}
+{{- end -}}
+{{- if not (and $chatBrowser.egressExcept $chatBrowser.egressExceptV6) -}}
+{{- fail "orchestrator.chatBrowser.egressExcept and egressExceptV6 must name the private ranges: a page may not reach them" -}}
+{{- end -}}
+{{- end -}}
 {{- /* The model gateway that counts a project's work: every call to it is signed with the orchestrator's leaf and names people by their `sub`. */ -}}
 {{- $pg := .Values.orchestrator.projects.gateway -}}
 {{- if not (or (kindIs "invalid" $pg) (kindIs "map" $pg)) -}}

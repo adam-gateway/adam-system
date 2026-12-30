@@ -17,6 +17,7 @@ orch-api.workspace = true
 orch-thread-token.workspace = true
 orch-identity.workspace = true
 orch-window.workspace = true
+orch-browser.workspace = true
 orch-commands.workspace = true
 rmcp.workspace = true
 axum.workspace = true
@@ -32,6 +33,7 @@ zeroize.workspace = true
 # The lease keys are compared as digests, in constant time (`src/lease.rs`).
 subtle.workspace = true
 sha2.workspace = true
+url.workspace = true
 jiff.workspace = true
 # The renewal handle is a secret until it is written into the answer (`src/lease.rs`).
 secrecy.workspace = true
@@ -39,6 +41,7 @@ secrecy.workspace = true
 uuid.workspace = true
 
 [dev-dependencies]
+orch-browser = { workspace = true, features = ["testkit"] }
 orch-commands = { workspace = true, features = ["testkit"] }
 orch-rpc = { workspace = true, features = ["testing"] }
 orch-ports = { workspace = true, features = ["testkit"] }

@@ -12,6 +12,7 @@ Part of [thread tools (v1)](../thread-tools-v1.md).
 | `ask_agent` | The addressed agent asks a mentioned agent, run as a nested child task whose steps sit under the asker's step; progress notifications. The asked agent's token has `caller = ask:<n>` | [`ask_agent`](ask-agent.md), [ADR 0026](../../architecture/09-architecture-decisions.md) |
 | `memory_read`, `memory_save`, `memory_forget` | The addressed agent uses the person's notes, when the person allowed it and the thread's switch is on. Each call is a step | [memory](../memory-v1/tools.md), [ADR 0091](../../architecture/09-architecture-decisions.md) |
 | `bash` | The addressed agent runs one quick command over the files of the chat, when it has no computer of its own. Off unless `commands` is configured. Each call is a step | [`bash`](bash.md), [ADR 0143](../../architecture/09-architecture-decisions.md) |
+| `browser_*` | The addressed agent opens pages of the public web in a headless browser of the chat's own. Off unless `chatBrowser` is configured. Each call is a step | [`browser_*`](browser.md), [ADR 0154](../../architecture/09-architecture-decisions.md) |
 
 More: [windows, team and secret tools](the-tools-more.md).
 

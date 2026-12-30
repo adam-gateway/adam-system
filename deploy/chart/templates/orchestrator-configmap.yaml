@@ -449,6 +449,14 @@ data:
       timeoutSecs: {{ int .timeoutSecs }}
     {{- end }}
     {{- end }}
+    {{- with .Values.orchestrator.chatBrowser }}
+    {{- if .enabled }}
+    # The browser of cloud chats (ADR 0154): the pod of templates/chat-browser.yaml.
+    chatBrowser:
+      url: {{ printf "http://%s:8080" (include "agentic.svcHost" (dict "root" $ "component" "chat-browser")) | quote }}
+      timeoutSecs: {{ int .timeoutSecs }}
+    {{- end }}
+    {{- end }}
     {{- if has "mcp" .Values.orchestrator.surfaces }}
     mcp:
       allowedHosts:

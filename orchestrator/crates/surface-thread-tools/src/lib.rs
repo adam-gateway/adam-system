@@ -44,6 +44,7 @@
 
 mod ask;
 mod bash;
+mod browser;
 mod comments;
 mod guard;
 mod jwks;
@@ -81,6 +82,7 @@ pub use ask::{
     TOOL_NAME as ASK_TOOL_NAME, WAIT_MARGIN as ASK_WAIT_MARGIN,
 };
 pub use bash::{BashTools, TOOL_NAME as BASH_TOOL_NAME};
+pub use browser::BrowserTools;
 pub use comments::{
     CommentTools, LIST_TOOL as COMMENT_LIST_TOOL, REPLY_TOOL as COMMENT_REPLY_TOOL,
     RESOLVE_TOOL as COMMENT_RESOLVE_TOOL,

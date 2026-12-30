@@ -1,0 +1,130 @@
+{{- if .Values.orchestrator.chatBrowser.enabled }}
+{{- $root := dict "root" . "component" "chat-browser" -}}
+{{- $name := include "agentic.component" $root -}}
+{{- $browser := .Values.orchestrator.chatBrowser -}}
+# The browser of cloud chats (ADR 0154): one pod for every chat, with an Obscura process for each chat that browses. The page a
+# chat opens is a stranger's program and runs here, so the pod holds nothing worth taking: no secret, no service account token,
+# and no way to anything but DNS and the public web (templates/networkpolicy.yaml). Its only caller is the orchestrator.
+# The pod is Obscura's image as its makers ship it; an init container brings `browser-runner` of the orchestrator's image.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentic.labels" $root | nindent 4 }}
+spec:
+  # The browsers live in the memory of this pod, so there is one, and a new one never runs beside the old one.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "agentic.selectorLabels" $root | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "agentic.selectorLabels" $root | nindent 8 }}
+        {{- with .Values.podLabels }}
+        {{- toYaml . | nindent 8 }}
+        {{- end }}
+      {{- with .Values.podAnnotations }}
+      annotations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      # No list of the namespace's services in the environment.
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        # Distroless's `nonroot` user (orchestrator/Dockerfile).
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      {{- with $browser.runtimeClassName }}
+      runtimeClassName: {{ . | quote }}
+      {{- end }}
+      initContainers:
+        - name: runner
+          image: {{ include "agentic.image" .Values.orchestrator.image | quote }}
+          imagePullPolicy: {{ .Values.orchestrator.image.pullPolicy }}
+          command: ["/browser-runner", "install", "/runner/browser-runner"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          resources:
+            {{- toYaml $browser.resources | nindent 12 }}
+          volumeMounts:
+            - name: runner
+              mountPath: /runner
+      containers:
+        - name: browser
+          image: {{ include "agentic.image" $browser.obscura.image | quote }}
+          imagePullPolicy: {{ $browser.obscura.image.pullPolicy }}
+          command: ["/runner/browser-runner", "serve"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+          env:
+            - name: BROWSER_RUNNER_LISTEN
+              value: "0.0.0.0:8080"
+            - name: BROWSER_RUNNER_PLACES
+              value: {{ int $browser.places | quote }}
+            - name: BROWSER_RUNNER_IDLE_SECS
+              value: {{ int $browser.idleSecs | quote }}
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 4
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $browser.resources | nindent 12 }}
+          volumeMounts:
+            - name: runner
+              mountPath: /runner
+              readOnly: true
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: runner
+          emptyDir:
+            sizeLimit: 64Mi
+        - name: tmp
+          emptyDir:
+            medium: Memory
+            sizeLimit: 64Mi
+      {{- include "agentic.placement" . | nindent 6 }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "agentic.labels" $root | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "agentic.selectorLabels" $root | nindent 4 }}
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+      protocol: TCP
+{{- end }}

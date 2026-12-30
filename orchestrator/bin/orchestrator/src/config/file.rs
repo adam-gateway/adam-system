@@ -1716,6 +1716,7 @@ fn project(
         kill_switch: valid.config.kill_switch.clone(),
         memory: valid.config.memory.clone(),
         commands: valid.config.commands.clone(),
+        chat_browser: valid.config.chat_browser.clone(),
         limits: valid.config.limits.clone(),
         cloud_agents: crate::cloud_agents::CloudAgentsSettings::from_file(valid)
             .map_err(document)?,
