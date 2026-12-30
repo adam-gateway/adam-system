@@ -30,7 +30,11 @@ A limit held the run: deferred to the turn of its window, or stopped mid-run ([l
 
 ## `vymalo.start`
 
-The cloud agent of the run sleeps or is being made, so the message waits until it is there. The activity says what it waits for, so that a person knows why nothing comes yet. It is **live**: it is never in the log, has no `id:` and is no resume point, and a client that connects during the wait is told within about two seconds. It comes only between the message and the agent's first sign of work: what the agent does next ends the wait, and so does the end of the run. An agent that is awake and slow has none.
+The run's cloud agent sleeps or starts for the first time, so the message waits until the agent is there. The activity says what the message waits for, so a person knows why nothing comes yet.
+
+It is **live**: the log never holds it, it has no `id:` and it is no resume point. A client that connects during the wait gets it within about two seconds.
+
+It comes only between the message and the agent's first sign of work. What the agent does next ends the wait, and so does the end of the run. An agent that is awake and slow has none.
 
 The message id is `start-<n>`, one for each wait, and the activity says `replace: true`: it comes again when `phase` changes. `metadata` has `vymalo.live`.
 
