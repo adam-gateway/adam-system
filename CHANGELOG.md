@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.81.0](https://github.com/vymalo/another-agentic-system/compare/v0.80.1...v0.81.0) (2026-12-30)
+
+
+### Features
+
+* **tools:** a person's own tool servers are on in every chat of theirs ([#1510](https://github.com/vymalo/another-agentic-system/issues/1510)) ([b4a752c](https://github.com/vymalo/another-agentic-system/commit/b4a752ce316356cc88c2a280fd299c2ca6736354))
+
 ## [0.80.1](https://github.com/vymalo/another-agentic-system/compare/v0.80.0...v0.80.1) (2026-12-30)
 
 
