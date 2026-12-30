@@ -1766,7 +1766,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
         let model_relay =
             self.app
                 .relay_grant(row.thread_id, job, &ctx.agent, Caller::Main, 0, relay_pick);
-        let pick = pick.and_then(ModelPick::named);
+        let pick = pick.and_then(ModelPick::sent);
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             message_id: row.id.to_string(),
@@ -2320,7 +2320,7 @@ impl<P: Ports, B: RunBindings> Dispatcher<P, B> {
             0,
             pick.as_ref(),
         );
-        let pick = pick.and_then(ModelPick::named);
+        let pick = pick.and_then(ModelPick::sent);
         let req = SendRequest {
             endpoint: ctx.endpoint.clone(),
             // the row's id is the message's: a row retried after a lost lease is the same message,

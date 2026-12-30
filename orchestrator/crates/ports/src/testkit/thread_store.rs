@@ -9091,6 +9091,7 @@ pub async fn a_threads_default_pick_is_its_owners_and_goes_with_the_thread<S: Th
             model: Some(ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(ReasoningEffort::High),
             limit: None,
+            confirmed: false,
         },
         compaction: Some(CompactionPoint::Early),
     };

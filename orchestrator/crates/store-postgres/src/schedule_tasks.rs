@@ -133,6 +133,7 @@ pub(crate) fn settings_of_json(value: Option<Value>) -> Option<RunSettings> {
             model: row.model,
             reasoning_effort: row.effort,
             limit: None,
+            confirmed: false,
         },
         tools: row.tools,
         one_chat: !row.new_chat,

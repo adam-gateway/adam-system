@@ -111,6 +111,7 @@ fn task(owner: &UserId, agent: &str, next: Option<Timestamp>) -> Schedule {
                     model: Some(ModelId::parse("fast").expect("a model")),
                     reasoning_effort: Some(ReasoningEffort::High),
                     limit: None,
+                    confirmed: false,
                 },
                 tools: vec!["search".to_owned(), "u-1".to_owned()],
                 one_chat: false,

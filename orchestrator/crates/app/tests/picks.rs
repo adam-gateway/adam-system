@@ -21,6 +21,7 @@ fn deep_high() -> ModelPick {
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
         limit: None,
+        confirmed: false,
     }
 }
 
@@ -148,6 +149,42 @@ async fn a_pick_reaches_the_delegation_and_the_send_and_is_recorded_once() {
     assert_eq!(sent(&w), [Some(deep_high())], "the send carries it");
 }
 
+/// A schedule's message tells the agent that its person chose the model already, so the agent does not
+/// wait for a yes about the switch. A message the person writes never says so, whatever came before.
+#[tokio::test]
+async fn a_scheduled_pick_is_sent_as_confirmed_and_a_persons_never_is() {
+    let w = offering();
+    let thread = start(&w, "hello", Some(deep_high())).await.unwrap();
+    let app = w.app();
+    let run = spawn_dispatcher(&app, fast(), "d1");
+    wait_state(&app, &alice(), thread, ThreadState::Done).await;
+    let mut scheduled = message("the news", Some(fast_pick()));
+    let Input::UserMessage { origin, .. } = &mut scheduled else {
+        unreachable!()
+    };
+    *origin = Origin::Schedule;
+    for (n, input) in [scheduled, message("and more", Some(fast_pick()))]
+        .into_iter()
+        .enumerate()
+    {
+        app.submit(&alice(), thread, input, None).await.unwrap();
+        eventually("the message is answered", || async {
+            let state = app.get_thread(&alice(), thread).await.unwrap().state;
+            (sent(&w).len() == n + 2 && state == ThreadState::Done).then_some(())
+        })
+        .await;
+    }
+    run.shutdown().await;
+    let confirmed = ModelPick {
+        confirmed: true,
+        ..fast_pick()
+    };
+    assert_eq!(
+        sent(&w),
+        [Some(deep_high()), Some(confirmed), Some(fast_pick())]
+    );
+}
+
 #[tokio::test]
 async fn a_pick_the_card_does_not_offer_is_422_and_writes_nothing() {
     let w = offering();
@@ -255,11 +292,13 @@ async fn the_message_beats_the_thread_which_beats_the_agents_own_default() {
                 model: Some(ModelId::parse("fast").unwrap()),
                 reasoning_effort: Some(ReasoningEffort::Low),
                 limit: None,
+                confirmed: false,
             }),
             Some(ModelPick {
                 model: Some(ModelId::parse("deep").unwrap()),
                 reasoning_effort: Some(ReasoningEffort::Low),
                 limit: None,
+                confirmed: false,
             }),
         ]
     );

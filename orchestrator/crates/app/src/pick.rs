@@ -85,6 +85,7 @@ pub fn parse(
         model,
         reasoning_effort,
         limit: None,
+        confirmed: false,
     }
     .into_option())
 }

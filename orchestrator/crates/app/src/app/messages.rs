@@ -486,6 +486,10 @@ impl<P: Ports> App<P> {
                 }
                 resolved => resolved?,
             };
+            // Nobody is there to answer the agent's question about a switch of model.
+            if by_nobody {
+                *pick = pick.take().map(orch_core::ModelPick::chosen_before);
+            }
             // the core decides, on the job the commit finds, whether it can be sent
             unattended = by_nobody;
         }
