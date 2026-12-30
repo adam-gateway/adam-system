@@ -1,4 +1,5 @@
-//! The examples of the shared projects and of the tasks (`docs/api/examples/{shared-projects,tasks}/calls.json`) are what the schema and
+//! The examples of the shared projects, of the tasks and of a person's own tools
+//! (`docs/api/examples/{shared-projects,tasks,own-tools}/calls.json`) are what the schema and
 //! the route table say: each procedure has exactly one, its arguments reach the handler as the example's request, and its
 //! answer reads as the procedure's type and comes back unchanged.
 #![allow(missing_docs, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -25,7 +26,7 @@ fn examples() -> Vec<Value> {
         );
         serde_json::from_str(&std::fs::read_to_string(path).unwrap()).unwrap()
     };
-    [of("shared-projects"), of("tasks")].concat()
+    [of("shared-projects"), of("tasks"), of("own-tools")].concat()
 }
 
 async fn identity(mut request: Request, next: Next) -> Response {

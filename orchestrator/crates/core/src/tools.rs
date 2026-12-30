@@ -91,6 +91,29 @@ pub(crate) fn changes(current: &[String], wanted: &[String]) -> (Vec<String>, Ve
     (attached, detached)
 }
 
+/// The servers of `ready` a conversation with `current` attached is given by itself: those that are neither attached nor
+/// `settled`, the first ones there is room for, sorted.
+pub fn offered(current: &[String], settled: &[String], ready: &[String]) -> Vec<String> {
+    let room = MAX_ATTACHED_SERVERS.saturating_sub(current.len());
+    let mut fresh: Vec<String> = Vec::new();
+    for id in ready {
+        if fresh.len() == room {
+            break;
+        }
+        if !current.contains(id) && !settled.contains(id) && !fresh.contains(id) {
+            fresh.push(id.clone());
+        }
+    }
+    normalized(&fresh)
+}
+
+/// Adds `ids` to the settled servers of a conversation, which stay sorted and unique.
+pub(crate) fn settle(settled: &mut Vec<String>, ids: &[String]) {
+    settled.extend(ids.iter().cloned());
+    settled.sort();
+    settled.dedup();
+}
+
 /// The set of servers the events `events` leave attached, in the order they were logged: what a
 /// thread copied from them (a fork) starts with.
 pub fn attached_by(events: &[Event]) -> Vec<String> {

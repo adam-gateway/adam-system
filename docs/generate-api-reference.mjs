@@ -18,7 +18,8 @@ const PAGE_LIMIT = 1600;
 const TOPICS = [
   ["account", "Account", "The person's identity, usage and own account.", ["chat/me.cstack", "chat/account.cstack"]],
   ["api-keys-and-agents", "API keys and agents", "A person's keys, and the agents they may target. More: [the keys of the edge](api-keys-for-chats.md).", ["chat/apikeys.cstack", "chat/agents.cstack"]],
-  ["tool-servers", "Tool servers", null, ["chat/tools.cstack"]],
+  ["tool-servers", "Tool servers", "More: [on the person's computer](tool-servers-own.md).", ["chat/tools.cstack"]],
+  ["tool-servers-own", "A person's tools on their computer", "For an agent that runs on the person's own computer.", ["chat/own_tools.cstack"]],
   ["links", "Linked accounts", null, ["chat/links.cstack"]],
   ["cloud-agents-github", "An agent's GitHub", null, ["chat/cloud_agent_github.cstack"]],
   ["sign-up-and-limits", "Sign-up and limits", null, ["chat/signup.cstack", "chat/profiles.cstack"]],
@@ -175,6 +176,8 @@ const WHAT = {
   updateUserToolServer: "Changes one of the person's tool servers.",
   deleteUserToolServer: "Removes one of the person's tool servers, if it is still at the revision the client read.",
   listUserToolServerTools: "Asks one of the person's tool servers for its tools and lists them.",
+  offerUserTools: "Lists the tools of all the person's tool servers that are ready.",
+  callUserTool: "Calls one of them, and answers its text.",
   authorizeUserToolServer: "Returns the URL where the person signs in to one of their tool servers.",
   listSchedules: "Lists the person's schedules.",
   createSchedule: "Makes a schedule: a prompt sent to an agent at chosen times.",
@@ -261,6 +264,7 @@ const GROUPS = {
   "chat/me.cstack": ["The person", "Who is signed in, their usage and the public configuration."],
   "chat/agents.cstack": ["Agents", "The agents a person may target."],
   "chat/tools.cstack": ["Tool servers", "The deployment's tool servers and the person's own."],
+  "chat/own_tools.cstack": ["A person's tools on their computer", "For an agent that runs there: the credentials stay with the orchestrator."],
   "chat/cloud_agent_github.cstack": ["GitHub of one cloud agent", "A GitHub link of one cloud agent's own, used instead of the person's. Only the agent's creator has these calls."],
   "chat/links.cstack": ["Linked accounts", "A person's own links to external accounts (GitHub). No token is in an argument or an answer."],
   "chat/account.cstack": ["Account", "Erasing a person's own account. Only counts are kept, without a name, for a set time."],
@@ -400,7 +404,7 @@ The orchestrator serves no other API. These stay plain HTTP because none is a ca
 
 
 // The pages of a big topic are linked from its first page: the index has no room for them.
-const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && slug !== "shared-agents-accounts" && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "api-keys-for-chats" && slug !== "thread-changes").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
+const list = TOPICS.filter(([slug]) => !slug.startsWith("shared-projects-") && slug !== "shared-agents-accounts" && !slug.startsWith("memory-") && !slug.startsWith("cloud-agents-") && slug !== "tool-servers-own" && slug !== "api-keys-for-chats" && slug !== "thread-changes").map(([slug, title]) => `- [${title}](reference/${slug}.md)`).join("\n");
 const text = `---
 title: Chat API reference
 ---

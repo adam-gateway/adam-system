@@ -214,6 +214,7 @@ import {
   approvalRedirect,
   authorizeUserToolServer,
   CALLBACK_PATH,
+  callUserTool,
   configure as configureUserTools,
   createUserToolServer,
   deleteUserToolServer,
@@ -222,6 +223,7 @@ import {
   listUserToolServerTools,
   newUserTools,
   notReady,
+  offerUserTools,
   ownToolServers,
   type Reply,
   type UserTools,
@@ -2817,6 +2819,17 @@ export function createMockServer(options: MockOptions = {}): http.Server {
           ? listUserToolServers(tools, can)
           : createUserToolServer(tools, can, await readBody(req)),
       );
+    }
+    if (path === "/api/user-tools" && method === "GET") {
+      return reply(
+        res,
+        offerUserTools(registryOf(sessionOf(req)).userTools, holds(meOf(req), "tools.user.add")),
+      );
+    }
+    if (path === "/api/user-tools/call" && method === "POST") {
+      const tools = registryOf(sessionOf(req)).userTools;
+      const can = holds(meOf(req), "tools.user.add");
+      return reply(res, callUserTool(tools, can, await readBody(req)));
     }
     const own = /^\/api\/user-tool-servers\/(u-[a-z0-9]{10})(\/authorize|\/tools)?$/.exec(path);
     if (own) {

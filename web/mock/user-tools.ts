@@ -575,6 +575,36 @@ export function listUserToolServerTools(tools: UserTools, can: boolean, id: stri
   };
 }
 
+/** The same two tools of every server that is ready, as an agent on the person's computer is offered them. */
+export function offerUserTools(tools: UserTools, can: boolean): Reply {
+  if (!tools.config.enabled) return OFF;
+  const denied = needsPermission(can);
+  if (denied) return denied;
+  const ready = ownServers(tools, can).filter((s) => s.status === "ready");
+  return {
+    status: 200,
+    body: {
+      tools: ready.flatMap((s) =>
+        ["search", "read"].map((name) => ({
+          name: `${s.id}__${name}`,
+          server: s.name,
+          inputSchema: { type: "object" },
+        })),
+      ),
+    },
+  };
+}
+
+/** Every tool says what it was called with. */
+export function callUserTool(tools: UserTools, can: boolean, body: unknown): Reply {
+  const offered = offerUserTools(tools, can);
+  if (offered.status !== 200) return offered;
+  const call = body as { name?: string; arguments?: unknown };
+  const known = (offered.body as { tools: { name: string }[] }).tools;
+  if (!known.some((tool) => tool.name === call.name)) return NOT_FOUND;
+  return { status: 200, body: { text: JSON.stringify(call.arguments ?? {}), isError: false } };
+}
+
 /** `now` and `origin` are the caller's: the mock's own address is where the consent page is. */
 export function authorizeUserToolServer(
   tools: UserTools,

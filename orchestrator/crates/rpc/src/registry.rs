@@ -463,6 +463,8 @@ pub mod projects_table {
         unary update_task = "updateTask" Put "/api/tasks/{taskId}" query [] headers [] body true;
         unary delete_task = "deleteTask" Delete "/api/tasks/{taskId}" query [] headers [] body false;
         unary run_task = "runTask" Post "/api/tasks/{taskId}/run" query [] headers [] body false;
+        unary offer_user_tools = "offerUserTools" Get "/api/user-tools" query [] headers [] body false;
+        unary call_user_tool = "callUserTool" Post "/api/user-tools/call" query [] headers [] body true;
     }
 }
 

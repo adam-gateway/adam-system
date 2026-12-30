@@ -81,7 +81,7 @@ use std::time::Duration;
 use axum::extract::{Path, State};
 use axum::http::header::CACHE_CONTROL;
 use axum::response::{IntoResponse, Response};
-use axum::routing::get;
+use axum::routing::{get, post};
 use axum::{Extension, Json, Router};
 use futures::future::join_all;
 use orch_api::{ApiError, SurfaceRoutes};
@@ -298,6 +298,8 @@ pub struct RelayTools<P: Ports, C: ToolServerClient> {
     chat_documents: Option<Server>,
     /// How many requests to people's servers are in flight (ADR 0046, slice 5a review).
     limits: Arc<limits::Limits>,
+    /// What people's servers listed a moment ago.
+    listings: own::Listings,
 }
 
 impl<P: Ports, C: ToolServerClient> fmt::Debug for RelayTools<P, C> {
@@ -351,6 +353,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             project_documents: None,
             chat_documents: None,
             limits: Arc::new(limits::Limits::standard()),
+            listings: own::Listings::default(),
         })
     }
 
@@ -1080,7 +1083,13 @@ impl<P: Ports> Drop for CallStep<P> {
 /// Where a person reads the tools of one of their own servers, behind the identity layer.
 pub const OWN_SERVER_TOOLS_ROUTE: &str = "/api/user-tool-servers/{id}/tools";
 
-/// [`OWN_SERVER_TOOLS_ROUTE`] (`listUserToolServerTools`), served by `relay`: a route for people, so
+/// The tools of all the person's own servers, for an agent on their computer (`offerUserTools`).
+pub const OWN_TOOLS_ROUTE: &str = "/api/user-tools";
+
+/// Where that agent calls one of them (`callUserTool`).
+pub const CALL_OWN_TOOL_ROUTE: &str = "/api/user-tools/call";
+
+/// [`OWN_SERVER_TOOLS_ROUTE`] (`listUserToolServerTools`), [`OWN_TOOLS_ROUTE`] and [`CALL_OWN_TOOL_ROUTE`], served by `relay`: a route for people, so
 /// it is apart from [`routes`](crate::routes), which an agents' listener serves with no identity layer
 /// (ADR 0122). Mount it where the resource API is.
 ///
@@ -1092,6 +1101,8 @@ pub fn own_server_tools<P: Ports, C: ToolServerClient>(
     SurfaceRoutes::new().plain(
         Router::new()
             .route(OWN_SERVER_TOOLS_ROUTE, get(show_own::<P, C>))
+            .route(OWN_TOOLS_ROUTE, get(offer_own::<P, C>))
+            .route(CALL_OWN_TOOL_ROUTE, post(call_own::<P, C>))
             .with_state(relay),
     )
 }
@@ -1103,6 +1114,34 @@ async fn show_own<P: Ports, C: ToolServerClient>(
 ) -> Result<Response, ApiError> {
     let shown = relay.show_own(&principal, &id).await?;
     Ok(([(CACHE_CONTROL, "no-store")], Json(shown)).into_response())
+}
+
+async fn offer_own<P: Ports, C: ToolServerClient>(
+    State(relay): State<Arc<RelayTools<P, C>>>,
+    Extension(principal): Extension<Principal>,
+) -> Result<Response, ApiError> {
+    let offered = relay.offer_own(&principal).await?;
+    Ok(([(CACHE_CONTROL, "no-store")], Json(offered)).into_response())
+}
+
+/// Contract `CallUserToolRequest`.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct CallOwnTool {
+    name: String,
+    #[serde(default)]
+    arguments: Option<JsonObject>,
+}
+
+async fn call_own<P: Ports, C: ToolServerClient>(
+    State(relay): State<Arc<RelayTools<P, C>>>,
+    Extension(principal): Extension<Principal>,
+    Json(call): Json<CallOwnTool>,
+) -> Result<Response, ApiError> {
+    let result = relay
+        .call_from_afar(&principal, &call.name, call.arguments.unwrap_or_default())
+        .await?;
+    Ok(([(CACHE_CONTROL, "no-store")], Json(result)).into_response())
 }
 
 impl<P: Ports, C: ToolServerClient> ThreadToolProvider for RelayTools<P, C> {

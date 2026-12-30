@@ -42,6 +42,8 @@
 //! - **A fresh lease per `tools/list` and per `tools/call`**, from the broker, and none is kept: not in
 //!   the relay, not in a cache, not between two calls of one request. A lease past its end is not
 //!   used. A server of a kind that wants no credential (`none`) is connected to with none.
+//! - **The listing is kept for a moment** ([`Listings`]), never the lease: the servers are in every chat of the person's.
+//! - **Not for an agent that somebody else made** and that the thread's agent asked: only the agent the person chose has them.
 //! - **A server whose credential cannot be had is not offered**: left out of `tools/list` (and logged,
 //!   by id and reason), and a `tools/call` that was already attached fails as a `failed` step with
 //!   `isError`, never a silent skip. The sentences are [`NEEDS_SIGN_IN`] for a credential that ended
@@ -92,7 +94,10 @@
 //! its own.
 
 use std::borrow::Cow;
+use std::collections::HashMap;
 use std::time::Duration;
+
+use tokio::time::Instant;
 
 use axum::http::StatusCode;
 use futures::future::join_all;
@@ -131,6 +136,57 @@ pub const USER_SERVER_TIMEOUT: Duration = Duration::from_secs(60);
 /// How many bytes of definitions, as JSON, the tools of a thread's own servers may add to every request of the
 /// model: about 4,000 tokens. Past it a server's tools wait behind the agent's loader.
 pub const MAX_OWN_EAGER_BYTES: usize = 16 * 1024;
+
+/// How long an agent waits for the listing of one server. A person's servers are in every chat of theirs, so one that
+/// sleeps must not hold each answer back for the [`USER_SERVER_TIMEOUT`] of a call.
+const LISTING_WAIT: Duration = Duration::from_secs(10);
+
+/// How long a listing is used again. Each message of a chat lists the tools anew, and the way to a stranger's server and
+/// back, sign-in included, would be waited for every time.
+const LISTING_KEPT: Duration = Duration::from_secs(300);
+
+/// How long a server that did not answer is left alone.
+const SILENCE_KEPT: Duration = Duration::from_secs(60);
+
+/// The most listings kept in the process; past it they are all forgotten.
+const MAX_LISTINGS: usize = 512;
+
+/// The tools each server of a person's listed a moment ago, as an agent is offered them: no credential and no URL. An
+/// entry is for one revision of the definition, so an edit, a new sign-in or a refused credential ends it.
+#[derive(Default)]
+pub(super) struct Listings(orch_cell::Cell<HashMap<(UserId, UserToolServerId), Kept>>);
+
+struct Kept {
+    revision: ServerRevision,
+    until: Instant,
+    tools: Vec<Tool>,
+}
+
+impl Listings {
+    fn get(&self, owner: &UserId, stored: &StoredServer) -> Option<Vec<Tool>> {
+        let key = (owner.clone(), stored.server().id().clone());
+        self.0.read(|kept| {
+            kept.get(&key)
+                .filter(|k| k.revision == stored.revision() && k.until > Instant::now())
+                .map(|k| k.tools.clone())
+        })
+    }
+
+    fn put(&self, owner: &UserId, stored: &StoredServer, tools: &[Tool], keep: Duration) {
+        let key = (owner.clone(), stored.server().id().clone());
+        let entry = Kept {
+            revision: stored.revision(),
+            until: Instant::now() + keep,
+            tools: tools.to_vec(),
+        };
+        self.0.with(|kept| {
+            if kept.len() >= MAX_LISTINGS {
+                kept.clear();
+            }
+            kept.insert(key, entry);
+        });
+    }
+}
 
 /// Marks the tools of the servers that fit in [`MAX_OWN_EAGER_BYTES`] with `loading: "eager"`, in the order the
 /// servers are attached. A server is in with all its tools or with none: half a server would read as all of it.
@@ -255,6 +311,77 @@ struct OwnServerTool {
     description: Option<String>,
 }
 
+/// The most servers whose tools an agent on a computer is offered at once: what a thread may have.
+const MAX_OFFERED_SERVERS: usize = 16;
+
+/// Contract `OfferedUserTools`.
+#[derive(Debug, Default, Serialize)]
+pub(super) struct OfferedTools {
+    tools: Vec<OfferedTool>,
+}
+
+/// Contract `OfferedUserTool`. The words are the server's own.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OfferedTool {
+    /// `<server id>__<tool>`, what `callUserTool` takes.
+    name: String,
+    /// The name the person gave the server.
+    server: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    description: Option<String>,
+    input_schema: serde_json::Value,
+}
+
+impl OfferedTool {
+    fn of(server: &str, tool: Tool) -> Self {
+        OfferedTool {
+            name: tool.name.into_owned(),
+            server: server.to_owned(),
+            title: tool.title,
+            description: tool.description.map(Cow::into_owned),
+            input_schema: serde_json::Value::Object((*tool.input_schema).clone()),
+        }
+    }
+}
+
+/// Contract `UserToolResult`.
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct DirectResult {
+    text: String,
+    is_error: bool,
+}
+
+impl DirectResult {
+    /// The text of `result`. A picture or a file is not carried, and the text says that there was one.
+    fn of(result: &CallToolResult) -> Self {
+        let texts: Vec<&str> = result
+            .content
+            .iter()
+            .filter_map(|block| block.as_text().map(|text| text.text.as_str()))
+            .collect();
+        let other = result.content.len() - texts.len();
+        let mut text = texts.join("\n");
+        if text.is_empty()
+            && let Some(structured) = &result.structured_content
+        {
+            text = structured.to_string();
+        }
+        if other > 0 {
+            text.push_str(&format!(
+                "\n[{other} parts that are not text were left out]"
+            ));
+        }
+        DirectResult {
+            text,
+            is_error: result.is_error == Some(true),
+        }
+    }
+}
+
 /// A server ready to be called, with the lease in its endpoint.
 struct Prepared {
     endpoint: ToolServerEndpoint,
@@ -327,7 +454,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             .map(String::as_str)
             .filter(|id| self.is_own(id))
             .collect();
-        if attached.is_empty() {
+        if attached.is_empty() || self.app.works_for_another(record, &ctx.claims.agent) {
             return Vec::new();
         }
         let ports = self.app.user_tools();
@@ -346,7 +473,10 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             );
             return Vec::new();
         };
-        let rows = match ports.servers().list(&ctx.owner).await {
+        let Some(owner) = &self.whose(record).await else {
+            return Vec::new();
+        };
+        let rows = match ports.servers().list(owner).await {
             Ok(rows) => rows,
             Err(error) => {
                 tracing::warn!(
@@ -361,7 +491,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             let stored = rows.iter().find(|row| row.server().id().as_str() == *id);
             async move {
                 match stored {
-                    Some(stored) => self.list_one_own(ctx, client, stored.clone()).await,
+                    Some(stored) => self.list_one_own(owner, client, stored.clone()).await,
                     None => {
                         tracing::info!(
                             server = id,
@@ -378,18 +508,51 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         listed.into_iter().flatten().collect()
     }
 
+    /// Whose servers `record` has: its owner's, or in a chat of a project the one person who may use theirs there, read
+    /// at each call. `None` when that is nobody, or cannot be told now.
+    async fn whose(&self, record: &orch_core::ThreadRecord) -> Option<UserId> {
+        match self.app.own_servers_of(record).await {
+            Ok(owner) => owner,
+            Err(error) => {
+                tracing::warn!(
+                    class = ?error.class(),
+                    "whose servers a chat of a project has could not be read: none is offered"
+                );
+                None
+            }
+        }
+    }
+
     /// The tools of one server of a person's, as an agent is offered them.
-    async fn list_one_own(&self, ctx: &ToolCtx, client: &C, stored: StoredServer) -> Vec<Tool> {
+    async fn list_one_own(&self, owner: &UserId, client: &C, stored: StoredServer) -> Vec<Tool> {
         let id = stored.server().id().clone();
         let name = stored.server().name().to_owned();
-        let (listed, upstream) = match self.fetch_own(&ctx.owner, client, stored).await {
-            Ok(fetched) => fetched,
-            Err(Unlisted::Cannot(why)) => {
+        // what was listed a moment ago is the agent's only while the server may be called at all
+        let ports = self.app.user_tools();
+        if stored.server().state().is_offered()
+            && ports.egress().check_url(stored.server().url()).is_ok()
+            && let Some(tools) = self.listings.get(owner, &stored)
+        {
+            return tools;
+        }
+        let asked =
+            tokio::time::timeout(LISTING_WAIT, self.fetch_own(owner, client, stored.clone()));
+        let (listed, upstream) = match asked.await {
+            Ok(Ok(fetched)) => fetched,
+            Ok(Err(Unlisted::Cannot(why))) => {
                 self.left_out(&id, why);
                 return Vec::new();
             }
             // said by `fetch_own`
-            Err(Unlisted::Unreachable) => return Vec::new(),
+            Ok(Err(Unlisted::Unreachable)) => {
+                self.listings.put(owner, &stored, &[], SILENCE_KEPT);
+                return Vec::new();
+            }
+            Err(_) => {
+                tracing::warn!(server = %id, "a server of a person's did not list its tools in time: they are left out");
+                self.listings.put(owner, &stored, &[], SILENCE_KEPT);
+                return Vec::new();
+            }
         };
         let presented = Presented {
             id: id.as_str(),
@@ -425,6 +588,7 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
                 "tools of a server of a person's were left out: a name or a schema that does not fit, a copy of the credential, a duplicate or more than the limit"
             );
         }
+        self.listings.put(owner, &stored, &tools, LISTING_KEPT);
         tools
     }
 
@@ -552,19 +716,24 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
         if relayed_name(server_id, tool).as_deref() != Some(name) {
             return None;
         }
-        match self
+        let owner = match self
             .live_thread(ctx, |record| {
                 record.job.tools.iter().any(|id| id == server_id)
             })
             .await
         {
-            Live::Ours(_) => {}
+            // an agent somebody else made that was asked, or is in the team, has none of them
+            Live::Ours(record) if self.app.works_for_another(&record, &ctx.claims.agent) => {
+                return None;
+            }
+            Live::Ours(record) => self.whose(&record).await?,
             Live::NotOurs => return None,
             Live::Answer(result) => return Some(Ok(result)),
-        }
+        };
+        let owner = &owner;
         // the owner still owns it: a server deleted since the agent listed its tools is not on the
         // endpoint any more
-        let stored = match ports.servers().get(&ctx.owner, &id).await {
+        let stored = match ports.servers().get(owner, &id).await {
             Ok(Some(stored)) => stored,
             Ok(None) => return None,
             Err(error) => {
@@ -583,16 +752,21 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
             }
         };
         Some(Ok(self
-            .relay_own(ctx, client, &id, stored, tool, args)
+            .relay_own(ctx, owner, client, &id, stored, tool, args)
             .await))
     }
 
     /// The call, as one step: a place, the lease, the request, the end of the step. The place and
     /// the lease are taken inside the call's bound and its cancellation, so a wait for either costs
     /// the call's time and a caller that gives up does not wait for it.
+    #[allow(
+        clippy::too_many_arguments,
+        reason = "one call: whose server, which one, and what is asked of it"
+    )]
     async fn relay_own(
         &self,
         ctx: &ToolCtx,
+        owner: &UserId,
         client: &C,
         id: &UserToolServerId,
         stored: StoredServer,
@@ -601,19 +775,34 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
     ) -> CallToolResult {
         let name = stored.server().name().to_owned();
         let step = self.start_step(ctx, id.as_str(), &name, tool, &args).await;
+        let ended = tokio::select! {
+            () = ctx.cancel.cancelled() => canceled(),
+            ended = self.ask_own(owner, client, stored, tool, args) => ended,
+        };
+        finish(step, ended).await
+    }
+
+    /// The call itself, within its bound: a place, the lease, the request, and what it came to in the relay's words.
+    async fn ask_own(
+        &self,
+        owner: &UserId,
+        client: &C,
+        stored: StoredServer,
+        tool: &str,
+        args: JsonObject,
+    ) -> Ended {
+        let id = &stored.server().id().clone();
+        let name = stored.server().name().to_owned();
         let call = ToolCall::new(tool).with_arguments(args);
         let bound = USER_SERVER_TIMEOUT + CLIENT_GRACE;
         let work = async {
             // the place first, so that a call that waits holds no credential
             let _places = self
                 .limits
-                .acquire(&ctx.owner)
+                .acquire(owner)
                 .await
                 .map_err(|Busy| Failed::Cannot(Cannot::Busy))?;
-            let prepared = self
-                .prepare(&ctx.owner, stored)
-                .await
-                .map_err(Failed::Cannot)?;
+            let prepared = self.prepare(owner, stored).await.map_err(Failed::Cannot)?;
             let secrets = secrets_of(&prepared.endpoint);
             match tokio::time::timeout(bound, client.call_tool(&prepared.endpoint, &call)).await {
                 Ok(Ok(mut output)) => {
@@ -630,48 +819,120 @@ impl<P: Ports, C: ToolServerClient> RelayTools<P, C> {
                 })),
             }
         };
-        let ended = tokio::select! {
-            () = ctx.cancel.cancelled() => canceled(),
-            outcome = tokio::time::timeout(bound, work) => match outcome {
-                Ok(Ok(output)) => answered(output),
-                Ok(Err(Failed::Cannot(why))) => {
-                    self.left_out(id, why);
-                    unobtainable(&name, why)
+        match tokio::time::timeout(bound, work).await {
+            Ok(Ok(output)) => answered(output),
+            Ok(Err(Failed::Cannot(why))) => {
+                self.left_out(id, why);
+                unobtainable(&name, why)
+            }
+            // a refused credential is a credential that ended, for a kind that holds one
+            Ok(Err(Failed::Unauthenticated {
+                holds_credential: true,
+                revision,
+            })) => {
+                self.mark_needs_reauth(owner, id, revision).await;
+                // For the operator: the server's id, never a credential.
+                tracing::warn!(
+                    server = %id,
+                    "a server of a person's refused the credential: it needs the person to sign in again"
+                );
+                unobtainable(&name, Cannot::NeedsSignIn)
+            }
+            // a 401 to a server added with no credential: nothing to sign in again
+            Ok(Err(Failed::Unauthenticated {
+                holds_credential: false,
+                ..
+            })) => {
+                self.left_out(id, Cannot::WantsCredentials);
+                unobtainable(&name, Cannot::WantsCredentials)
+            }
+            // a 403 with no challenge: the server will not do it, and no state changes
+            Ok(Err(Failed::Server(ToolServerError::Forbidden))) => {
+                self.left_out(id, Cannot::Refused);
+                unobtainable(&name, Cannot::Refused)
+            }
+            Ok(Err(Failed::Server(error))) => {
+                let rule = refusal_rule(&error);
+                if !rule.is_empty() {
+                    tracing::warn!(server = %id, rule, "the egress guard refused a call to a server of a person's");
                 }
-                // a refused credential is a credential that ended, for a kind that holds one
-                Ok(Err(Failed::Unauthenticated { holds_credential: true, revision })) => {
-                    self.mark_needs_reauth(&ctx.owner, id, revision).await;
-                    // For the operator: the server's id, never a credential.
-                    tracing::warn!(
-                        server = %id,
-                        "a server of a person's refused the credential: it needs the person to sign in again"
-                    );
-                    unobtainable(&name, Cannot::NeedsSignIn)
-                }
-                // a 401 to a server added with no credential: nothing to sign in again
-                Ok(Err(Failed::Unauthenticated { holds_credential: false, .. })) => {
-                    self.left_out(id, Cannot::WantsCredentials);
-                    unobtainable(&name, Cannot::WantsCredentials)
-                }
-                // a 403 with no challenge: the server will not do it, and no state changes
-                Ok(Err(Failed::Server(ToolServerError::Forbidden))) => {
-                    self.left_out(id, Cannot::Refused);
-                    unobtainable(&name, Cannot::Refused)
-                }
-                Ok(Err(Failed::Server(error))) => {
-                    let rule = refusal_rule(&error);
-                    if !rule.is_empty() {
-                        tracing::warn!(server = %id, rule, "the egress guard refused a call to a server of a person's");
-                    }
-                    failure(&name, &error)
-                }
-                Err(_) => failure(
-                    &name,
-                    &ToolServerError::TimedOut { after: USER_SERVER_TIMEOUT },
-                ),
-            },
+                failure(&name, &error)
+            }
+            Err(_) => failure(
+                &name,
+                &ToolServerError::TimedOut {
+                    after: USER_SERVER_TIMEOUT,
+                },
+            ),
+        }
+    }
+
+    /// The tools of all of `who`'s own servers that are ready, for an agent that runs on their computer: named, described
+    /// and scrubbed as a cloud agent is offered them. At most [`MAX_OFFERED_SERVERS`] servers.
+    pub(super) async fn offer_own(&self, who: &Principal) -> Result<OfferedTools, ApiError> {
+        let ready = self.app.own_servers_ready(who).await?;
+        let Some(client) = &self.own else {
+            return Ok(OfferedTools::default());
         };
-        finish(step, ended).await
+        if ready.is_empty() {
+            return Ok(OfferedTools::default());
+        }
+        let owner = &who.user;
+        let rows = self
+            .app
+            .user_tools()
+            .servers()
+            .list(owner)
+            .await
+            .map_err(|_| AppError::from(UserToolRefusal::CredentialsUnavailable))?;
+        let listed = join_all(
+            rows.into_iter()
+                .filter(|row| ready.contains(row.server().id().as_str()))
+                .take(MAX_OFFERED_SERVERS)
+                .map(|stored| async move {
+                    let server = stored.server().name().to_owned();
+                    let tools = self.list_one_own(owner, client, stored).await;
+                    tools
+                        .into_iter()
+                        .map(|tool| OfferedTool::of(&server, tool))
+                        .collect::<Vec<_>>()
+                }),
+        )
+        .await;
+        Ok(OfferedTools {
+            tools: listed.into_iter().flatten().collect(),
+        })
+    }
+
+    /// Calls `name` (`<u-id>__<tool>`) of one of `who`'s own servers for an agent on their computer. There is no thread
+    /// here, so there is no step: the computer's own chat shows the call. What went wrong is the result's words.
+    pub(super) async fn call_from_afar(
+        &self,
+        who: &Principal,
+        name: &str,
+        args: JsonObject,
+    ) -> Result<DirectResult, ApiError> {
+        let gone = || ApiError::from(AppError::from(UserToolRefusal::NotFound));
+        let (server_id, tool) = name.split_once("__").ok_or_else(gone)?;
+        // the same rules as for the offer: a person on a device of theirs, who may have servers
+        self.app.own_servers_ready(who).await?;
+        self.app.check_own_server(who, server_id).await?;
+        let (Some(client), Ok(id)) = (&self.own, UserToolServerId::parse(server_id)) else {
+            return Err(gone());
+        };
+        if relayed_name(server_id, tool).as_deref() != Some(name) {
+            return Err(gone());
+        }
+        let stored = self
+            .app
+            .user_tools()
+            .servers()
+            .get(&who.user, &id)
+            .await
+            .map_err(|_| AppError::from(UserToolRefusal::CredentialsUnavailable))?
+            .ok_or_else(gone)?;
+        let ended = self.ask_own(&who.user, client, stored, tool, args).await;
+        Ok(DirectResult::of(&ended.result))
     }
 
     /// Whether `id` is a server of a person's own for this relay: not one the deployment lists, and

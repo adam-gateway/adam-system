@@ -347,15 +347,30 @@ impl<P: Ports> App<P> {
                     &Input::SetTools {
                         user: user.clone(),
                         servers: kept,
+                        settled: Vec::new(),
                     },
                 )?;
                 next = after;
                 cmds.extend(detach);
             }
+            // what was settled in the parent is settled in its person's copy
+            if parent.owner == *user {
+                next.job.tools_settled = parent.job.tools_settled.clone();
+            }
             next.job.route = route;
             // the copied conversation holds them, wherever it was cut; so does one somebody else shared
             next.job.outside_words = parent.owner != *user
                 || !self.is_the_owners_alone(&parent, &target.agent_id).await?;
+            // an edit is a message of the person's: their own servers are on by themselves from it on
+            if has_message
+                && !next.job.outside_words
+                && let Some(offer) = self.own_offer(who, user, &target.agent_id).await
+                && let Some(input) = offer.input_for(&next.job)
+            {
+                let (after, attach) = transition(&next, &input)?;
+                next = after;
+                cmds.extend(attach);
+            }
             started.keep_on(&mut next.job);
             // The copy says the switch as it was at the cut; the fork starts with the one it is due
             // (ADR 0091), in its own log.

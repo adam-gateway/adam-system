@@ -323,6 +323,8 @@ impl<P: Ports> App<P> {
             // the servers a person may attach are checked against the deployment's list, which
             // only `set_tools` does
             | Input::SetTools { .. }
+            // and those that are on by themselves are found by `own_offer`
+            | Input::OfferTools { .. }
             // What an agent's card said is read by the dispatcher, never reported by a user.
             | Input::AgentBuild { .. }
             // Sharing is checked against the cap, the owner and `thread.share`, and given its
@@ -536,6 +538,11 @@ impl<P: Ports> App<P> {
                 (a, b) => a.or(b),
             };
         }
+        // Words the person writes themselves in a chat of their own: their own servers are on by themselves from here.
+        let own_words = !from_github
+            && thread.child_of.is_none()
+            && matches!(&input, Input::UserMessage { origin, .. } | Input::StopAndSend { origin, .. }
+                if *origin != Origin::Schedule);
         let mut started = StartedTerms::of(&thread.job);
         // The person's own agent, made or resumed and ready, before what starts its work is written
         // (ANR-806): a message, a Stop & send and an action on a card. A repeat of a request whose
@@ -599,9 +606,23 @@ impl<P: Ports> App<P> {
                     input: Box::new(input),
                 };
             }
+            // Whose servers may be on in this chat, and whether they are by themselves: in a project with others, its words are
+            // theirs too, so the person switches a server on.
+            let (servers_of, by_themselves) = match &seat {
+                None => (Some(account.clone()), true),
+                Some(seat) => (seat.own_servers(&thread), seat.is_alone()),
+            };
+            let mine = servers_of.as_ref() == Some(who.user());
+            let offer = if own_words && mine && by_themselves {
+                self.own_offer(who, who.user(), &thread.target.agent_id)
+                    .await
+                    .map(|offer| offer.in_a_chat_of_one(seat.is_some()))
+            } else {
+                None
+            };
             let input = self.sent_by(seat.as_ref(), input);
             let outcome = self
-                .apply_for_owner(who, &account, id, input, key, hook)
+                .apply_for_owner(who, &account, id, input, key, hook, (!mine, offer))
                 .await?;
             // A schedule is told, so that it records the refusal; a delivery has nobody to tell.
             let stopped = matches!(&outcome, ApplyOutcome::Applied { events, .. } if events.iter().any(|e| {

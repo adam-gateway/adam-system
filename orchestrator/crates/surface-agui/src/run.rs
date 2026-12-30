@@ -20,8 +20,8 @@ use orch_app::{
     App, AppError, ApplyOutcome, AttachmentRefusal, Creation, FirstMessage, GateLayer, Inbound,
     NewThread, PartRequest, THREAD_GATE_KEY, THREAD_LOCALE_KEY, THREAD_MENTIONS_KEY,
     THREAD_MODEL_KEY, THREAD_NETWORK_KEY, THREAD_PARTS_KEY, THREAD_REASONING_KEY, THREAD_TEAM_KEY,
-    THREAD_TEMPORARY_KEY, THREAD_TIER_KEY, THREAD_TOOLS_KEY, THREAD_UI_CATALOG_KEY,
-    check_catalog_schemas, locale, mentions, network, parts, pick, tier,
+    THREAD_TEMPORARY_KEY, THREAD_TIER_KEY, THREAD_TOOLS_KEY, THREAD_TOOLS_OFF_KEY,
+    THREAD_UI_CATALOG_KEY, check_catalog_schemas, locale, mentions, network, parts, pick, tier,
 };
 use orch_core::{
     AccessTier, AgentId, AgentTarget, Event, Input, KeyPledgeRefusal, LocaleHint, Mention,
@@ -68,6 +68,7 @@ pub(crate) async fn run<P: Ports>(
     let gate = gate_request(&input)?;
     let catalog = catalog_request(&input)?;
     let tools = tools_request(&input)?;
+    tools_off_request(&input)?;
     let mentioned = mentions_request(&input)?;
     let tiered = tier_request(&input)?;
     let networked = network_request(&input)?;
@@ -211,16 +212,25 @@ fn catalog_request(input: &RunAgentInput) -> Result<Option<UiCatalogData>, ApiEr
 /// Whether each id names a server the deployment offers for the agent, and how many there are, is
 /// decided by [`App::create_thread_as`] (422).
 fn tools_request(input: &RunAgentInput) -> Result<Vec<String>, Problem> {
+    server_ids(input, THREAD_TOOLS_KEY)
+}
+
+/// The servers the person switched off before the thread exists, `forwardedProps["vymalo.toolsOff"]`: read and refused as
+/// [`tools_request`]. On a run that continues a thread it says nothing.
+fn tools_off_request(input: &RunAgentInput) -> Result<Vec<String>, Problem> {
+    server_ids(input, THREAD_TOOLS_OFF_KEY)
+}
+
+fn server_ids(input: &RunAgentInput, key: &str) -> Result<Vec<String>, Problem> {
     let Some(value) = input
         .forwarded_props
         .as_ref()
-        .and_then(|props| props.get(THREAD_TOOLS_KEY))
+        .and_then(|props| props.get(key))
         .filter(|value| !value.is_null())
     else {
         return Ok(Vec::new());
     };
-    let malformed =
-        || Problem::bad_request(format!("{THREAD_TOOLS_KEY} must be an array of server ids"));
+    let malformed = || Problem::bad_request(format!("{key} must be an array of server ids"));
     value
         .as_array()
         .ok_or_else(malformed)?
@@ -548,6 +558,7 @@ fn carrying(mut input: Input, catalog: &mut Option<UiCatalogData>) -> Input {
         | Input::Suggested { .. }
         | Input::SuggestionsDeclined { .. }
         | Input::SetTools { .. }
+        | Input::OfferTools { .. }
         | Input::AgentBuild { .. }
         | Input::Ask { .. }
         | Input::AskSent { .. }
@@ -666,6 +677,7 @@ fn key_of(thread: ThreadId, input: &Input) -> Option<String> {
         | Input::Suggested { .. }
         | Input::SuggestionsDeclined { .. }
         | Input::SetTools { .. }
+        | Input::OfferTools { .. }
         | Input::AgentBuild { .. }
         | Input::Ask { .. }
         | Input::AskSent { .. }
@@ -1080,6 +1092,7 @@ async fn attempt<P: Ports>(
                 origin: Origin::Agui,
                 ui_catalog: catalog.cloned(),
                 tools: tools.to_vec(),
+                tools_off: tools_off_request(input)?,
                 mentions: mentions.to_vec(),
                 tier,
                 network_tier: network,

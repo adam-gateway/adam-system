@@ -432,11 +432,14 @@ impl<P: Ports> App<P> {
     /// another person's thread (ADR 0039), or the project whose chat it is (ADR 0139). The entry points that call this
     /// have checked that.
     ///
-    /// `hook` is the origin of the GitHub delivery that wrote the message, stamped on its notification message.
+    /// `hook` is the origin of the GitHub delivery that wrote the message, stamped on its notification message. The pair is
+    /// whether the servers of `who` have no place in this thread, and those of them that are on by themselves from this
+    /// message on.
     ///
     /// A job that is already running keeps what it was started with until it ends; a job the system
     /// starts (a CI report, the verifier, a timer, a redelivery) has no requester and uses the set
     /// the person's last message left.
+    #[allow(clippy::too_many_arguments)]
     pub(super) async fn apply_for_owner(
         &self,
         who: &impl Requester,
@@ -445,11 +448,13 @@ impl<P: Ports> App<P> {
         input: Input,
         key: Option<String>,
         hook: Option<orch_core::HookOrigin>,
+        (not_theirs, offer): (bool, Option<super::tools::OwnOffer>),
     ) -> Result<ApplyOutcome, AppError> {
         let access = self.access(who);
         let admission = Box::pin(self.runs_limit(&access, owner)).await?;
         let claim = Claim {
-            detach_own_tools: owner != who.user() || !self.may_add_own(who),
+            detach_own_tools: not_theirs || !self.may_add_own(who),
+            offer,
             admit: admission.map(|a| Admit {
                 owner,
                 limit: a.runs_at_once,
@@ -583,6 +588,7 @@ impl<P: Ports> App<P> {
             inbox,
             finishes,
             detach_own_tools,
+            offer,
             admit,
             hook,
         } = claim;
@@ -617,10 +623,20 @@ impl<P: Ports> App<P> {
                     &Input::SetTools {
                         user: record.owner.clone(),
                         servers: kept,
+                        settled: Vec::new(),
                     },
                 )?;
                 snapshot = after;
                 cmds.extend(detach);
+            }
+            if let Some(offered) = offer
+                .as_ref()
+                .filter(|offer| offer.is_of_one() || !record.has_outside_words())
+                .and_then(|offer| offer.input_for(&snapshot.job))
+            {
+                let (after, attach) = transition(&snapshot, &offered)?;
+                snapshot = after;
+                cmds.extend(attach);
             }
             let (mut next, more) = match transition(&snapshot, &input) {
                 Ok(decided) => decided,

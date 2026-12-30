@@ -14,6 +14,7 @@ Each refusal is an RFC 9457 `application/problem+json` response. Nothing was str
 - `vymalo.uiCatalog` breaks a [catalog rule](../props/ui-catalog.md); the reason is in `detail`.
 - `vymalo.tools` is not an array of server ids, or holds an id that is not one (ADR 0024).
 - `vymalo.send` is not `"steer"` or `"interrupt"` (ADR 0036).
+- `vymalo.toolsOff` is not an array of server ids, or holds an id that is not one (ADR 0046).
 - `vymalo.fork` is not exactly `{from: <thread UUID>, after: <integer>}`, or comes with `vymalo.gate` or `vymalo.tools` (ADR 0042).
 
 ## 406, 413, 415

@@ -15,16 +15,17 @@ use std::time::Duration;
 
 use orch_app::{
     AgentDirectory, AgentEntry, App, AppConfig, AppError, Creation, Dispatcher, ForkAt,
-    ForkRequest, Inbound, NewThread, OwnReason, Permission, Policy, RoleGrant, ToolServerInfo,
-    UserToolRefusal,
+    ForkRequest, Inbound, NewThread, OwnReason, Permission, Policy, Projects, RoleGrant,
+    ToolServerInfo, UserToolRefusal,
 };
 use orch_core::{
-    AgentId, AgentTarget, EventBody, EventKind, ThreadId, ThreadRecord, ThreadState, ToolsData,
-    UserId,
+    AgentId, AgentTarget, EventBody, EventKind, KeptPledge, NewProject, Project, ProjectFate,
+    ProjectId, ProjectPerson, ProjectPersonId, ProjectReaders, ProjectRole, ThreadId, ThreadRecord,
+    ThreadState, ToolsData, UserId,
 };
 use orch_ports::memory::{
-    MemoryPendingAuthorizations, MemoryStore, MemoryUserToolServers, MemoryWakeup, ScriptedAgent,
-    SeqIds,
+    MemoryPendingAuthorizations, MemoryProjectStore, MemoryStore, MemoryUserToolServers,
+    MemoryWakeup, ScriptedAgent, SeqIds,
 };
 use orch_ports::{
     AgentEndpoint, CredentialBroker, CredentialError, CredentialLease, CredentialRef, EgressPolicy,
@@ -176,6 +177,7 @@ fn deployment() -> Vec<ToolServerInfo> {
 struct Rig {
     app: Arc<App<Stack>>,
     servers: MemoryUserToolServers,
+    projects: MemoryProjectStore,
     stop: tokio_util::sync::CancellationToken,
 }
 
@@ -192,6 +194,7 @@ impl Rig {
 
     fn with(egress: EgressPolicy, keeps_credentials: bool) -> Rig {
         let servers = MemoryUserToolServers::new();
+        let projects = MemoryProjectStore::new();
         let bundle = if keeps_credentials {
             Bundle::full(
                 egress,
@@ -221,6 +224,7 @@ impl Rig {
                 AppConfig {
                     policy: policy(),
                     tool_servers: deployment(),
+                    projects: Some(Projects::new(projects.clone())),
                     stream_poll: Duration::from_millis(100),
                     ..AppConfig::default()
                 },
@@ -232,7 +236,12 @@ impl Rig {
         tokio::spawn(
             Dispatcher::new(Arc::clone(&app), support::fast(), "attach").run(stop.clone()),
         );
-        Rig { app, servers, stop }
+        Rig {
+            app,
+            servers,
+            projects,
+            stop,
+        }
     }
 
     /// A server of `owner`'s in `state` (a `bearer` one has a credential when it is connected).
@@ -483,8 +492,9 @@ async fn attaching_asks_the_broker_for_nothing() {
 #[tokio::test]
 async fn definitions_that_cannot_be_read_fail_the_attach_and_attach_nothing() {
     let rig = Rig::full();
-    let id = rig.server(&alice(), UserToolServerState::Connected).await;
+    // added after the first message, so the chat has not got it by itself
     let thread = rig.thread(&alice()).await;
+    let id = rig.server(&alice(), UserToolServerState::Connected).await;
     rig.servers.set_down(true);
     let result = rig.attach(&alice(), thread.id, &[id.as_str()]).await;
     assert!(matches!(result, Err(AppError::Store(_))), "{result:?}");
@@ -1100,4 +1110,311 @@ async fn a_message_of_a_person_without_the_permission_keeps_a_deployment_server_
     assert_eq!(after.job.tools, ["u-docs"]);
     let log = app.list_events(&who, thread.id, 0, 100).await.unwrap();
     assert!(detached_in(&log).is_empty(), "{:?}", detached_in(&log));
+}
+
+// ---------------------------------------------------------------- on by themselves (ADR 0046, amended 2026-12-30)
+
+fn ids_of(servers: &[&UserToolServerId]) -> Vec<String> {
+    let mut ids: Vec<String> = servers.iter().map(|id| id.to_string()).collect();
+    ids.sort();
+    ids
+}
+
+impl Rig {
+    /// A new chat of `owner`'s with `inbound`.
+    async fn chat(&self, owner: &Principal, agent: &str, inbound: Inbound) -> ThreadRecord {
+        let new = NewThread {
+            title: None,
+            target: AgentTarget {
+                agent_id: AgentId::new(agent),
+                release: None,
+            },
+            text: "echo hello".to_owned(),
+        };
+        let id = ThreadId(uuid::Uuid::now_v7());
+        match self
+            .app
+            .create_thread_as(owner, id, new, inbound)
+            .await
+            .unwrap()
+        {
+            Creation::Created { thread, .. } => thread,
+            Creation::Exists => panic!("a fresh id exists"),
+        }
+    }
+
+    async fn say(&self, owner: &Principal, thread: ThreadId) -> ThreadRecord {
+        self.app
+            .post_message(owner, thread, "echo again".to_owned(), None)
+            .await
+            .unwrap();
+        self.done(owner, thread).await
+    }
+}
+
+#[tokio::test]
+async fn a_new_chat_has_the_persons_ready_servers_by_itself_and_nobody_elses() {
+    let rig = Rig::full();
+    let one = rig.server(&alice(), UserToolServerState::Connected).await;
+    let two = rig.server(&alice(), UserToolServerState::Connected).await;
+    rig.server(&alice(), UserToolServerState::Added).await;
+    rig.server(&bob(), UserToolServerState::Connected).await;
+
+    let thread = rig.chat(&alice(), "plain", Inbound::default()).await;
+    assert_eq!(thread.job.tools, ids_of(&[&one, &two]));
+    // the first answer has them: they are in the commit of the first message
+    let log = rig.events(&alice(), thread.id).await;
+    assert!(tools_and_messages(&log).contains(&("attached", ids_of(&[&one, &two]))));
+}
+
+#[tokio::test]
+async fn an_old_chat_gets_them_with_the_next_message_before_it_and_only_once() {
+    let rig = Rig::full();
+    let thread = rig.thread(&alice()).await;
+    rig.done(&alice(), thread.id).await;
+    let mine = rig.server(&alice(), UserToolServerState::Connected).await;
+
+    // the screen says it before the message is sent, and reading writes nothing
+    let record = rig.app.get_thread(&alice(), thread.id).await.unwrap();
+    assert_eq!(
+        rig.app.tools_next(&alice(), &record).await,
+        ids_of(&[&mine])
+    );
+    assert!(record.job.tools.is_empty());
+
+    let after = rig.say(&alice(), thread.id).await;
+    assert_eq!(after.job.tools, ids_of(&[&mine]));
+    rig.say(&alice(), thread.id).await;
+    let said = tools_and_messages(&rig.events(&alice(), thread.id).await);
+    assert_eq!(
+        said,
+        [
+            ("message", vec![]),
+            ("attached", ids_of(&[&mine])),
+            ("message", vec![]),
+            ("message", vec![]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_server_the_person_switched_off_stays_off_and_a_new_one_comes_on() {
+    let rig = Rig::full();
+    let first = rig.server(&alice(), UserToolServerState::Connected).await;
+    let thread = rig.chat(&alice(), "plain", Inbound::default()).await;
+    rig.done(&alice(), thread.id).await;
+    rig.attach(&alice(), thread.id, &[]).await.unwrap();
+    let after = rig.say(&alice(), thread.id).await;
+    assert!(after.job.tools.is_empty(), "{:?}", after.job.tools);
+
+    let second = rig.server(&alice(), UserToolServerState::Connected).await;
+    let after = rig.say(&alice(), thread.id).await;
+    assert_eq!(after.job.tools, ids_of(&[&second]));
+    assert!(!after.job.tools.contains(&first.to_string()));
+}
+
+#[tokio::test]
+async fn an_old_chat_where_it_was_switched_off_before_it_came_on_never_gets_it() {
+    let rig = Rig::full();
+    let thread = rig.thread(&alice()).await;
+    rig.done(&alice(), thread.id).await;
+    rig.server(&alice(), UserToolServerState::Connected).await;
+    // the screen showed it on; the person takes it off: the set is the empty one the thread has already
+    rig.attach(&alice(), thread.id, &[]).await.unwrap();
+    let after = rig.say(&alice(), thread.id).await;
+    assert!(after.job.tools.is_empty(), "{:?}", after.job.tools);
+}
+
+#[tokio::test]
+async fn what_was_switched_off_before_the_first_message_is_off_from_it_on() {
+    let rig = Rig::full();
+    let off = rig.server(&alice(), UserToolServerState::Connected).await;
+    let on = rig.server(&alice(), UserToolServerState::Connected).await;
+    let inbound = Inbound {
+        tools_off: vec![off.to_string(), "Not an id".to_owned()],
+        ..Inbound::default()
+    };
+    // an id that is none says nothing about the others
+    let odd = rig.chat(&alice(), "plain", inbound).await;
+    assert_eq!(odd.job.tools, ids_of(&[&on]));
+    rig.done(&alice(), odd.id).await;
+    let after = rig.say(&alice(), odd.id).await;
+    assert_eq!(after.job.tools, ids_of(&[&on]));
+}
+
+#[tokio::test]
+async fn a_scheduled_run_has_the_servers_it_was_signed_for_and_no_others() {
+    let rig = Rig::full();
+    rig.server(&alice(), UserToolServerState::Connected).await;
+    let inbound = Inbound {
+        origin: orch_core::Origin::Schedule,
+        ..Inbound::default()
+    };
+    let thread = rig.chat(&alice(), "plain", inbound).await;
+    assert!(thread.job.tools.is_empty(), "{:?}", thread.job.tools);
+}
+
+#[tokio::test]
+async fn definitions_that_cannot_be_read_never_stop_a_message() {
+    let rig = Rig::full();
+    rig.server(&alice(), UserToolServerState::Connected).await;
+    rig.servers.set_down(true);
+    let thread = rig.chat(&alice(), "plain", Inbound::default()).await;
+    assert!(thread.job.tools.is_empty());
+    rig.servers.set_down(false);
+    rig.done(&alice(), thread.id).await;
+    let after = rig.say(&alice(), thread.id).await;
+    assert_eq!(after.job.tools.len(), 1);
+}
+
+#[tokio::test]
+async fn seventeen_servers_leave_the_chat_at_its_sixteen() {
+    let rig = Rig::full();
+    for _ in 0..17 {
+        rig.server(&alice(), UserToolServerState::Connected).await;
+    }
+    let thread = rig.chat(&alice(), "plain", Inbound::default()).await;
+    assert_eq!(thread.job.tools.len(), 16);
+}
+
+// ---------------------------------------------------------------- in the chats of a project (ADR 0139)
+
+const PROJECT: ProjectId = ProjectId(uuid::Uuid::from_u128(0xc1a55));
+
+fn seat(n: u128, who: &Principal) -> ProjectPerson {
+    ProjectPerson {
+        id: ProjectPersonId(uuid::Uuid::from_u128(n)),
+        user: Some(who.user.clone()),
+        name: "Somebody".to_owned(),
+        role: ProjectRole::Member,
+        joined_at: jiff::Timestamp::now(),
+        left_at: None,
+        pledge: None,
+    }
+}
+
+impl Rig {
+    /// Alice's project, in which nobody else is.
+    async fn project(&self) {
+        let owner = alice().user;
+        let new = NewProject {
+            id: PROJECT,
+            person: ProjectPersonId(uuid::Uuid::from_u128(1)),
+            owner: &owner,
+            name: "Trip",
+            about: "",
+            my_name: "Alice",
+        };
+        let mut project = Project::new(new, jiff::Timestamp::now()).unwrap();
+        let pledge = KeptPledge {
+            statement: "abc".to_owned(),
+            revision: 1,
+            monthly_limit: 5,
+            person_limit: None,
+            currency: "EUR".to_owned(),
+            signed_at: jiff::Timestamp::now(),
+        };
+        project.put_pledge(&owner, pledge).unwrap();
+        orch_ports::ProjectStore::create(&self.projects, &project)
+            .await
+            .unwrap();
+    }
+
+    async fn joins(&self, who: &Principal) {
+        let person = seat(2, who);
+        let change = Box::new(move |p: &mut Project| {
+            p.people.push(person);
+            Ok(ProjectFate::Keep)
+        });
+        orch_ports::ProjectStore::change(&self.projects, PROJECT, change)
+            .await
+            .unwrap()
+            .unwrap();
+    }
+
+    async fn project_chat(&self, who: &Principal, readers: ProjectReaders) -> ThreadId {
+        self.app
+            .create_project_thread(who, &PROJECT.to_string(), readers, None, None)
+            .await
+            .unwrap()
+            .record
+            .id
+    }
+
+    /// What the chat has after a message of `who`'s, and whose servers those are now.
+    async fn asked(&self, who: &Principal, chat: ThreadId) -> (Vec<String>, Option<UserId>) {
+        self.app
+            .post_message(who, chat, "echo hello".to_owned(), None)
+            .await
+            .unwrap();
+        let record = self.app.thread_for_tools(chat).await.unwrap().unwrap();
+        let owner = self.app.own_servers_of(&record).await.unwrap();
+        (record.job.tools, owner)
+    }
+}
+
+#[tokio::test]
+async fn in_a_project_nobody_else_was_ever_in_every_chat_has_the_persons_servers() {
+    let rig = Rig::full();
+    rig.project().await;
+    let mine = rig.server(&alice(), UserToolServerState::Connected).await;
+    for readers in [ProjectReaders::Everyone, ProjectReaders::OnlyMe] {
+        let chat = rig.project_chat(&alice(), readers).await;
+        let record = rig.app.thread_for_tools(chat).await.unwrap().unwrap();
+        assert_eq!(
+            rig.app.tools_next(&alice(), &record).await,
+            ids_of(&[&mine])
+        );
+        assert_eq!(
+            rig.asked(&alice(), chat).await,
+            (ids_of(&[&mine]), Some(alice().user)),
+            "{readers:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn once_somebody_joined_a_shared_chat_has_nobodys_servers() {
+    let rig = Rig::full();
+    rig.project().await;
+    let mine = rig.server(&alice(), UserToolServerState::Connected).await;
+    let chat = rig.project_chat(&alice(), ProjectReaders::Everyone).await;
+    rig.asked(&alice(), chat).await;
+    rig.joins(&bob()).await;
+
+    // at once, before the next message: the relay asks whose servers they are at each call
+    let record = rig.app.thread_for_tools(chat).await.unwrap().unwrap();
+    assert_eq!(rig.app.own_servers_of(&record).await.unwrap(), None);
+    assert!(rig.app.tools_next(&alice(), &record).await.is_empty());
+    let refused = rig
+        .app
+        .set_tools(&alice(), chat, vec![mine.to_string()])
+        .await;
+    assert!(matches!(refused, Err(AppError::NotFound)), "{refused:?}");
+    // and the next message takes them off
+    assert_eq!(rig.asked(&bob(), chat).await, (vec![], None));
+}
+
+#[tokio::test]
+async fn in_a_project_with_others_a_chat_only_the_person_reads_has_what_they_switch_on() {
+    let rig = Rig::full();
+    rig.project().await;
+    rig.joins(&bob()).await;
+    rig.server(&alice(), UserToolServerState::Connected).await;
+    let bobs = rig.server(&bob(), UserToolServerState::Connected).await;
+    let chat = rig.project_chat(&bob(), ProjectReaders::OnlyMe).await;
+    // the others wrote what the project tells its agents: nothing is on by itself
+    assert_eq!(
+        rig.asked(&bob(), chat).await,
+        (vec![], Some(bob().user.clone()))
+    );
+    let wanted = || vec![bobs.to_string()];
+    let theirs = rig.app.set_tools(&alice(), chat, wanted()).await;
+    assert!(matches!(theirs, Err(AppError::NotFound)), "{theirs:?}");
+    let record = rig.app.set_tools(&bob(), chat, wanted()).await.unwrap();
+    assert_eq!(record.job.tools, ids_of(&[&bobs]));
+    assert_eq!(
+        rig.asked(&bob(), chat).await,
+        (ids_of(&[&bobs]), Some(bob().user))
+    );
 }

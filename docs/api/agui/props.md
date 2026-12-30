@@ -7,6 +7,7 @@ Members of `forwardedProps`, read on every run and checked before any write.
 | `vymalo.gate` | a run | Asks for the [verification gate](gate/policy.md) |
 | `vymalo.uiCatalog` | a run | The UI's component catalog: `ui_catalog` event, `thread.uiCatalog` in the state ([catalog](props/ui-catalog.md)) |
 | `vymalo.tools` | the run that creates a thread | Attaches MCP servers: `tools_attached`, `tools_detached`, `thread.tools` ([how](thread/mcp-servers.md)) |
+| `vymalo.toolsOff` | the run that creates a thread | Leaves servers off that it would have by itself ([own servers](../thread-tools-v1/own-servers-by-themselves.md)) |
 | `vymalo.fork` | the run that creates a thread | A [fork made with its first message](thread/fork-first-message.md) |
 | `vymalo.send` | a message sent while a run is open | `"steer"` or `"interrupt"` ([sending](run/send-while-working.md)) |
 | `vymalo.mentions` | a message | [Mentions](props/mentions.md) |

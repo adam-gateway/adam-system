@@ -42,10 +42,24 @@ pub(crate) struct Seat {
 }
 
 impl Seat {
+    /// The name the log and the readers know this person by: their id in the project.
+    pub(super) fn name(&self) -> UserId {
+        UserId::new(&self.me.id.to_string())
+    }
+
+    /// Whose own tool servers `thread` may use, a chat of this seat's project.
+    pub(super) fn own_servers(&self, thread: &ThreadRecord) -> Option<UserId> {
+        own_servers_in(&self.project, ProjectThreads::parse(&thread.owner)?)
+    }
+
+    /// Whether nobody else has ever been in the project.
+    pub(super) fn is_alone(&self) -> bool {
+        is_of_one(&self.project)
+    }
+
     /// `input` as this person's, by the name the log and the readers know them by: their id in the project.
     pub(crate) fn sends(&self, mut input: Input, at: orch_core::Timestamp) -> Input {
-        let me = UserId::new(&self.me.id.to_string());
-        name_person(&mut input, &me);
+        name_person(&mut input, &self.name());
         Input::FromPerson {
             person: self.me.id,
             at,
@@ -180,6 +194,21 @@ fn takes_words(project: Option<&Project>) -> bool {
 
 fn is_in(project: Option<&Project>, person: ProjectPersonId) -> bool {
     project.is_some_and(|project| present(project, person).is_ok())
+}
+
+/// Whether nobody but one person has ever been in `project`: no words in it are somebody else's.
+pub(super) fn is_of_one(project: &Project) -> bool {
+    project.people.len() == 1
+}
+
+/// Whose own tool servers the chats `threads` of `project` may use: the person's who alone reads them.
+pub(super) fn own_servers_in(project: &Project, threads: ProjectThreads) -> Option<UserId> {
+    let reader = match threads {
+        ProjectThreads::OnlyMe(_, person) => person,
+        ProjectThreads::Everyone(_) if is_of_one(project) => project.people.first()?.id,
+        ProjectThreads::Everyone(_) | ProjectThreads::Line(..) => return None,
+    };
+    present(project, reader).ok()?.user.clone()
 }
 
 /// Who sent something that waits in `chat` and is not in `project` any more.
@@ -682,6 +711,25 @@ impl<P: Ports> App<P> {
                     person,
                 })
             }))
+    }
+
+    /// Whose own tool servers `thread` may use (ADR 0046, amended 2026-12-30), as things are now: its owner's. In a chat of
+    /// a project, those of the one person who reads and writes it; `None` in a chat others are in, in a person's line and in
+    /// a project that closes.
+    ///
+    /// # Errors
+    /// The store's failures.
+    pub async fn own_servers_of(&self, thread: &ThreadRecord) -> Result<Option<UserId>, AppError> {
+        let Some(threads) = ProjectThreads::parse(&thread.owner) else {
+            return Ok(Some(thread.owner.clone()));
+        };
+        let Some(projects) = &self.cfg.projects else {
+            return Ok(None);
+        };
+        let project = projects.find(threads.project()).await?;
+        Ok(project
+            .filter(|project| !project.closing)
+            .and_then(|project| own_servers_in(&project, threads)))
     }
 
     /// Who asked in the chat `thread`, or in the chat a helper session of it came from.

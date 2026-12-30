@@ -261,3 +261,35 @@ async fn a_viewer_who_connects_later_is_told_the_servers_too() {
     );
     assert!(snapshot_tools(&frames).contains(&json!(["websearch"])));
 }
+
+#[tokio::test]
+async fn servers_switched_off_before_the_chat_are_a_list_of_ids_and_go_with_the_run_that_creates_it()
+ {
+    let h = Harness::start().await;
+    let off = |value: Value| json!({"forwardedProps": {"vymalo.toolsOff": value}});
+    for bad in [json!(7), json!("websearch"), json!([7])] {
+        let thread = new_thread_id();
+        h.refused(
+            "plain",
+            Some(ALICE),
+            &input_with(&thread, "run-1", &[("m-1", "echo hi")], off(bad)),
+        )
+        .await
+        .problem(400);
+    }
+    // nothing is said of it: only what is on is in the log
+    let thread = new_thread_id();
+    for run in ["run-1", "run-2"] {
+        let body = input_with(
+            &thread,
+            run,
+            &[(&format!("m-{run}"), "echo hi")],
+            off(json!(["websearch"])),
+        );
+        let frames = h.run("plain", ALICE, &body).await.all().await;
+        assert_eq!(frames.last().unwrap().kind(), "RUN_FINISHED");
+    }
+    let events = h.events(ALICE, &thread).await;
+    assert!(!kinds_of(&events).contains(&"tools_attached"));
+    assert!(h.thread(ALICE, &thread).await["tools"].is_null());
+}

@@ -146,6 +146,10 @@ fn arb_input() -> impl Strategy<Value = Input> {
         (1..4_u32, proptest::collection::vec("[a-z ]{1,20}", 1..4))
             .prop_map(|(job, suggestions)| Input::Suggested { job, suggestions }),
         (1..4_u32).prop_map(|job| Input::SuggestionsDeclined { job }),
+        proptest::collection::vec("u-[a-c]{1}", 0..4).prop_map(|ids| Input::OfferTools {
+            owned: ids.clone(),
+            ready: ids,
+        }),
     ]
 }
 
@@ -223,8 +227,9 @@ proptest! {
                             prop_assert_eq!(delegations, 1);
                         } else {
                             prop_assert_eq!(next, state);
-                            // a rename and the description's inputs are the ones that change a
-                            // finished thread's job: its ledgers
+                            // a rename, the description's inputs and the offer of the owner's own
+                            // tool servers are the ones that change a finished thread's job: its
+                            // ledgers, and the servers the next message has
                             let ledger = if matches!(input, Input::Rename { .. }) {
                                 next_snap.job.title
                             } else {
@@ -244,9 +249,16 @@ proptest! {
                             // one that gets the thread to done or blocked and the job has not
                             // asked: it is compared apart, and changes nowhere else.
                             let suggested = next_snap.job.suggestions;
+                            let offered = if matches!(input, Input::OfferTools { .. }) {
+                                &next_snap.job
+                            } else {
+                                &snap.job
+                            };
                             prop_assert_eq!(
                                 &next_snap.job,
                                 &Job {
+                                    tools: offered.tools.clone(),
+                                    tools_settled: offered.tools_settled.clone(),
                                     title: ledger,
                                     description: described,
                                     suggestions: suggested,

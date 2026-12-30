@@ -362,4 +362,27 @@ async fn the_tools_of_a_persons_own_server_stay_on_the_api_listener() {
         .await
         .unwrap();
     assert_eq!(elsewhere.status().as_u16(), 404, "not for an agent");
+
+    // The two routes of the agent on the person's computer: the server that does not answer is left out of the list.
+    let offered = stamped(
+        started
+            .client
+            .get(format!("{}/api/user-tools", started.main)),
+    )
+    .send()
+    .await
+    .unwrap();
+    let status = offered.status().as_u16();
+    let body: serde_json::Value = offered.json().await.unwrap();
+    assert_eq!(status, 200, "{body}");
+    assert_eq!(body["tools"], serde_json::json!([]), "{body}");
+    for (base, wanted) in [(&started.main, 401), (&started.agents, 404)] {
+        let answer = started
+            .client
+            .get(format!("{base}/api/user-tools"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(answer.status().as_u16(), wanted, "{base}");
+    }
 }
