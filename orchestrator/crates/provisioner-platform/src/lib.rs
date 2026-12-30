@@ -38,13 +38,13 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
 use orch_core::{
     AccountId, BoxError, CloudAgentForm, CloudAgentGithub, CloudAgentId, CloudAgentKind,
-    CloudAgentState,
+    CloudAgentState, StartPhase,
 };
 use orch_ports::{
-    AgentKind, AgentOwner, AgentProvisioner, AgentState, BlockedReason, Clock, CloudAgentRecord,
-    CloudAgents, CloudAgentsError, PlatformClientCertificate, PlatformClientCertificates,
-    PlatformCredentials, PlatformCredentialsError, PlatformToken, PlatformTokenFuture,
-    ProvisionError, ProvisionedAgent, SystemClock,
+    AgentKind, AgentOwner, AgentProvisioner, AgentStarts, AgentState, BlockedReason, Clock,
+    CloudAgentRecord, CloudAgents, CloudAgentsError, PlatformClientCertificate,
+    PlatformClientCertificates, PlatformCredentials, PlatformCredentialsError, PlatformToken,
+    PlatformTokenFuture, ProvisionError, ProvisionedAgent, SystemClock,
 };
 use reqwest::header::{AUTHORIZATION, ETAG, HeaderValue, IF_MATCH, IF_NONE_MATCH};
 use reqwest::{Method, StatusCode};
@@ -342,6 +342,8 @@ struct Seen {
     broken: bool,
     /// For a `Blocked` agent: the reason of a condition that waiting cannot clear, if there is one.
     terminal: Option<BlockedReason>,
+    /// What it waits for while it starts.
+    start: Option<StartPhase>,
     etag: Option<HeaderValue>,
 }
 
@@ -594,6 +596,7 @@ impl PlatformProvisioner {
                     state,
                     suspend,
                     broken: broken(&body),
+                    start: start_phase(&body),
                     terminal,
                     etag,
                 }))
@@ -1043,6 +1046,7 @@ impl PlatformProvisioner {
                         CloudAgentState::Starting
                     }
                 }
+                AgentState::Degraded if start_phase(row).is_some() => CloudAgentState::Starting,
                 AgentState::Ready | AgentState::Degraded => CloudAgentState::Ready,
                 AgentState::Suspended => CloudAgentState::Sleeping,
                 AgentState::Deleting => CloudAgentState::Deleting,
@@ -1161,6 +1165,40 @@ enum Write {
     Save,
     /// The deployment changed: only an agent nobody uses.
     Refresh { lift_stop: bool },
+}
+
+/// What an agent that is starting waits for, from its row: the platform's `startStep`, else (a platform that does not
+/// say it) that it sleeps or wakes, from the reason of `RuntimeReady`. An agent its person stopped waits for nothing.
+fn start_phase(row: &Value) -> Option<StartPhase> {
+    match row.get("startStep").and_then(Value::as_str) {
+        Some("machine") => return Some(StartPhase::Machine),
+        Some("agent") => return Some(StartPhase::Agent),
+        _ => {}
+    }
+    let conditions = row.get("conditions").and_then(Value::as_array);
+    conditions
+        .into_iter()
+        .flatten()
+        .any(|c| {
+            let field = |name: &str| c.get(name).and_then(Value::as_str);
+            field("type") == Some("RuntimeReady")
+                && field("status") == Some("False")
+                && matches!(
+                    field("reason"),
+                    Some("Sleeping" | "Waking" | "WakeTimedOut")
+                )
+        })
+        .then_some(StartPhase::Waking)
+}
+
+impl AgentStarts for PlatformProvisioner {
+    async fn start_of(&self, id: &CloudAgentId) -> Result<Option<StartPhase>, CloudAgentsError> {
+        let Ok(owner) = AgentOwner::new(id.owner().to_owned()) else {
+            return Ok(None);
+        };
+        let seen = self.get(&owner, id.as_str()).await.map_err(cloud_error)?;
+        Ok(seen.and_then(|seen| seen.start))
+    }
 }
 
 impl CloudAgents for PlatformProvisioner {

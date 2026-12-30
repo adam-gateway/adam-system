@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use orch_sdk::{CborCodec, ClientConfig, CratestackClient, Url, chat, public};
 
 /// The operations of `chat.cstack`, behind the identity layer.
-const CHAT: [&str; 191] = [
+const CHAT: [&str; 192] = [
     "getMe",
     "getMyUsage",
     "getMyUsageBreakdown",
@@ -71,6 +71,7 @@ const CHAT: [&str; 191] = [
     "createCloudAgent",
     "updateCloudAgent",
     "deleteCloudAgent",
+    "wakeCloudAgent",
     "getCloudAgentAccess",
     "listSharedCloudAgents",
     "acceptCloudAgentInvitation",

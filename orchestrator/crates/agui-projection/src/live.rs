@@ -50,6 +50,10 @@
 //!    forgets the drawing. One that is given up, or that no surface of the log replaced when its
 //!    invocation or the run closes, is taken away with a `deleteSurface`. Several may be open.
 //!
+//! 6. **A start** ([`LiveKind::Start`], ADR 0155) is no text: it says what the agent of the open run waits for while
+//!    it starts, as a `vymalo.start` `ACTIVITY_SNAPSHOT`, once per phase. It is said only while the run is open and no
+//!    invocation is: once the agent answers, it has started, and what comes after says so.
+//!
 //! Hand the overlay live text only once the log has been folded up to what it held when the
 //! connection opened: a piece that arrives during the replay of old events would be attributed
 //! to whatever invocation that replay has open.
@@ -61,14 +65,15 @@ use orch_agui_proto::{
     ReasoningMessageEndEvent, ReasoningMessageStartEvent, ReasoningStartEvent, SubagentRunId,
     TextMessageContentEvent, TextMessageEndEvent, TextMessageRole, TextMessageStartEvent,
 };
-use orch_core::{LiveEnd, LiveKind, LiveText, MessagePurpose};
+use orch_core::{LiveChunk, LiveEnd, LiveKind, LiveText, MessagePurpose, StartNotice, StartPhase};
 use serde_json::{Value, json};
 
 use crate::drawing::{Drawing, Drawn, gone};
 use crate::frame::Frame;
 use crate::projector::Projector;
 use crate::vocab::{
-    A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, LIVE_KEY, PURPOSE_KEY, STOPPED_KEY, actor_metadata,
+    A2UI_OPERATIONS_KEY, ACTIVITY_A2UI_SURFACE, ACTIVITY_START, LIVE_KEY, PURPOSE_KEY, STOPPED_KEY,
+    actor_metadata,
 };
 
 /// The most text one live message holds, in bytes. A stream that goes on past it stops growing on
@@ -157,6 +162,8 @@ pub struct LiveOverlay {
     drawings: Vec<OpenDrawing>,
     closed: VecDeque<(String, Closed)>,
     held: Vec<LiveText>,
+    /// The start that was said last: the id of the wait and its phase.
+    start: Option<(String, StartPhase)>,
 }
 
 /// What the frames of one logged `agent_reasoning` say about a reasoning whose id the overlay already used.
@@ -433,6 +440,7 @@ impl LiveOverlay {
             LiveKind::Reply => {}
             LiveKind::Reasoning => return self.accept_reasoning(projector, text, out),
             LiveKind::Surface => return self.accept_drawing(projector, text, out),
+            LiveKind::Start => return self.accept_start(projector, chunk, out),
         }
         if id.is_empty() || projector.has_message(id) || self.is_closed(id) {
             return;
@@ -506,6 +514,33 @@ impl LiveOverlay {
         if chunk.end == LiveEnd::Abandoned {
             self.abandon(out);
         }
+    }
+
+    /// Says what a starting agent waits for, when that changed. A notice that does not read is another version's.
+    fn accept_start(&mut self, projector: &Projector, chunk: &LiveChunk, out: &mut Vec<Frame>) {
+        if chunk.message_id.is_empty()
+            || !projector.run_open()
+            || projector.open_invocation().is_some()
+        {
+            return;
+        }
+        let Some(notice) = StartNotice::from_text(&chunk.text) else {
+            return;
+        };
+        let said = (chunk.message_id.clone(), notice.phase);
+        if self.start.as_ref() == Some(&said) {
+            return;
+        }
+        let content = json!({"phase": notice.phase.as_str(), "waitedMs": notice.waited_ms});
+        let Value::Object(content) = content else {
+            return;
+        };
+        let mut activity =
+            ActivitySnapshotEvent::new(chunk.message_id.as_str(), ACTIVITY_START, content);
+        activity.replace = Some(true);
+        activity.base.metadata = Some(live_metadata(json!({})));
+        out.push(plain(activity));
+        self.start = Some(said);
     }
 
     /// Folds one piece of live reasoning in (ADR 0044): the same rules as a reply's, in AG-UI's

@@ -2,6 +2,7 @@
 //! [`Dispatcher`] and the [`InboxWorker`] that applies timers and reports. Everything here is
 //! written against the ports (ADR 0009), so any composition of adapters can run it.
 
+mod agent_starts;
 mod app;
 mod asks;
 mod catalog;
@@ -40,6 +41,7 @@ mod user_tools;
 mod voice;
 mod workers;
 
+pub use agent_starts::{StartTeller, StartTelling};
 pub use app::AgentCopyStats;
 pub use app::ImportedThread;
 pub use app::PendingApproval;

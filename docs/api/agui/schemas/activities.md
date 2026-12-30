@@ -28,6 +28,31 @@ A limit held the run: deferred to the turn of its window, or stopped mid-run ([l
 }
 ```
 
+## `vymalo.start`
+
+The run's cloud agent sleeps or starts for the first time, so the message waits until the agent is there. The activity says what the message waits for, so a person knows why nothing comes yet.
+
+It is **live**: the log never holds it, it has no `id:` and it is no resume point. A client that connects during the wait gets it within about two seconds.
+
+It comes only between the message and the agent's first sign of work. What the agent does next ends the wait, and so does the end of the run. An agent that is awake and slow has none.
+
+The message id is `start-<n>`, one for each wait, and the activity says `replace: true`: it comes again when `phase` changes. `metadata` has `vymalo.live`.
+
+```json
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["phase", "waitedMs"],
+  "additionalProperties": false,
+  "properties": {
+    "phase": { "enum": ["waking", "machine", "agent"], "description": "waking: it was asked to start, and nothing more is known. machine: a computer is found or made for it, which can take minutes. agent: it has its computer and starts on it" },
+    "waitedMs": { "type": "integer", "minimum": 0, "description": "How long the message has waited when this is written, in milliseconds: a client counts on from here with its own clock" }
+  }
+}
+```
+
+A client draws a phase it does not know as `waking`.
+
 ## `vymalo.project-proposal`
 
 The [line](../../shared-projects-v1/line.md) of a shared project suggests where the person's words belong. `content` is the contract's `ProjectProposal` and `at`. The message id is `project-proposal-<id>`, and the activity says `replace: true`: it comes again when the person decided.

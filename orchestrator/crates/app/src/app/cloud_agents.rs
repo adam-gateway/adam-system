@@ -4,8 +4,13 @@
 
 use std::collections::BTreeSet;
 
-use orch_core::{CloudAgentForm, CloudAgentSkill, report};
-use orch_ports::{Clock, IdGen, LinkProvider, Ports, Principal, ThreadStore};
+use std::time::Duration;
+
+use orch_authz::Permission;
+use orch_core::{AgentId, CloudAgentForm, CloudAgentId, CloudAgentSkill, report};
+use orch_ports::{
+    AgentClient, AgentError, Clock, IdGen, LinkProvider, Ports, Principal, TaskHandle, ThreadStore,
+};
 use orch_user_tools::is_own_server_id;
 
 use super::App;
@@ -16,6 +21,10 @@ use crate::cloud_agents::{
 use crate::error::AppError;
 use crate::skill_marketplace::{SkillMarketplace, SkillMarketplacePage};
 use crate::{OwnServers, Requester};
+
+/// How long `wakeCloudAgent` waits for the agent's own answer. A sleeping agent gives none in this time, and has been
+/// asked all the same.
+const WAKE_ASK: Duration = Duration::from_secs(2);
 
 impl<P: Ports> App<P> {
     /// Whether the deployment offers cloud agents (`cloudAgents` is configured).
@@ -63,6 +72,47 @@ impl<P: Ports> App<P> {
                 tracing::warn!(error = %report(e.as_ref()), "a person's cloud agents could not be read");
             }
         }
+    }
+
+    pub(crate) fn start_teller(&self) -> Option<&crate::StartTeller> {
+        self.cfg.start_teller.as_ref()
+    }
+
+    /// `wakeCloudAgent`: asks the cloud agent `id` to start, for a person who is writing to it, so that it is ready
+    /// sooner. It answers without waiting for the start: `Ok` says that the agent was asked, never that it is awake.
+    /// An agent that runs already is only asked for a task it does not have.
+    ///
+    /// Nothing is sent that the agent acts on: a sleeping agent wakes for any request, so this reads a task nobody made
+    /// (`GetTask`), which every agent can answer (ADR 0155).
+    ///
+    /// # Errors
+    /// [`CloudAgentRefusal::Off`] with no `cloudAgents` section; [`CloudAgentRefusal::NotFound`] for an agent the caller
+    /// may not write to, and for one that is no cloud agent; [`AppError::Block`] for a blocked person;
+    /// [`AppError::RegistryUnavailable`].
+    pub async fn wake_cloud_agent(&self, who: &Principal, id: &str) -> Result<(), AppError> {
+        self.cloud_agent_service()?;
+        CloudAgentId::parse(id).map_err(|_| CloudAgentRefusal::NotFound)?;
+        let agent = AgentId::new(id);
+        let access = self.access(who);
+        // A person who may start no run wakes nothing either: a start costs.
+        self.check_block_of(&access).await?;
+        let entry = self
+            .visible_agent(&access, Permission::AgentInvoke, &agent)
+            .await?
+            .ok_or(CloudAgentRefusal::NotFound)?;
+        let ask = TaskHandle {
+            endpoint: entry.endpoint,
+            task_id: format!("wake-{}", self.ports().ids().new_id()),
+            person: None,
+        };
+        // Whatever it answers, it was asked; and a start goes on when nobody waits for its answer.
+        if let Ok(Err(e)) =
+            tokio::time::timeout(WAKE_ASK, self.ports().agents().get_task(&ask)).await
+            && !matches!(e, AgentError::TaskNotFound(_))
+        {
+            tracing::debug!(%agent, error = %report(&e), "a cloud agent did not take the request to wake");
+        }
+        Ok(())
     }
 
     /// Whether this process writes a changed deployment to older cloud agents.

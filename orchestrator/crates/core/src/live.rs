@@ -60,16 +60,20 @@ pub enum LiveKind {
     /// the text is lines, each one A2UI message as JSON. The log states the whole surface as a
     /// `ui_surface` with the same surface id.
     Surface,
+    /// No words: what the agent, which is starting, waits for (ADR 0155). Every piece is a whole
+    /// [`StartNotice`] at offset 0, and the log never states it.
+    Start,
 }
 
 impl LiveKind {
     /// The one-letter code an implementation of the port may use on the wire: `t` for a reply (text),
-    /// `r` for reasoning, `s` for a surface.
+    /// `r` for reasoning, `s` for a surface, `w` for a start (waking).
     pub const fn code(self) -> char {
         match self {
             LiveKind::Reply => 't',
             LiveKind::Reasoning => 'r',
             LiveKind::Surface => 's',
+            LiveKind::Start => 'w',
         }
     }
 
@@ -79,8 +83,64 @@ impl LiveKind {
             't' => Some(LiveKind::Reply),
             'r' => Some(LiveKind::Reasoning),
             's' => Some(LiveKind::Surface),
+            'w' => Some(LiveKind::Start),
             _ => None,
         }
+    }
+}
+
+/// What an agent that is starting waits for, in the order it happens (ADR 0155).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StartPhase {
+    /// It is asleep, or was just asked to start: nothing more is known.
+    Waking,
+    /// A machine is found or made for it, which can take minutes.
+    Machine,
+    /// It has its machine and starts on it.
+    Agent,
+}
+
+impl StartPhase {
+    /// The word of the wire and of the API.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            StartPhase::Waking => "waking",
+            StartPhase::Machine => "machine",
+            StartPhase::Agent => "agent",
+        }
+    }
+
+    /// The phase a [word](Self::as_str) names.
+    pub fn parse(word: &str) -> Option<Self> {
+        [StartPhase::Waking, StartPhase::Machine, StartPhase::Agent]
+            .into_iter()
+            .find(|phase| phase.as_str() == word)
+    }
+}
+
+/// What a person who waits for a starting agent is told: the text of a [`LiveKind::Start`] piece.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct StartNotice {
+    /// What the agent waits for.
+    pub phase: StartPhase,
+    /// How long the message has waited, in milliseconds. A length and not a time, so the clock of
+    /// whoever shows it does not matter.
+    pub waited_ms: u64,
+}
+
+impl StartNotice {
+    /// The text of the piece: the phase and the wait, with a space between.
+    pub fn to_text(self) -> String {
+        format!("{} {}", self.phase.as_str(), self.waited_ms)
+    }
+
+    /// The notice a [text](Self::to_text) says.
+    pub fn from_text(text: &str) -> Option<Self> {
+        let (phase, waited) = text.split_once(' ')?;
+        Some(StartNotice {
+            phase: StartPhase::parse(phase)?,
+            waited_ms: waited.parse().ok()?,
+        })
     }
 }
 
@@ -123,11 +183,37 @@ mod tests {
 
     #[test]
     fn every_kind_round_trips_through_its_code() {
-        for kind in [LiveKind::Reply, LiveKind::Reasoning, LiveKind::Surface] {
+        for kind in [
+            LiveKind::Reply,
+            LiveKind::Reasoning,
+            LiveKind::Surface,
+            LiveKind::Start,
+        ] {
             assert_eq!(LiveKind::from_code(kind.code()), Some(kind));
         }
         assert_eq!(LiveKind::from_code('x'), None);
         assert_eq!(LiveKind::default(), LiveKind::Reply);
+    }
+
+    #[test]
+    fn a_start_notice_round_trips_through_its_text_and_nothing_else_is_one() {
+        for phase in [StartPhase::Waking, StartPhase::Machine, StartPhase::Agent] {
+            let notice = StartNotice {
+                phase,
+                waited_ms: 47_000,
+            };
+            assert_eq!(StartNotice::from_text(&notice.to_text()), Some(notice));
+        }
+        for text in [
+            "",
+            "machine",
+            "machine x",
+            "machine -1",
+            "Machine 1",
+            "nap 1",
+        ] {
+            assert_eq!(StartNotice::from_text(text), None, "{text:?}");
+        }
     }
 
     #[test]

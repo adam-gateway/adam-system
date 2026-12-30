@@ -319,6 +319,9 @@ pub mod collab_table {
         file read_file = "readFile" Get "/api/files/{threadId}/{sha256}" query [] headers [] body false;
         unary delete_file = "deleteFile" Delete "/api/files/{threadId}/{sha256}" query [] headers [] body false;
         unary delete_thread_files = "deleteThreadFiles" Delete "/api/files/{threadId}" query [] headers [] body false;
+        unary assign_profile = "assignProfile" Post "/api/admin/limit-profiles/assign" query [] headers [] body true;
+        unary unassign_profile = "unassignProfile" Post "/api/admin/limit-profiles/unassign" query [] headers [] body true;
+        unary list_profile_assignments = "listProfileAssignments" Get "/api/admin/limit-profiles" query [] headers [] body false;
     }
 }
 
@@ -339,6 +342,7 @@ pub mod agents_table {
         unary create_cloud_agent = "createCloudAgent" Post "/api/cloud-agents" query [] headers [] body true;
         unary update_cloud_agent = "updateCloudAgent" Put "/api/cloud-agents/{id}" query [] headers [] body true;
         unary delete_cloud_agent = "deleteCloudAgent" Delete "/api/cloud-agents/{id}" query [] headers [] body false;
+        unary wake_cloud_agent = "wakeCloudAgent" Post "/api/cloud-agents/{id}/wake" query [] headers [] body false;
         unary get_cloud_agent_github = "getCloudAgentGithub" Get "/api/cloud-agents/{id}/github" query [] headers [] body false;
         unary start_cloud_agent_github = "startCloudAgentGithub" Post "/api/cloud-agents/{id}/github" query [] headers [] body true;
         unary complete_cloud_agent_github = "completeCloudAgentGithub" Post "/api/cloud-agents/{id}/github/complete" query [] headers [] body true;
@@ -358,9 +362,6 @@ pub mod agents_table {
         unary delete_my_skill = "deleteMySkill" Delete "/api/my-skills/{id}" query ["revision"] headers [] body false;
         unary list_skill_marketplace = "listSkillMarketplace" Get "/api/skill-marketplace" query ["query", "limit", "offset"] headers [] body false;
         unary get_skill_marketplace_item = "getSkillMarketplaceItem" Get "/api/skill-marketplace/{id}" query [] headers [] body false;
-        unary assign_profile = "assignProfile" Post "/api/admin/limit-profiles/assign" query [] headers [] body true;
-        unary unassign_profile = "unassignProfile" Post "/api/admin/limit-profiles/unassign" query [] headers [] body true;
-        unary list_profile_assignments = "listProfileAssignments" Get "/api/admin/limit-profiles" query [] headers [] body false;
         unary list_tool_servers = "listToolServers" Get "/api/tool-servers" query [] headers [] body false;
         unary list_user_tool_servers = "listUserToolServers" Get "/api/user-tool-servers" query [] headers [] body false;
         unary create_user_tool_server = "createUserToolServer" Post "/api/user-tool-servers" query [] headers [] body true;
@@ -506,9 +507,9 @@ pub const CHAT: &[Route] = &CHAT_ROUTES;
 pub enum Module {
     /// Threads, the AG-UI binding, prompts, approvals, comments and answer reports.
     Conversation,
-    /// Teams, sharing, files and devices.
+    /// Teams, sharing, files, devices and limit profiles.
     Collab,
-    /// Agents, tool servers, cloud agents, limit profiles and schedules.
+    /// Agents, tool servers, cloud agents and schedules.
     Agents,
     /// The caller, accounts, sign-up, blocks, API keys, links, memories and model keys.
     Identity,

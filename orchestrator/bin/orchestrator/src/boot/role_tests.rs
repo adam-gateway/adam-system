@@ -144,6 +144,7 @@ fn a_worker_holds_every_setting_that_refuses_or_limits_a_person() {
             cloud_agents: _,
             cloud_agent_audit: _,
             cloud_agent_refresh: _,
+            start_teller: _,
             model_keys: _,
             skill_marketplace: _,
             skill_library: _,

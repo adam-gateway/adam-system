@@ -5,6 +5,7 @@ mod account_erase;
 mod account_sharing;
 mod agent;
 mod agent_copies;
+mod agent_starts;
 mod answer_ratings;
 mod api_keys;
 mod artifacts;
@@ -57,6 +58,7 @@ pub use agent::{
     AnswerFault, Call, STREAM_PIECES, ScriptedAgent, SendCall, VerdictScript, stream_id,
     stream_text,
 };
+pub use agent_starts::MemoryAgentStarts;
 pub use api_keys::MemoryApiKeys;
 pub use artifacts::{Download, MemoryArtifacts};
 pub use auth::MemoryAuth;

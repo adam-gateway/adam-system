@@ -258,6 +258,8 @@ struct State {
     /// Agents whose next card read waits for [`ScriptedAgent::release_card_read`], after it has
     /// read the card ([`ScriptedAgent::hold_next_card_read`]).
     held_card_reads: HashSet<AgentId>,
+    /// Agents whose next send waits for [`ScriptedAgent::release_send`].
+    held_sends: HashSet<AgentId>,
     /// How many lookups by message id still fail as `Unreachable` (`usize::MAX`: all of them).
     find_failures: usize,
     /// Agents that play the verifier: every message is answered by the script.
@@ -359,6 +361,8 @@ struct Shared {
     gate: Notify,
     /// Permit-style gate for a held card read.
     card_gate: Notify,
+    /// Permit-style gate for a held send.
+    send_gate: Notify,
 }
 
 /// A fake [`AgentClient`] driven by the message text, for tests. It behaves like a real
@@ -466,6 +470,7 @@ impl ScriptedAgent {
                 changed: Notify::new(),
                 gate: Notify::new(),
                 card_gate: Notify::new(),
+                send_gate: Notify::new(),
             }),
         }
     }
@@ -1017,6 +1022,18 @@ impl ScriptedAgent {
         self.shared
             .state
             .with(|state| state.held_card_reads.insert(AgentId::new(agent)));
+    }
+
+    /// The next send to `agent` waits, as one to a sleeping agent does, until [`release_send`](Self::release_send).
+    pub fn hold_next_send(&self, agent: &str) {
+        self.shared
+            .state
+            .with(|state| state.held_sends.insert(AgentId::new(agent)));
+    }
+
+    /// Lets the held send reach the agent (a permit is kept if none waits yet).
+    pub fn release_send(&self) {
+        self.shared.send_gate.notify_one();
     }
 
     /// Lets the held card read answer (a permit is kept if none waits yet).
@@ -2335,6 +2352,14 @@ impl AgentClient for ScriptedAgent {
     }
 
     async fn send_stream(&self, req: SendRequest) -> Result<AgentStream, AgentError> {
+        let agent = &req.endpoint.id;
+        if self
+            .shared
+            .state
+            .with(|state| state.held_sends.remove(agent))
+        {
+            self.shared.send_gate.notified().await;
+        }
         let (text, action, action_at) = match &req.content {
             SendContent::Text(t) => (t.clone(), None, None),
             // scripted by the text it carries (a start's prompt, `close` for a close)

@@ -317,6 +317,13 @@ mutation procedure updateCloudAgent(id: String, body: CloudAgentForm): CloudAgen
 mutation procedure deleteCloudAgent(id: String): NoContent
   @allow(auth() != null)
 
+// POST /api/cloud-agents/{id}/wake (204). Asks a sleeping agent to start, for a person who is writing to it (their own
+// agent or one shared with them), so that it is ready sooner. It answers without waiting for the start, and an answer says
+// only that the agent was asked. An agent that runs already stays as it is. A client calls it once per draft. 404
+// `cloud_agent_not_found` for anybody else (ADR 0155).
+mutation procedure wakeCloudAgent(id: String): NoContent
+  @allow(auth() != null)
+
 // Sharing (ADR 0131, amendment 13): the creator of a cloud agent invites people, and those who accept use it as
 // they use any agent, in threads of their own that the creator never reads. Nobody else meets it, administrators
 // included. An invitation is for one person and can be accepted for 7 days.

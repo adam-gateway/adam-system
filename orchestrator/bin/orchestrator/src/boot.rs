@@ -1006,6 +1006,12 @@ fn app_config_of(
         cfg.provisioner.as_ref(),
         store,
     )?;
+    // What a cloud agent that starts waits for, told to the person who waits: where messages are sent to agents.
+    app_config.start_teller = crate::cloud_agents::start_teller_for_role(
+        cfg.role,
+        cfg.cloud_agents.as_ref(),
+        cfg.provisioner.as_ref(),
+    )?;
     // A changed deployment, written to the cloud agents made before it: where the sweeps run, when it is on.
     app_config.cloud_agent_refresh = crate::cloud_agents::refresh_for_role(
         cfg.role,

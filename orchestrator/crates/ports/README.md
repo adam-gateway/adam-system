@@ -8,6 +8,7 @@ One trait per infrastructure boundary, plus a conformance testkit and in-memory 
 | `AgentClient` | `orch-agent-a2a`, `orch-agent-adam` |
 | `AgentRegistry` | `orch-registry-platform` |
 | `AgentProvisioner` | `orch-provisioner-platform`, `orch-provisioner-dac-plane` |
+| `AgentStarts` | `orch-provisioner-platform` |
 | `ArtifactStore` | `orch-artifacts-fs`, `orch-artifacts-s3` |
 | `ToolServerClient` | `orch-tools-mcp` |
 | `ModelKeyGateway`, `ProjectPayer`, `KeyPayer` | `orch-model-keys-gateway` |

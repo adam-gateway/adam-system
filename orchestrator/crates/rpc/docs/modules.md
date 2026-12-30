@@ -5,8 +5,8 @@ A CrateStack schema generates one dispatcher whose stack frame grows with its pr
 | Module | Procedures |
 |---|---|
 | `conversation` | threads, AG-UI, prompts, approvals, comments, answer reports |
-| `collab` | teams, sharing, files, devices |
-| `agents` | agents, tool servers, cloud agents, limit profiles, schedules |
+| `collab` | teams, sharing, files, devices, limit profiles |
+| `agents` | agents, tool servers, cloud agents, schedules |
 | `identity` | the caller, account, sign-up, blocks, API keys, links, memories, model keys |
 | `projects` | shared projects: people, chats, agents, the pledge |
 

@@ -16,9 +16,10 @@ use axum::extract::{Path, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
-use orch_core::{Classify, CloudAgentKind, CloudAgentState, ErrorClass};
+use orch_core::{Classify, CloudAgentKind, CloudAgentState, ErrorClass, StartPhase};
+use orch_ports::testkit::agent_starts::AgentStartsUnderTest;
 use orch_ports::testkit::cloud_agents::{account, form, id, owner};
-use orch_ports::{AgentKind, CloudAgents, CloudAgentsError};
+use orch_ports::{AgentKind, AgentStarts, CloudAgents, CloudAgentsError};
 use orch_provisioner_platform::{BuildError, CloudAgentModel, PlatformConfig, PlatformProvisioner};
 use secrecy::SecretString;
 use serde_json::{Value, json};
@@ -79,7 +80,8 @@ fn row(name: &str, a: &Agent) -> Value {
         "description": text(&a.form, "description"),
         "kind": a.form.pointer("/agent/kind"),
         "state": a.state.0,
-        "conditions": a.state.1,
+        "conditions": a.state.1.iter().filter(|c| c["type"] != "startStep").collect::<Vec<_>>(),
+        "startStep": a.state.1.iter().find(|c| c["type"] == "startStep").map(|c| c["step"].clone()),
         // `spec.suspend` as stored, whatever the state: a sleeping agent is `suspended` with `false` here
         "suspend": a.form.get("suspend").and_then(Value::as_bool).unwrap_or(false),
         "tags": a.form.get("tags").cloned().unwrap_or(json!([])),
@@ -493,6 +495,105 @@ async fn a_list_holds_only_the_agents_of_this_kind_of_name_and_maps_their_state(
         list[0].tool_servers,
         BTreeSet::from(["websearch".to_owned()])
     );
+}
+
+/// The platform's `startStep`, as the stand-in's rows carry it: a condition of this type is the stand-in's own.
+fn step(step: &str) -> Value {
+    json!({"type": "startStep", "step": step})
+}
+
+struct Starts {
+    provisioner: PlatformProvisioner,
+    platform: Shared,
+}
+
+impl Starts {
+    fn new() -> Self {
+        let (provisioner, platform) = rig();
+        Starts {
+            provisioner,
+            platform,
+        }
+    }
+
+    fn set(&self, id: &orch_core::CloudAgentId, state: &'static str, conditions: Vec<Value>) {
+        let agent = Agent {
+            owner: id.owner().to_owned(),
+            uid: 1,
+            generation: 1,
+            form: json!({"agent": {"kind": "folder"}, "title": "One"}),
+            state: (state, conditions),
+        };
+        self.platform
+            .agents
+            .with(|agents| agents.insert(id.to_string(), agent));
+    }
+}
+
+impl AgentStarts for Starts {
+    async fn start_of(
+        &self,
+        id: &orch_core::CloudAgentId,
+    ) -> Result<Option<StartPhase>, CloudAgentsError> {
+        self.provisioner.start_of(id).await
+    }
+}
+
+impl AgentStartsUnderTest for Starts {
+    async fn starting(&self, id: &orch_core::CloudAgentId, phase: StartPhase) {
+        let conditions = match phase {
+            StartPhase::Waking => {
+                vec![json!({"type": "RuntimeReady", "status": "False", "reason": "Waking"})]
+            }
+            StartPhase::Machine => vec![step("machine")],
+            StartPhase::Agent => vec![step("agent")],
+        };
+        self.set(id, "degraded", conditions);
+    }
+
+    async fn running(&self, id: &orch_core::CloudAgentId) {
+        let ready = json!({"type": "RuntimeReady", "status": "True", "reason": "Ready"});
+        self.set(id, "ready", vec![ready]);
+    }
+}
+
+mod starts {
+    use super::Starts;
+
+    orch_ports::agent_starts_conformance!(Starts::new);
+}
+
+#[tokio::test]
+async fn a_failing_a_stopped_and_a_sleeping_agent_are_told_apart() {
+    let s = Starts::new();
+    let why =
+        |reason: &str| vec![json!({"type": "RuntimeReady", "status": "False", "reason": reason})];
+    for (state, reason, said) in [
+        ("suspended", "Sleeping", Some(StartPhase::Waking)),
+        ("degraded", "WakeTimedOut", Some(StartPhase::Waking)),
+        ("suspended", "Suspended", None),
+        ("degraded", "CrashLoop", None),
+        ("degraded", "ImagePull", None),
+    ] {
+        s.set(&id(1, "aaaaaa"), state, why(reason));
+        let seen = s.start_of(&id(1, "aaaaaa")).await.unwrap();
+        assert_eq!(seen, said, "{reason}");
+    }
+    let asked = s.platform.requests.with(|r| r.clone());
+    assert!(
+        asked.iter().all(|r| r.starts_with("GET ")),
+        "only read: {asked:?}"
+    );
+}
+
+#[tokio::test]
+async fn an_agent_that_wakes_is_listed_as_starting_and_not_as_ready() {
+    let s = Starts::new();
+    s.starting(&id(1, "aaaaaa"), StartPhase::Machine).await;
+    s.starting(&id(1, "bbbbbb"), StartPhase::Waking).await;
+    let list = s.provisioner.list(&owner(1)).await.unwrap();
+    assert_eq!(list.len(), 2);
+    assert!(list.iter().all(|r| r.state == CloudAgentState::Starting));
 }
 
 #[tokio::test]

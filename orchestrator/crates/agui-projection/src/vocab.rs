@@ -168,6 +168,11 @@ pub const ACTIVITY_CHECKPOINT: &str = "vymalo.checkpoint";
 /// window of a stopped one, `message` the words for the person.
 pub const ACTIVITY_LIMIT: &str = "vymalo.limit";
 
+/// Activity type of a run whose cloud agent is starting (`vymalo.start`, ADR 0155): live, never in the log. Its id is
+/// `start-<n>`, the same for the whole wait, and it `replace`s. The content is `{phase, waitedMs}`: `phase` is `waking`,
+/// `machine` or `agent`, and `waitedMs` how long the message has waited when the frame is written.
+pub const ACTIVITY_START: &str = "vymalo.start";
+
 /// `RUN_ERROR.code` of a run a limit stopped mid-run, for a rule with `pause` (or `queue`): as the problem code.
 pub const CODE_OVER_LIMIT: &str = "over_limit";
 /// `RUN_ERROR.code` of a run stopped mid-run for the token allowance of a rule with `refuse`.

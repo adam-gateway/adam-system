@@ -746,6 +746,7 @@ pub fn router_with_surfaces<P: Ports>(
                     "/api/cloud-agents/{id}",
                     put(cloud_agents::update::<P>).delete(cloud_agents::delete::<P>),
                 )
+                .route("/api/cloud-agents/{id}/wake", post(cloud_agents::wake::<P>))
                 .route(
                     "/api/cloud-agents/{id}/access",
                     get(cloud_agent_sharing::access::<P>),

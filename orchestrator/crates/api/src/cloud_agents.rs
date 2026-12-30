@@ -332,6 +332,21 @@ pub(crate) async fn delete<P: Ports>(
     Ok(response)
 }
 
+/// `POST /api/cloud-agents/{id}/wake` (`wakeCloudAgent`): asks the agent to start, and answers without waiting for
+/// it. 404 `cloud_agent_not_found` for an id the caller may not write to.
+pub(crate) async fn wake<P: Ports>(
+    State(state): State<ApiState<P>>,
+    Extension(principal): Extension<Principal>,
+    Path(id): Path<String>,
+) -> ApiResult<Response> {
+    state.app.wake_cloud_agent(&principal, &id).await?;
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
 /// `query`, `limit` and `offset`, each optional: `query` is text, the others whole numbers. Any other
 /// member, a repeat or a number that is not one is a 400 in fixed words.
 pub(crate) fn page_of(query: Option<String>) -> ApiResult<(Option<String>, Option<usize>, usize)> {
