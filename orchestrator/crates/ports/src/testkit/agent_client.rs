@@ -786,6 +786,7 @@ pub async fn a_pick_is_refused_by_an_agent_that_does_not_offer_it<F: AgentFixtur
             model: Some(orch_core::ModelId::parse("deep").expect("an alias")),
             reasoning_effort: Some(orch_core::ReasoningEffort::High),
             limit: None,
+            confirmed: false,
         });
         let err = match fx.client().send_stream(req).await {
             Ok(_) => panic!("a pick reached an agent that offers none"),

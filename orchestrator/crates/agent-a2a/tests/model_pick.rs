@@ -85,6 +85,7 @@ fn deep_high() -> ModelPick {
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
         limit: None,
+        confirmed: false,
     }
 }
 
@@ -147,6 +148,17 @@ async fn a_pick_the_card_offers_arrives_in_the_metadata_and_each_uri_is_activate
         activated(&call, REASONING_EXTENSION),
         "{:?}",
         call.extensions_header
+    );
+}
+
+#[tokio::test]
+async fn a_model_chosen_before_the_message_is_sent_as_confirmed() {
+    let fake = agent(deepseek_card(true)).await;
+    let pick = ModelPick::model("deepseek").unwrap().chosen_before();
+    let call = send(&fake, request(&fake, Some(pick))).await;
+    assert_eq!(
+        member(&call, MODEL_PICK_EXTENSION),
+        Some(json!({"model": "deepseek", "confirmed": true}))
     );
 }
 
@@ -245,6 +257,7 @@ fn pick_of(model: Option<&str>, level: ReasoningEffort) -> ModelPick {
         model: model.map(|m| ModelId::parse(m).unwrap()),
         reasoning_effort: Some(level),
         limit: None,
+        confirmed: false,
     }
 }
 

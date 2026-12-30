@@ -151,6 +151,11 @@ pub struct ModelPick {
     /// the application alone; a client cannot name it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<Box<ModelLimit>>,
+    /// Whether the person chose the model before the message was sent, as in the task that sends it: the
+    /// agent then tells them about a switch of model and does not wait for a yes nobody is there to give.
+    /// Written by the application alone, for this one message; a client cannot name it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub confirmed: bool,
 }
 
 /// The models of the relay a person's roles leave a message (`None`: no role limits them).
@@ -172,6 +177,7 @@ impl ModelPick {
             model: Some(ModelId::parse(id)?),
             reasoning_effort: None,
             limit: None,
+            confirmed: false,
         })
     }
 
@@ -181,6 +187,7 @@ impl ModelPick {
             model: None,
             reasoning_effort: Some(level),
             limit: None,
+            confirmed: false,
         }
     }
 
@@ -199,14 +206,33 @@ impl ModelPick {
         self.model.is_none() && self.reasoning_effort.is_none() && self.limit.is_none()
     }
 
-    /// What a person named of the pick, without the ceiling their roles put on it: what an agent is
-    /// sent. `None` when they named nothing.
+    /// What a person named of the pick, without the ceiling their roles put on it and without
+    /// [`confirmed`](Self::confirmed). `None` when they named nothing.
     pub fn named(self) -> Option<ModelPick> {
+        ModelPick {
+            confirmed: false,
+            ..self
+        }
+        .sent()
+    }
+
+    /// What an agent is sent of the pick: all but the ceiling of the person's roles. `None` when it names nothing.
+    pub fn sent(self) -> Option<ModelPick> {
         ModelPick {
             limit: None,
             ..self
         }
         .into_option()
+    }
+
+    /// The pick of a message the application sends for a person who is away: its model, when it names
+    /// one, was chosen before ([`confirmed`](Self::confirmed)).
+    #[must_use]
+    pub fn chosen_before(self) -> ModelPick {
+        ModelPick {
+            confirmed: self.model.is_some(),
+            ..self
+        }
     }
 
     /// `Some(self)` unless it names nothing: how a pick is carried, so an empty one is never kept.
@@ -223,6 +249,7 @@ impl ModelPick {
             model: self.model.or_else(|| thread_default.model.clone()),
             reasoning_effort: self.reasoning_effort.or(thread_default.reasoning_effort),
             limit: self.limit,
+            confirmed: false,
         }
     }
 
@@ -247,6 +274,7 @@ impl ModelPick {
                 .filter(|_| !own),
             // what the roles allow is decided anew for each message that is written
             limit: said.limit.clone(),
+            confirmed: false,
         })
     }
 }
@@ -710,6 +738,7 @@ mod tests {
             model: Some(ModelId::parse("fast").unwrap()),
             reasoning_effort: Some(ReasoningEffort::Low),
             limit: None,
+            confirmed: false,
         };
         let message = ModelPick::model("deep").unwrap();
         let resolved = message.over(&thread);
@@ -724,6 +753,7 @@ mod tests {
             model: Some(ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(ReasoningEffort::High),
             limit: None,
+            confirmed: false,
         };
         assert_eq!(listings().check(&ok), Ok(()));
         let refusal = listings()
@@ -745,6 +775,7 @@ mod tests {
             model: Some(ModelId::parse(model).unwrap()),
             reasoning_effort: Some(ReasoningEffort::Medium),
             limit: None,
+            confirmed: false,
         };
         // `efforts: []`: the model takes none, the agent's own levels do not stand for it
         let refusal = card.check(&level("none")).unwrap_err();
@@ -916,6 +947,7 @@ mod tests {
             model: Some(ModelId::parse(model).unwrap()),
             reasoning_effort: Some(level),
             limit: None,
+            confirmed: false,
         };
         // `max` is the picked model's level, though not the agent's own (`medium`).
         assert_eq!(listings.check(&pick("deep", ReasoningEffort::Max)), Ok(()));
@@ -967,6 +999,7 @@ mod tests {
             model: model.map(|m| ModelId::parse(m).unwrap()),
             reasoning_effort: Some(level),
             limit: None,
+            confirmed: false,
         }
     }
 
@@ -1025,6 +1058,7 @@ mod tests {
             model: Some(ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(ReasoningEffort::Disabled),
             limit: None,
+            confirmed: false,
         };
         assert_eq!(
             serde_json::to_value(&pick).unwrap(),

@@ -85,7 +85,10 @@ pub(crate) fn pick_metadata(
             .model
             .as_ref()
             .filter(|_| relay.is_none())
-            .map(|id| json!({ "model": id.as_str() })),
+            .map(|id| match pick.confirmed {
+                true => json!({ "model": id.as_str(), "confirmed": true }),
+                false => json!({ "model": id.as_str() }),
+            }),
         effort: pick
             .reasoning_effort
             .map(|level| json!({ "effort": level.as_str() })),
@@ -250,6 +253,7 @@ mod tests {
             model: Some(orch_core::ModelId::parse("deep").unwrap()),
             reasoning_effort: Some(ReasoningEffort::High),
             limit: None,
+            confirmed: false,
         };
         assert_eq!(
             pick_metadata(&request(Some(both)), &listings, false).unwrap(),

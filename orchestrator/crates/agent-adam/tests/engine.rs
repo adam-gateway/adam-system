@@ -682,6 +682,7 @@ async fn a_level_the_models_do_not_list_is_refused_never_dropped() {
         model: Some(ModelId::parse("fast").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
         limit: None,
+        confirmed: false,
     });
     for req in [own, picked] {
         let error = world.client.send_stream(req).await.err().expect("refused");
@@ -729,6 +730,7 @@ async fn a_level_for_a_model_that_lists_none_is_refused_by_the_card_check_with_n
             model: Some(plain),
             reasoning_effort: Some(ReasoningEffort::Low),
             limit: None,
+            confirmed: false,
         })
         .expect_err("the dispatcher refuses it, the agent's own levels do not stand for `plain`");
     assert_eq!(refusal.code(), "reasoning_not_offered");
@@ -742,6 +744,7 @@ async fn a_level_for_a_model_that_lists_none_is_refused_by_the_card_check_with_n
             model: Some(ModelId::parse("m").unwrap()),
             reasoning_effort: Some(ReasoningEffort::High),
             limit: None,
+            confirmed: false,
         })
         .unwrap();
 }
@@ -767,6 +770,7 @@ async fn a_picked_model_takes_its_level_while_the_agents_own_model_lists_none() 
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(level),
         limit: None,
+        confirmed: false,
     };
     card.pick.check(&deep(ReasoningEffort::High)).unwrap();
     card.pick

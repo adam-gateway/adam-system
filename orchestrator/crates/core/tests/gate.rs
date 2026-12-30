@@ -3449,6 +3449,7 @@ fn platform() -> ModelPick {
         model: Some(ModelId::parse("deep").unwrap()),
         reasoning_effort: Some(ReasoningEffort::High),
         limit: None,
+        confirmed: false,
     }
 }
 
@@ -3592,6 +3593,7 @@ fn a_steered_message_that_names_only_an_effort_keeps_the_model() {
         model: None,
         reasoning_effort: Some(ReasoningEffort::Low),
         limit: None,
+        confirmed: false,
     };
     let (snap, _) = step(&snap, &picking("think less", Some(effort)));
     assert_eq!(
@@ -3600,6 +3602,7 @@ fn a_steered_message_that_names_only_an_effort_keeps_the_model() {
             model: platform().model,
             reasoning_effort: Some(ReasoningEffort::Low),
             limit: None,
+            confirmed: false,
         })
     );
 }
@@ -3690,6 +3693,7 @@ fn a_held_message_that_names_only_an_effort_keeps_the_held_model() {
         model: None,
         reasoning_effort: Some(ReasoningEffort::Low),
         limit: None,
+        confirmed: false,
     };
     let (snap, _) = step(&gated(&[]), &picking("go", Some(platform())));
     let (snap, _) = step(&snap, &status(AgentTaskState::Working));

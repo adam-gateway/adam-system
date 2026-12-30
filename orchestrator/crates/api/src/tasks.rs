@@ -229,6 +229,7 @@ impl PutBody {
                     model,
                     reasoning_effort: effort,
                     limit: None,
+                    confirmed: false,
                 },
                 tools: self.tools,
                 one_chat: !self.new_chat,
