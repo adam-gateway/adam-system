@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.80.0](https://github.com/vymalo/another-agentic-system/compare/v0.79.0...v0.80.0) (2026-12-30)
+
+
+### Features
+
+* **agui:** say what a starting cloud agent waits for, and wake it on request ([#1504](https://github.com/vymalo/another-agentic-system/issues/1504)) ([5ff235b](https://github.com/vymalo/another-agentic-system/commit/5ff235be19f14523aa6b5c4932295d9053a9eac2))
+
 ## [0.79.0](https://github.com/vymalo/another-agentic-system/compare/v0.78.1...v0.79.0) (2026-12-30)
 
 
