@@ -1,5 +1,30 @@
 # Changelog
 
+## [0.80.1](https://github.com/vymalo/another-agentic-system/compare/v0.80.0...v0.80.1) (2026-12-30)
+
+
+### Bug Fixes
+
+* **schedules:** a scheduled message does not wait for a yes about its model ([#1508](https://github.com/vymalo/another-agentic-system/issues/1508)) ([6827b08](https://github.com/vymalo/another-agentic-system/commit/6827b081ea197718b13b76225562704e0334233f))
+
+
+### Documentation
+
+* **api:** shorter sentences on the confirmed model pick ([#1509](https://github.com/vymalo/another-agentic-system/issues/1509)) ([ae1a283](https://github.com/vymalo/another-agentic-system/commit/ae1a28368af99f011dbc64bc1bf5688f75b6f4a8))
+
+
+### Build System
+
+* **orchestrator:** move CrateStack to 0.26.1 ([#1506](https://github.com/vymalo/another-agentic-system/issues/1506)) ([9e1754e](https://github.com/vymalo/another-agentic-system/commit/9e1754e14738b68db4eda816113279b4fe2ab63a))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-5ff235b ([a528f25](https://github.com/vymalo/another-agentic-system/commit/a528f251fd03f9802c4a4a9572c46a57dcc43be6))
+* **deploy:** bump orchestrator to sha-9e1754e ([28fdc2f](https://github.com/vymalo/another-agentic-system/commit/28fdc2fdbd0374dd8e30ba09916cd05194e5ac3e))
+* **deploy:** bump web to sha-5ff235b ([6bb8514](https://github.com/vymalo/another-agentic-system/commit/6bb8514c7c88641f97b93170e2fae507623890e8))
+* **deploy:** bump web to sha-9e1754e ([485d495](https://github.com/vymalo/another-agentic-system/commit/485d4955e5b0bd4cfea1578631937a8656d0c64e))
+
 ## [0.80.0](https://github.com/vymalo/another-agentic-system/compare/v0.79.0...v0.80.0) (2026-12-30)
 
 
