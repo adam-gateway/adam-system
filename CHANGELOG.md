@@ -1,5 +1,38 @@
 # Changelog
 
+## [0.79.0](https://github.com/vymalo/another-agentic-system/compare/v0.78.1...v0.79.0) (2026-12-30)
+
+
+### Features
+
+* **orchestrator:** report the embedded agent's sub-agents as threads of their chat ([#1500](https://github.com/vymalo/another-agentic-system/issues/1500)) ([ec94c4f](https://github.com/vymalo/another-agentic-system/commit/ec94c4f425e4f67aa89041102b0da9d76b98f8aa))
+* **thread-tools:** give cloud chats a headless browser of their own ([#1502](https://github.com/vymalo/another-agentic-system/issues/1502)) ([211864b](https://github.com/vymalo/another-agentic-system/commit/211864b09e7ad01402b24b8b90db88c84c584f96))
+
+
+### Bug Fixes
+
+* **cloud-agents:** a stored digest does not depend on the field order ([#1501](https://github.com/vymalo/another-agentic-system/issues/1501)) ([b5e49d4](https://github.com/vymalo/another-agentic-system/commit/b5e49d41d08a7038432e8fb7699746c1642f76a7))
+* **deps:** take the fixed zbus and zvariant in the desktop app ([#1503](https://github.com/vymalo/another-agentic-system/issues/1503)) ([d884ed4](https://github.com/vymalo/another-agentic-system/commit/d884ed449407885df07f6d91f88fad34b2af86c1))
+
+
+### Build System
+
+* **orchestrator:** move the adam-rs crates to 714efe49, sub-agents in the background ([#1499](https://github.com/vymalo/another-agentic-system/issues/1499)) ([8000c0e](https://github.com/vymalo/another-agentic-system/commit/8000c0e97e21e449585632a6543225d4362f2c33))
+
+
+### Continuous Integration
+
+* name every action by its commit ([#1490](https://github.com/vymalo/another-agentic-system/issues/1490)) ([7c49d37](https://github.com/vymalo/another-agentic-system/commit/7c49d37ae6780ad23800c7297671fd79e924a2df))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-7c49d37 ([ad185e6](https://github.com/vymalo/another-agentic-system/commit/ad185e694badecfad45469a33830f62163f5398a))
+* **deploy:** bump orchestrator to sha-b5e49d4 ([3603e0b](https://github.com/vymalo/another-agentic-system/commit/3603e0b12e22d7de8ced30ffe11811c6a6b23005))
+* **deploy:** bump orchestrator to sha-ec94c4f ([490652e](https://github.com/vymalo/another-agentic-system/commit/490652eaa73b47262e07f3dad73c6cd70553092c))
+* **deploy:** bump searxng-mcp to sha-7c49d37 ([86374a6](https://github.com/vymalo/another-agentic-system/commit/86374a6fad78439c9a3bcedf6a8d7bc4175fb077))
+* **deploy:** bump web to sha-7c49d37 ([506430f](https://github.com/vymalo/another-agentic-system/commit/506430fad84aae84f74244d51eaf9331b1da27b5))
+
 ## [0.78.1](https://github.com/vymalo/another-agentic-system/compare/v0.78.0...v0.78.1) (2026-12-29)
 
 
