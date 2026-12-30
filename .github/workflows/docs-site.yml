@@ -1,7 +1,9 @@
 name: Docs site
 
-# The documentation site (docs/.vitepress, @vaam-apps/vitepress-md3) is built on every change to docs/ and deployed to
-# GitHub Pages from main. The structure it follows is docs/.vitepress/STRUCTURE.md.
+# Checks the documentation pages (docs/.vitepress, @vaam-apps/vitepress-md3) on every change to docs/. The structure they
+# follow is docs/.vitepress/STRUCTURE.md.
+# adam-gateway/adam-gateway.github.io publishes these pages, with those of every other product, from main:
+# https://adam-gateway.github.io/adam-system/. It looks for a new commit every hour.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
@@ -41,20 +43,3 @@ jobs:
         run: npm --prefix docs run test:in-depth
       - name: The chat API reference matches the schemas
         run: npm --prefix docs run check:api
-      - uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
-        with:
-          path: docs/.vitepress/dist
-
-  deploy:
-    if: github.event_name != 'pull_request'
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - id: deployment
-        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
