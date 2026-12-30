@@ -165,8 +165,8 @@ jobs:
         with:
           client-id: ${{ secrets.RELEASE_PLEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
-          owner: vymalo
-          repositories: another-agentic-system,homebrew-tap
+          owner: adam-gateway
+          repositories: adam-system,homebrew-tap
           permission-contents: write
           permission-pull-requests: write
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.0
@@ -251,8 +251,8 @@ jobs:
         with:
           client-id: ${{ secrets.RELEASE_PLEASE_APP_CLIENT_ID }}
           private-key: ${{ secrets.RELEASE_PLEASE_APP_PRIVATE_KEY }}
-          owner: vymalo
-          repositories: another-agentic-system,homebrew-tap
+          owner: adam-gateway
+          repositories: adam-system,homebrew-tap
           permission-contents: write
           permission-pull-requests: write
       - name: Discover the tap default branch
@@ -261,10 +261,10 @@ jobs:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
         run: |
           set -euo pipefail
-          echo "base=$(gh api repos/vymalo/homebrew-tap --jq .default_branch)" >> "$GITHUB_OUTPUT"
+          echo "base=$(gh api repos/adam-gateway/homebrew-tap --jq .default_branch)" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          repository: vymalo/homebrew-tap
+          repository: adam-gateway/homebrew-tap
           ref: ${{ steps.tap.outputs.base }}
           token: ${{ steps.app-token.outputs.token }}
           path: homebrew-tap

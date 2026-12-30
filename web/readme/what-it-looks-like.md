@@ -2,7 +2,7 @@
 
 Part of [web — chat surface](../README.md).
 
-Screenshots of the real UI, taken by `pnpm screens` against the mock server ([Layout](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#layout)), so the agents, titles and
+Screenshots of the real UI, taken by `pnpm screens` against the mock server ([Layout](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/web/README.md#layout)), so the agents, titles and
 wording are the mock's, not a real agent's. Every state, on a desktop and on a phone, in light and in dark, is in
 [`e2e/__screens__/`](../e2e/__screens__/); the pictures here follow your browser's colour scheme.
 

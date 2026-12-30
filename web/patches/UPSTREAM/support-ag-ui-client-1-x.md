@@ -3,7 +3,7 @@
 Part of [Upstream twins of the patches](../UPSTREAM.md).
 
 Not a patch: `web/pnpm-workspace.yaml` overrides `@ag-ui/client` to `1.0.0`, and the web depends on it
-directly (spike S5, [`../README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#spike-s5-the-runtime-on-agui-client-100)).
+directly (spike S5, [`../README.md`](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/web/README.md#spike-s5-the-runtime-on-agui-client-100)).
 
 **Title:** Support `@ag-ui/client` `^1.0.0`
 

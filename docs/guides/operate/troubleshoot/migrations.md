@@ -16,4 +16,4 @@ It migrates **at start**, under a session advisory lock. It refuses a row that d
 | a row that did not succeed (`Dirty`) | a run was cut short; resolve the migration the history names |
 | the request pool goes through a pooler | set `database.directUrl` to the cluster's `-rw` Service, or the lock cannot be held |
 
-See [One database cluster](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster) and [going back](../upgrade-a-release/back.md).
+See [One database cluster](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/deploy/chart/README.md#one-database-cluster) and [going back](../upgrade-a-release/back.md).

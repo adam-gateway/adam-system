@@ -2,9 +2,9 @@ name: Release
 
 # On a `v*` tag (cut by release-please.yml when its pull request merges), publish the release (ADR 0106):
 #
-#   ghcr.io/vymalo/another-agentic-system/orchestrator:X.Y.Z and :X.Y        the orchestrator image
-#   ghcr.io/vymalo/another-agentic-system/web:X.Y.Z and :X.Y                 the web image
-#   oci://ghcr.io/vymalo/another-agentic-system/charts/another-agentic-system   the chart, X.Y.Z
+#   ghcr.io/adam-gateway/adam-system/orchestrator:X.Y.Z and :X.Y        the orchestrator image
+#   ghcr.io/adam-gateway/adam-system/web:X.Y.Z and :X.Y                 the web image
+#   oci://ghcr.io/adam-gateway/adam-system/charts/another-agentic-system   the chart, X.Y.Z
 #
 # Never `latest`. `:X.Y` moves only to the highest patch of its minor. Production pins `X.Y.Z` (and the chart pins the digests).
 #
@@ -27,10 +27,10 @@ name: Release
 # tag); the run that built it is named in the step summary. The chart is packaged here, so its provenance is its build's. Verify
 # (the identity is this workflow at a tag, or on main for a re-run):
 #
-#   cosign verify ghcr.io/vymalo/another-agentic-system/orchestrator:X.Y.Z \
+#   cosign verify ghcr.io/adam-gateway/adam-system/orchestrator:X.Y.Z \
 #     --certificate-oidc-issuer https://token.actions.githubusercontent.com \
-#     --certificate-identity-regexp '^https://github\.com/vymalo/another-agentic-system/\.github/workflows/release\.yml@refs/(tags/v|heads/main$)'
-#   gh attestation verify oci://ghcr.io/vymalo/another-agentic-system/orchestrator:X.Y.Z -R vymalo/another-agentic-system
+#     --certificate-identity-regexp '^https://github\.com/adam-gateway/adam-system/\.github/workflows/release\.yml@refs/(tags/v|heads/main$)'
+#   gh attestation verify oci://ghcr.io/adam-gateway/adam-system/orchestrator:X.Y.Z -R adam-gateway/adam-system
 #
 # The chart: a COPY of deploy/chart has `orchestrator.image` and `web.image` set to X.Y.Z and their digests by
 # `cargo xtask chart release-pin`, and is packaged; git keeps `sha-<7>`, written by `cargo xtask chart bump-tag` only, and main's bump commits are
@@ -66,9 +66,9 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 env:
-  ORCH_IMAGE: ghcr.io/vymalo/another-agentic-system/orchestrator
-  WEB_IMAGE: ghcr.io/vymalo/another-agentic-system/web
-  CHARTS: ghcr.io/vymalo/another-agentic-system/charts
+  ORCH_IMAGE: ghcr.io/adam-gateway/adam-system/orchestrator
+  WEB_IMAGE: ghcr.io/adam-gateway/adam-system/web
+  CHARTS: ghcr.io/adam-gateway/adam-system/charts
   CHART_NAME: another-agentic-system
   HELM_VERSION: v4.3.2
 
@@ -352,7 +352,7 @@ jobs:
       ORCH: ${{ needs.images.outputs.orch_digest }}
       WEB: ${{ needs.images.outputs.web_digest }}
       ISSUER: https://token.actions.githubusercontent.com
-      IDENTITY: ^https://github\.com/vymalo/another-agentic-system/\.github/workflows/release\.yml@refs/(tags/v|heads/main$)
+      IDENTITY: ^https://github\.com/adam-gateway/adam-system/\.github/workflows/release\.yml@refs/(tags/v|heads/main$)
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

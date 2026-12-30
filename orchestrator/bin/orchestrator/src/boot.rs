@@ -1784,7 +1784,7 @@ fn host_authorities(cfg: &Config, bound: SocketAddr) -> Option<Vec<String>> {
 
 /// Where the chat API's documentation is, for the catalogue's default entry.
 const DEFAULT_API_DOC: &str =
-    "https://github.com/vymalo/another-agentic-system/blob/main/docs/api/README.md";
+    "https://github.com/adam-gateway/adam-system/blob/main/docs/api/README.md";
 
 /// The public API catalogue (ADR 0117): the file's `catalog` section, or one entry for the resource API at `/api`
 /// under `server.basePath` (`prefix`, empty at the root; the catalogue itself is served under it too, and the

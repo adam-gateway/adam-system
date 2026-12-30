@@ -16,7 +16,7 @@ hero:
       link: /more
     - theme: alt
       text: GitHub
-      link: https://github.com/vymalo/another-agentic-system
+      link: https://github.com/adam-gateway/adam-system
 features:
   - title: A job from a chat
     details: You start a job from the chat. An agent works it, the system checks it, and a pull request comes back.

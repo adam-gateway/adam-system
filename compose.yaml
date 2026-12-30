@@ -711,7 +711,7 @@ services:
       start_period: 3s
 
   # ---------------------------------------------------------------- the default agent --
-  # adam-coder (vymalo/another-adam-rs), the first entry of dev/agents.yaml (ADR 0014), wired to
+  # adam-coder (adam-gateway/adam-rs), the first entry of dev/agents.yaml (ADR 0014), wired to
   # mocks vendored byte for byte from the same adam-rs commit (dev/coder/UPSTREAM, checked by
   # `cargo xtask check vendored`): the model is a script that ends in a pull request. Every
   # credential below is a dummy and every host is inside the compose network.
@@ -1103,7 +1103,7 @@ services:
       start_period: 5s
 
   # ---------------------------------------------- agents that are only a folder --
-  # adam-agent (vymalo/another-adam-rs, bin/adam-agent) serves ONE agent from the folder mounted at /etc/adam/agent:
+  # adam-agent (adam-gateway/adam-rs, bin/adam-agent) serves ONE agent from the folder mounted at /etc/adam/agent:
   # instructions, card, skills and the tools of an `mcp.json`. It is the coder's image with another entrypoint
   # (`x-adam-agent`), so an agent is a folder of dev/agents/<id>/agent and the dozen lines of a service below, never a build.
   # Each folder is read once, at startup (a change needs a restart: `docker compose --profile app up -d <id>`), and must

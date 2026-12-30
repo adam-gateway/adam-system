@@ -218,8 +218,8 @@ jobs:
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
           tags: |
-            ghcr.io/vymalo/another-agentic-system/web:sha-${{ steps.tag.outputs.short }}
-            ghcr.io/vymalo/another-agentic-system/web:latest
+            ghcr.io/adam-gateway/adam-system/web:sha-${{ steps.tag.outputs.short }}
+            ghcr.io/adam-gateway/adam-system/web:latest
           cache-from: type=gha,scope=web
           cache-to: type=gha,mode=max,scope=web
 

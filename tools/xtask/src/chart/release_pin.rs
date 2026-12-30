@@ -148,7 +148,7 @@ mod tests {
 host: \"\"
 orchestrator:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/orchestrator
+    repository: ghcr.io/adam-gateway/adam-system/orchestrator
     tag: sha-1111111 # bumped by CI
     pullPolicy: IfNotPresent
   artifacts:
@@ -157,13 +157,13 @@ orchestrator:
   surfaces: [agui]
 web:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/web
+    repository: ghcr.io/adam-gateway/adam-system/web
     tag: sha-2222222
     digest: sha256:0000000000000000000000000000000000000000000000000000000000000000
   replicas: 1
 webSearch:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/searxng-mcp
+    repository: ghcr.io/adam-gateway/adam-system/searxng-mcp
     tag: sha-4444444
 chat:
   image:
@@ -179,7 +179,7 @@ tag: top-level-keep-me
 host: \"\"
 orchestrator:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/orchestrator
+    repository: ghcr.io/adam-gateway/adam-system/orchestrator
     tag: \"1.2.3\"
     digest: \"{OD}\"
     pullPolicy: IfNotPresent
@@ -189,13 +189,13 @@ orchestrator:
   surfaces: [agui]
 web:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/web
+    repository: ghcr.io/adam-gateway/adam-system/web
     tag: \"1.2.3\"
     digest: \"{WD}\"
   replicas: 1
 webSearch:
   image:
-    repository: ghcr.io/vymalo/another-agentic-system/searxng-mcp
+    repository: ghcr.io/adam-gateway/adam-system/searxng-mcp
     tag: sha-4444444
 chat:
   image:
@@ -352,10 +352,10 @@ tag: top-level-keep-me
         assert_eq!(code, 0, "the pinned copy does not render: {err}");
         let has = |line: String| out.lines().any(|l| l == line);
         assert!(has(format!(
-            "          image: \"ghcr.io/vymalo/another-agentic-system/orchestrator:1.2.3@{OD}\""
+            "          image: \"ghcr.io/adam-gateway/adam-system/orchestrator:1.2.3@{OD}\""
         )));
         assert!(has(format!(
-            "          image: \"ghcr.io/vymalo/another-agentic-system/web:1.2.3@{WD}\""
+            "          image: \"ghcr.io/adam-gateway/adam-system/web:1.2.3@{WD}\""
         )));
         for image in ["orchestrator", "web"] {
             let stale = format!("another-agentic-system/{image}:sha-");

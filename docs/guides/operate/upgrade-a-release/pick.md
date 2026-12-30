@@ -9,14 +9,14 @@ Read the release notes. The changelog, `Chart.yaml` and the app's version files 
 
 ```sh [terminal]
 helm upgrade another-agentic-system \
-  oci://ghcr.io/vymalo/another-agentic-system/charts/another-agentic-system \
+  oci://ghcr.io/adam-gateway/adam-system/charts/another-agentic-system \
   --version X.Y.Z --namespace another-agentic-system -f my-values.yaml
 ```
 
 Check the version exists first (an anonymous read found `0.9.0` and not `0.10.0`, 2026-11-28):
 
 ```sh [terminal]
-helm show chart oci://ghcr.io/vymalo/another-agentic-system/charts/another-agentic-system --version X.Y.Z
+helm show chart oci://ghcr.io/adam-gateway/adam-system/charts/another-agentic-system --version X.Y.Z
 ```
 
 A version change moves the `helm.sh/chart` and `app.kubernetes.io/version` labels, which feed the checksums, so **the orchestrator pods roll once even if nothing else moved**. That is normal.

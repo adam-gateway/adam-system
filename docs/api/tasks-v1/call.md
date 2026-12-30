@@ -22,7 +22,7 @@ Signature: sig=:<base64 of the signature>:
 - `created` is at most five minutes old. `expires` and `alg` (`ed25519`, `ecdsa-p256-sha256`) are honoured.
 - A P-256 signature is the 64 bytes `r` and `s`, not DER.
 
-**Our signed stream instead:** a request with `Content-Type: application/vnd.another.cose+cbor-seq; v=1` carries its signature inside the body, so it needs none of the headers above. Our SDK sends it. It is the short form of [`adam-cose-stream`](https://github.com/vaam-apps/adam-stream/tree/main/crates/adam-cose-stream), signed with the same key pair:
+**Our signed stream instead:** a request with `Content-Type: application/vnd.another.cose+cbor-seq; v=1` carries its signature inside the body, so it needs none of the headers above. Our SDK sends it. It is the short form of [`adam-cose-stream`](https://github.com/adam-gateway/adam-stream/tree/main/crates/adam-cose-stream), signed with the same key pair:
 
 - The audience is the host of the address in lower case, such as `hooks.example.com`. The query and the contract are null.
 - The expiry is at most five minutes ahead. Two calls with the same body differ in the nonce.

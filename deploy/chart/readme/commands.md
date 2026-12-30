@@ -9,6 +9,6 @@ cargo xtask chart render-check                     # the guarantees, asserted on
 cargo test --manifest-path tools/xtask/Cargo.toml chart::bump_tag   # the tag bump
 cargo test --manifest-path tools/xtask/Cargo.toml -- --ignored chart::release_pin   # a release pins a copy by version and digest (needs git and helm)
 cargo xtask chart print-config deploy/chart/examples/netcup.values.yaml bin ./orchestrator            # a local binary reads the rendered configuration
-cargo xtask chart print-config deploy/chart/examples/netcup.values.yaml docker ghcr.io/vymalo/another-agentic-system/orchestrator:sha-d44f285   # CI's form
+cargo xtask chart print-config deploy/chart/examples/netcup.values.yaml docker ghcr.io/adam-gateway/adam-system/orchestrator:sha-d44f285   # CI's form
 ```
 

@@ -12,4 +12,4 @@ The retention is a **recovery window**, not "keep the last N backups". The plugi
 
 So a window of W days keeps data about **W+1 days**. It keeps it up to W+2 if a deletion waits for the next backup (*unverified*; the sweep runs every 30 minutes). The chart therefore accepts **at most 28 days** (`28d` or `4w`). It refuses `29d`, `30d`, `5w`, the unit `m` and 0, because a ceiling of 30 would break the sentence people are given. **A longer keep is a decision about people's threads, not a value.**
 
-The draft that tells testers "within about 30 days" is [the tester note](https://github.com/vymalo/another-agentic-system/blob/main/docs/tester-note.md).
+The draft that tells testers "within about 30 days" is [the tester note](https://github.com/adam-gateway/adam-system/blob/main/docs/tester-note.md).

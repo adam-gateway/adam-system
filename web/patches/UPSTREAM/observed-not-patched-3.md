@@ -4,7 +4,7 @@ Part of [Observed, not patched](observed-not-patched.md).
 
 **Proposed change.** Accept `"v0.9.1"` (as `"v0.9"`). We do not patch it: the web hands surfaces to its
 own validator, which maps `v0.9.1` to `v0.9` before the reducer sees them
-([`../README.md`](https://github.com/vymalo/another-agentic-system/blob/fc78f5e9/web/README.md#a2ui-surfaces)).
+([`../README.md`](https://github.com/adam-gateway/adam-system/blob/fc78f5e9/web/README.md#a2ui-surfaces)).
 
 A second observation belongs with it: the runtime converts an `a2ui-surface` snapshot in the run
 aggregator, the moment it arrives, so a host has no place to validate before conversion (the

@@ -12,7 +12,7 @@ The 402 is the application's rule, not the orchestrator's. A home with an applic
 
 ```toml
 [dev-dependencies]
-orch-chat-kit = { git = "https://github.com/vymalo/another-agentic-system", rev = "<sha>", package = "orch-chat-kit" }
+orch-chat-kit = { git = "https://github.com/adam-gateway/adam-system", rev = "<sha>", package = "orch-chat-kit" }
 tokio = { version = "1", features = ["macros", "rt"] }
 ```
 
