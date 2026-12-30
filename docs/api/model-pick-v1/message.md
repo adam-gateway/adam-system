@@ -6,7 +6,7 @@ Part of [A2A extension: model pick (v1)](../model-pick-v1.md).
 
 The URI goes in `A2A-Extensions` and `message.extensions`, and `message.metadata[URI] = {"model": "<id>"}`. A message that picks nothing activates nothing.
 
-A message sent while its person is away (a schedule, a task or a GitHub event) adds `"confirmed": true`: the person chose the model before, so the agent tells them about a switch of model and does not wait for a yes. It confirms the model alone, never a tool call. Only the orchestrator sets it; no client can. An agent that does not know the member ignores it.
+A message sent while its person is away adds `"confirmed": true`. That is a message of a schedule, a task or a GitHub event. The person chose the model before, so the agent tells them about a switch and does not wait for a yes. It confirms the model alone, never a tool call. Only the orchestrator sets it; no client can. An agent that does not know the member ignores it.
 
 A client sends `forwardedProps["vymalo.model"]` and `["vymalo.reasoningEffort"]` on an AG-UI run. `PATCH /api/threads/{id}` takes `model` and `reasoningEffort` as the thread's default; `null` clears an axis, an absent member leaves it. **The message wins, then the thread, then the agent's own default.**
 
