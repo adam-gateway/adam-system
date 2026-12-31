@@ -841,6 +841,33 @@ async fn a_deleted_project_is_forgotten_by_every_agent_or_stays() {
     assert_eq!(class.call(ALICE, "GET", "", None).await.status, 404);
 }
 
+/// The entry of a kind of which each person gets an agent of their own is a name, and often nothing answers at its address.
+#[tokio::test]
+async fn a_project_is_deleted_while_the_entry_of_a_provisioned_kind_does_not_answer() {
+    let coder = orch_app::Provisioning::new(
+        orch_ports::memory::MemoryProvisioner::new(),
+        [orch_ports::AgentKind::Coder],
+        std::time::Duration::from_secs(1),
+    );
+    let class = Class::on(Harness::start_provisioned(coder).await).await;
+    class.h.agent.set_card_down("coder", true);
+    let delete = || class.call(ALICE, "DELETE", "?confirm=Class%204b", None);
+
+    // every other agent still has to answer
+    let plain = "plain";
+    class.h.agent.keep_projects(plain);
+    class.h.agent.set_card_down(plain, true);
+    assert_eq!(delete().await.status, 503);
+
+    class.h.agent.set_card_down(plain, false);
+    let deleted = delete().await;
+    assert!(deleted.status < 300, "{}", deleted.status);
+    let forgot = class.forgot();
+    let asked: Vec<_> = forgot.iter().map(|(at, _)| at.as_str()).collect();
+    assert_eq!(asked, [plain]);
+    assert_eq!(class.call(ALICE, "GET", "", None).await.status, 404);
+}
+
 #[tokio::test]
 async fn an_owner_who_erases_their_account_has_the_agents_forget_their_project() {
     let role = Role::new("user");
