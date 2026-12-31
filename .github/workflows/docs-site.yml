@@ -3,7 +3,7 @@ name: Docs site
 # Checks the documentation pages (docs/.vitepress, @vaam-apps/vitepress-md3) on every change to docs/. The structure they
 # follow is docs/.vitepress/STRUCTURE.md.
 # adam-gateway/adam-gateway.github.io publishes these pages, with those of every other product, from main:
-# https://adam-gateway.github.io/adam-system/. It looks for a new commit every hour.
+# https://adam-gateway.github.io/adam-system/. It normally shows a new commit within a day.
 on:
   pull_request:
     types: [opened, synchronize, reopened, closed]
