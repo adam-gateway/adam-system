@@ -95,7 +95,13 @@ impl<P: Ports> App<P> {
                 source: RegistryError::unavailable(&source.name, "its agents may keep a memory"),
             });
         }
-        let mut asked = futures::stream::iter(listing.entries)
+        // The entry of a kind of which each person gets an agent of their own answers for none of them: no message goes to it, so
+        // it was told of no project, and often nothing runs at its address. The agents made of it are listed themselves.
+        let told = listing
+            .entries
+            .into_iter()
+            .filter(|entry| !self.provisioned_per_person(&entry.endpoint.id));
+        let mut asked = futures::stream::iter(told)
             .map(|entry| self.forget_at(entry, owner, project))
             .buffer_unordered(CARD_READS_AT_ONCE);
         // every agent is asked, so that one that is down keeps no other from forgetting
