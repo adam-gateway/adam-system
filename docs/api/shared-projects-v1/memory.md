@@ -76,6 +76,6 @@ An agent is asked only when its live card says both:
 - `project: true` under `identity/v1`. Any other agent never learned of a project.
 - `forgetAll` in `params.ops` under `memory/v1`. An agent without it is passed over with a warning in the log: what it keeps stays. Have every agent with a memory offer it.
 
-The agent a provisioned kind is named after (`coder`) is not asked: each person has an agent of their own instead, which the platform's registry lists.
+The orchestrator does not ask the entry that names a provisioned kind (`coder`). Each person has an agent of their own instead, and the platform's registry lists it.
 
 An agent that cannot be reached answers 503 with its id, and the project stays. Take an agent that is gone for good off the list. An agent the deployment makes for each project keeps its own memory until it is removed.
