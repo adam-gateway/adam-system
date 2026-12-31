@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.81.1](https://github.com/adam-gateway/adam-system/compare/v0.81.0...v0.81.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **projects:** delete a project while a provisioned kind's own entry does not answer ([#1519](https://github.com/adam-gateway/adam-system/issues/1519)) ([713b4b8](https://github.com/adam-gateway/adam-system/commit/713b4b89c0cd6a8f8dbb4a9ad8cc5cf641a9c8d3))
+
+
+### Documentation
+
+* say how soon the docs site shows a change ([#1518](https://github.com/adam-gateway/adam-system/issues/1518)) ([d3bbdb2](https://github.com/adam-gateway/adam-system/commit/d3bbdb2652104fe950e8d6f6ec1ed9bf3361cfb4))
+
+
+### Continuous Integration
+
+* **docs:** leave publishing the docs to the one Adam site ([#1516](https://github.com/adam-gateway/adam-system/issues/1516)) ([a6280a0](https://github.com/adam-gateway/adam-system/commit/a6280a0290472770e9d70cc1121f8ceb743af181))
+* publish from adam-gateway/adam-system ([#1512](https://github.com/adam-gateway/adam-system/issues/1512)) ([309ba06](https://github.com/adam-gateway/adam-system/commit/309ba06d3c24e7ac3344bebe8e65b3e3b16e5164))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-050c25e ([7cced63](https://github.com/adam-gateway/adam-system/commit/7cced63822298fd5192e316660804c880997a81a))
+* **deploy:** bump orchestrator to sha-6633d16 ([80fdbfa](https://github.com/adam-gateway/adam-system/commit/80fdbfa3eccff22104fcad27243ab5017979a1c8))
+* **deploy:** bump searxng-mcp to sha-309ba06 ([618b62b](https://github.com/adam-gateway/adam-system/commit/618b62ba3b3a7abbeb38dea4813c325356b23e9e))
+* **deploy:** bump web to sha-309ba06 ([fb4681c](https://github.com/adam-gateway/adam-system/commit/fb4681c441a9d56f43d56c971fdd205fdc4abdfb))
+* **deploy:** bump web to sha-b4a752c ([f40d530](https://github.com/adam-gateway/adam-system/commit/f40d53020eec0fdd12c266c2cedb38213a50d026))
+* **orchestrator:** move the adam-rs crates to 206b0c0d ([#1514](https://github.com/adam-gateway/adam-system/issues/1514)) ([050c25e](https://github.com/adam-gateway/adam-system/commit/050c25ea35b9b3cd2734f564c729360e5f426c17))
+* **orchestrator:** move the adam-rs crates to d06b341e ([#1513](https://github.com/adam-gateway/adam-system/issues/1513)) ([2c6b23e](https://github.com/adam-gateway/adam-system/commit/2c6b23eb7f77f2347415220ea0c1ef5bf45e388f))
+* **orchestrator:** name the Adam crates at their new addresses ([#1517](https://github.com/adam-gateway/adam-system/issues/1517)) ([6633d16](https://github.com/adam-gateway/adam-system/commit/6633d16f0be773110a56c274ec018021cfc1afb3))
+
 ## [0.81.0](https://github.com/vymalo/another-agentic-system/compare/v0.80.1...v0.81.0) (2026-12-30)
 
 
