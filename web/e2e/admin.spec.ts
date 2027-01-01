@@ -121,6 +121,8 @@ const KINDS = [
   ["Tool universes", "tool-universes", "coding"],
   ["Policies", "policies", "Developers only"],
   ["Routes", "routes", "chat-public"],
+  ["Resource classes", "resource-classes", "medium"],
+  ["Hosted tool servers", "hosted-tool-servers", "docs"],
 ] as const;
 
 test("the keyboard walks every shared kind, from the list to one object and back", async ({
@@ -132,7 +134,7 @@ test("the keyboard walks every shared kind, from the list to one object and back
   await page.goto("/admin");
   const nav = page.getByRole("navigation", { name: "Admin sections" });
   for (const [label, slug, first] of KINDS) {
-    await nav.getByRole("link", { name: label }).press("Enter");
+    await nav.getByRole("link", { name: label, exact: true }).press("Enter");
     await expect(page).toHaveURL(`${BASE_URL}/admin/${slug}`);
     await page.getByRole("link", { name: first, exact: true }).press("Enter");
     await expect(page.getByRole("heading", { name: first, level: 2 })).toBeVisible();

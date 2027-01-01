@@ -257,7 +257,7 @@ const fileField = (key: string): EditField => ({
   type: "file",
 });
 
-const envField = (key: string): EditField => ({
+export const envField = (key: string): EditField => ({
   key,
   label: `Variable ${inside(key)}`,
   type: "env",

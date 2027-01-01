@@ -12,14 +12,17 @@ import type { SharedObject } from "@/lib/platform/types";
 import { DeleteButton } from "../edit/delete-button";
 import { EditPage, type Version } from "../edit/edit-page";
 import { namesSecret } from "../edit/form";
-import { sharedTarget } from "../edit/shared-target";
-import type { SharedKind } from "../lib/kinds";
+import { readShared, sharedTarget } from "../edit/shared-target";
+import { type SharedKind, userHref } from "../lib/kinds";
+
 import { Conditions } from "./conditions";
 import { PlatformProblem } from "./platform-problem";
+import { usersWords } from "./shared-list";
 
 export const SHARED_GITOPS_LINE = "GitOps manages this object: it is read only here.";
 export const SHARED_YAML_ONLY_LINE = "Parts of this object have no form, so they are not shown.";
 export const NOT_USED_LINE = "No agent uses it.";
+export const NOTHING_USES_LINE = "Nothing uses it.";
 export const NEEDS_PICK_LINE =
   "Changing it needs the permission platform:secrets.pick too, because it names a Secret.";
 
@@ -28,6 +31,18 @@ const agentLink = (name: string) => (
     {name}
   </Link>
 );
+
+/** What uses it: an agent, or another shared object as `<Kind>/<name>`. */
+function User({ entry }: { entry: string }) {
+  const href = userHref(entry);
+  return href ? (
+    <Link href={href} prefetch={false}>
+      {entry}
+    </Link>
+  ) : (
+    entry
+  );
+}
 
 function Probe({ probe }: { probe: NonNullable<NonNullable<SharedObject["status"]>["probe"]> }) {
   const more = probe.toolsMore ? ` and ${probe.toolsMore} more` : "";
@@ -85,12 +100,18 @@ function Found({ kind, object }: { kind: SharedKind; object: SharedObject }) {
           <h3 className="font-medium">Used by</h3>
           {object.usedBy.length === 0 ? (
             <p className="text-muted-foreground">
-              {object.usedByCount === 0 ? NOT_USED_LINE : `${object.usedByCount} agents`}
+              {object.usedByCount > 0
+                ? usersWords(kind, object.usedByCount)
+                : kind.usedByObjects
+                  ? NOTHING_USES_LINE
+                  : NOT_USED_LINE}
             </p>
           ) : (
             <ul className="flex flex-wrap gap-x-3">
               {object.usedBy.map((name) => (
-                <li key={name}>{agentLink(name)}</li>
+                <li key={name}>
+                  <User entry={name} />
+                </li>
               ))}
             </ul>
           )}
@@ -138,7 +159,7 @@ export function SharedDetail({
   const editable = writable && !needsPick;
   const settled = !edit.isPending && !pick.isPending && !query.isFetching;
   if (editing && !held && settled && editable && form && result) {
-    setHeld({ form, etag: result.etag });
+    setHeld({ form: readShared(kind, form), etag: result.etag });
   }
   if (!editing && held) setHeld(undefined);
   const open = editing && held !== undefined;

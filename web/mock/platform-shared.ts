@@ -13,6 +13,8 @@ export const SHARED_MEMBERS: Readonly<Record<string, string>> = {
   "tool-universes": "toolUniverses",
   policies: "policies",
   routes: "routes",
+  "resource-classes": "resourceClasses",
+  "hosted-tool-servers": "hostedToolServers",
 };
 
 /** The words the API's 404 uses for each. */
@@ -24,6 +26,8 @@ export const SHARED_WHAT: Readonly<Record<string, string>> = {
   "tool-universes": "tool universe",
   policies: "policy",
   routes: "route",
+  "resource-classes": "resource class",
+  "hosted-tool-servers": "hosted tool server",
 };
 
 const condition = (type: string, ok: boolean, reason: string, message: string) => ({
@@ -109,6 +113,7 @@ export const PLATFORM_SHARED: Record<string, SharedObject[]> = {
       { url: "https://tickets.example.com/mcp" },
       { managedBy: "gitops", deleting: true },
     ),
+    object("docs", "Docs", { hostedServer: { name: "docs", path: "/mcp" } }),
   ],
   environments: [
     object(
@@ -170,5 +175,33 @@ export const PLATFORM_SHARED: Record<string, SharedObject[]> = {
       public: false,
       tlsSecret: "chat-tls",
     }),
+  ],
+  "resource-classes": [
+    object(
+      "medium",
+      null,
+      {
+        resources: { requests: { cpu: "500m", memory: "1Gi" }, limits: { memory: "4Gi" } },
+        runtimeClassName: "gvisor",
+      },
+      { usedBy: ["HostedToolServer/docs", "builder"] },
+    ),
+  ],
+  "hosted-tool-servers": [
+    object(
+      "docs",
+      null,
+      {
+        image: `registry.example/tools/docs@sha256:${"a".repeat(64)}`,
+        port: 8080,
+        args: ["--http"],
+        env: { LOG_LEVEL: "info" },
+        secretEnv: [{ name: "API_KEY", secret: { secret: "search-key", key: "TOKEN" } }],
+        resourceClass: "medium",
+        replicas: 1,
+        egress: [{ cidr: "203.0.113.0/24", ports: [443, 8443] }],
+      },
+      { usedBy: ["ToolProvider/docs"] },
+    ),
   ],
 };

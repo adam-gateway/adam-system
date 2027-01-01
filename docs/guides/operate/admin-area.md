@@ -50,6 +50,12 @@ Environments need `platform:environments.write` and security profiles need `plat
 
 Tool universes need `platform:tooluniverses.write` and routes need `platform:routes.write`. Each box that lets more people or more tools through says so beside it. A universe is not deleted while an agent names it or another universe builds on it. A route's **Public** box only asks the route provider for leave. Off does not by itself keep the hostnames inside the cluster's network.
 
+Resource classes need `platform:resourceclasses.write` and hosted tool servers need `platform:hostedtoolservers.write`. Both need a Platform API that serves these kinds. A hosted tool server is an image the platform runs. The deployment must allow hosted tool servers and the image, and the page shows a refusal under **Conditions**.
+
+- A plain variable's value is not shown until you replace it. Put a secret in a Secret, which needs `platform:secrets.pick`.
+- To give the server to agents, name it under **Hosted server** of a tool server.
+- An environment or a hosted tool server names a resource class. Neither kind is deleted while something names it.
+
 ## Create or change an agent
 
 With `platform:agents.write`, the list of agents has **New coder**, **New folder agent** and **New A2A agent**. An agent the dashboard manages has **Edit**. A form that names a Secret also needs `platform:secrets.pick` to be saved, and a coder always names one. Without it the form shows what is there and says so.

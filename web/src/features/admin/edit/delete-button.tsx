@@ -108,7 +108,13 @@ export function DeleteButton({
             <RefusalSummary
               refusal={refusal}
               action="delete"
-              mixed={kind.slug === "tool-universes"}
+              mixed={
+                kind.usedByObjects
+                  ? "agents or shared objects"
+                  : kind.slug === "tool-universes"
+                    ? "agents or tool universes"
+                    : undefined
+              }
             />
           ) : null}
           <div className="flex flex-col gap-1 text-sm">

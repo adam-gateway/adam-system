@@ -225,7 +225,7 @@ function Control(props: Props & Described) {
         spellCheck={false}
         value={String(value ?? "")}
         // emptied, the member goes: the operator's default image applies
-        onChange={(event) => change(event.target.value || undefined)}
+        onChange={(event) => change(event.target.value || (field.required ? "" : undefined))}
       />
     );
   }
@@ -251,7 +251,11 @@ function Control(props: Props & Described) {
     );
   }
   if (field.type === "number" || field.type === "select") {
-    return <Scalar {...common} field={field} value={value} onChange={change} />;
+    // a member the form needs stays when emptied, so that the API names it
+    const empty = field.required && field.type === "number" ? 0 : undefined;
+    return (
+      <Scalar {...common} field={field} value={value} onChange={(next) => change(next ?? empty)} />
+    );
   }
   if (field.type === "lines") {
     const lines = linesOf(field, form[field.key]);

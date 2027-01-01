@@ -337,6 +337,12 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       "platform:routes.write",
       { agent: "chat", provider: "external", hostnames: ["made.example.com"] },
     ],
+    ["resource-classes", "platform:resourceclasses.write", { resources: {} }],
+    [
+      "hosted-tool-servers",
+      "platform:hostedtoolservers.write",
+      { image: `a/b@sha256:${"a".repeat(64)}`, port: 8080, resourceClass: "medium" },
+    ],
   ])("writes and deletes %s as the document says", async (kind, permission, rest) => {
     await set(kind, { permissions: ["platform:agents.read", permission] });
     const call = async (method: string, headers: Record<string, string>, form?: object) => {
@@ -356,7 +362,7 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       }
       return { status: res.status, etag: res.headers.get("ETag") ?? "" };
     };
-    const titled = !["environments", "tool-universes", "routes"].includes(kind);
+    const titled = ["tool-servers", "policies", "security-profiles"].includes(kind);
     const form = { name: "made", ...(titled ? { title: "Made" } : {}), ...rest };
     const made = await call("PUT", { "If-None-Match": "*" }, form);
     expect(made.status).toBe(201);
@@ -365,6 +371,8 @@ describe("the mock Platform API keeps to the OpenAPI document", () => {
       environments: { image: { ref: "a b" } },
       "tool-universes": { extends: ["Not A Name"] },
       routes: { hostnames: [] },
+      "resource-classes": { resources: { limits: { memory: "much" } } },
+      "hosted-tool-servers": { port: 80 },
     };
     const bad = titled ? { title: "" } : untitled[kind];
     expect((await call("PUT", match, { ...form, ...bad })).status).toBe(422);

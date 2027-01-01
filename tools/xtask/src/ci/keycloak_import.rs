@@ -72,7 +72,7 @@ const CLIENT_CHECKS: [(&str, &str); 6] = [
 ];
 /// The Platform API's permissions that a person may hold (ADR 0045, plat AD-032). The two
 /// owner-scoped ones are a workload's, mapped to its certificate, and are no client role.
-const PLATFORM_PERMISSIONS: [&str; 10] = [
+const PLATFORM_PERMISSIONS: [&str; 12] = [
     "platform:agents.read",
     "platform:agents.write",
     "platform:models.write",
@@ -83,6 +83,8 @@ const PLATFORM_PERMISSIONS: [&str; 10] = [
     "platform:tooluniverses.write",
     "platform:policies.write",
     "platform:routes.write",
+    "platform:resourceclasses.write",
+    "platform:hostedtoolservers.write",
 ];
 /// Each composite role and the permissions it holds, by name. `agent-editor` has no
 /// `platform:secrets.pick`: naming a secret key stays with an administrator.
