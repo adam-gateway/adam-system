@@ -37,8 +37,8 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as B64;
 use orch_core::{
-    AccountId, BoxError, CloudAgentForm, CloudAgentGithub, CloudAgentId, CloudAgentKind,
-    CloudAgentState, StartPhase,
+    AccountId, AccountMember, BoxError, CloudAgentForm, CloudAgentGithub, CloudAgentId,
+    CloudAgentKind, CloudAgentState, StartPhase, UserId,
 };
 use orch_ports::{
     AgentKind, AgentOwner, AgentProvisioner, AgentStarts, AgentState, BlockedReason, Clock,
@@ -903,6 +903,14 @@ fn github_of(agent: &mut serde_json::Map<String, Value>, form: &CloudAgentForm) 
     }
 }
 
+/// An agent made in an account of several members works on GitHub for everyone it is shared with there; a person's own agent for
+/// that person alone, the platform's default, so nothing is written for it. A coder takes the work of whoever may write to it.
+fn github_callers_of(agent: &mut serde_json::Map<String, Value>, account: &AccountId) {
+    if agent.contains_key("githubAccess") && AccountMember::is_key(&UserId::new(account.as_str())) {
+        agent.insert("githubCallers".into(), json!("everyone"));
+    }
+}
+
 /// Writes how long the person lets the agent keep a chat's files over what the deployment's form says. A deployment that
 /// keeps none for the kind keeps none here either.
 fn files_of(agent: &mut serde_json::Map<String, Value>, form: &CloudAgentForm) {
@@ -984,6 +992,7 @@ impl PlatformProvisioner {
             .ok_or(CloudAgentsError::Invalid)?;
         agent.insert("kind".into(), json!(form.kind.as_str()));
         github_of(agent, form);
+        github_callers_of(agent, account);
         files_of(agent, form);
         let files = agent
             .entry("files")

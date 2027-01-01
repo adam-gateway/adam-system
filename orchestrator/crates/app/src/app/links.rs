@@ -273,6 +273,7 @@ impl<P: Ports> App<P> {
     }
 
     /// Begins a link of the caller's agent `id` itself, as [`start_link`](Self::start_link) begins the person's.
+    /// Unlike that one, a person who acts for an account of several members begins it there too: the link is the agent's.
     ///
     /// # Errors
     /// As [`start_link`](Self::start_link), and [`CloudAgentRefusal`] for an agent that is not the caller's.
@@ -283,7 +284,7 @@ impl<P: Ports> App<P> {
         provider: LinkProvider,
         redirect_uri: &str,
     ) -> Result<LinkStart, AppError> {
-        if !self.access(who).has(Permission::AccountLink) {
+        if !self.access(who).may_link_an_agent() {
             return Err(AppError::missing_permission(Permission::AccountLink));
         }
         self.agent_link_flow(who, id, provider)
