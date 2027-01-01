@@ -3,7 +3,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use orch_cell::Cell;
-use orch_core::ThreadId;
+use orch_core::{ThreadId, UserId};
 
 use crate::{ChatDocument, ChatDocuments, HandedOver, StoreError};
 
@@ -12,6 +12,8 @@ struct State {
     /// By chat and hash: the name, and what the service has of it.
     kept: BTreeMap<(ThreadId, String), (String, ChatDocument)>,
     hand_overs: usize,
+    /// Who each file was handed over for, in order.
+    payers: Vec<Option<UserId>>,
     unavailable: bool,
 }
 
@@ -50,6 +52,13 @@ impl MemoryChatDocuments {
     }
 }
 
+impl MemoryChatDocuments {
+    /// Who each file was handed over for, in order.
+    pub fn payers(&self) -> Vec<Option<UserId>> {
+        self.state.with(|s| s.payers.clone())
+    }
+}
+
 fn up(state: &State) -> Result<(), StoreError> {
     if state.unavailable {
         return Err(StoreError::unavailable("the documents are down"));
@@ -77,10 +86,12 @@ impl ChatDocuments for MemoryChatDocuments {
         sha256: &str,
         name: &str,
         file: Bytes,
+        payer: Option<&UserId>,
     ) -> Result<HandedOver, StoreError> {
         self.state.with(|s| {
             up(s)?;
             s.hand_overs += 1;
+            s.payers.push(payer.cloned());
             let Ok(text) = std::str::from_utf8(&file) else {
                 return Ok(HandedOver::Unreadable);
             };

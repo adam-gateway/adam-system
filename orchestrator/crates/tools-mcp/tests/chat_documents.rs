@@ -7,7 +7,7 @@ use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Response};
 use axum::routing::{delete, get};
 use axum::{Json, Router, body::Bytes};
-use orch_core::ThreadId;
+use orch_core::{AccountMember, ThreadId, UserId};
 use orch_ports::memory::MemoryChatDocuments;
 use orch_ports::testkit::chat_documents::ChatDocumentsUnderTest;
 use orch_ports::{ChatDocument, ChatDocuments, HandedOver, StoreError};
@@ -52,11 +52,26 @@ async fn keep(
     file: Bytes,
 ) -> Response {
     stamped(&headers);
+    let who = |name: &str| Some(UserId::new(headers.get(name)?.to_str().unwrap()));
+    let (person, account) = (who("x-for-person"), who("x-for-account"));
+    assert_eq!(person.is_some(), account.is_some());
+    // seen by the test as the member the two name
+    let payer = person.zip(account).map(|(person, account)| {
+        if person == account {
+            return person;
+        }
+        AccountMember::new(account.as_str(), &person)
+            .unwrap()
+            .owner()
+    });
     let [(key, name)] = &query[..] else {
         return StatusCode::BAD_REQUEST.into_response();
     };
     assert_eq!(key, "name");
-    match kept.keep(ThreadId(thread), &sha256, name, file).await {
+    match kept
+        .keep(ThreadId(thread), &sha256, name, file, payer.as_ref())
+        .await
+    {
         Ok(HandedOver::Kept(document)) => facts(document),
         Ok(HandedOver::Unreadable) => StatusCode::UNPROCESSABLE_ENTITY.into_response(),
         Err(_) => StatusCode::SERVICE_UNAVAILABLE.into_response(),
@@ -134,6 +149,27 @@ async fn a_file_that_cannot_be_read_is_said_so() {
 }
 
 #[tokio::test]
+async fn a_file_with_a_payer_is_kept() {
+    cases::a_file_with_a_payer_is_kept(Served::start().await).await;
+}
+
+#[tokio::test]
+async fn the_payer_is_named_as_the_edge_names_them_or_not_at_all() {
+    let served = Served::start().await;
+    let ann = UserId::new("ann");
+    let member = AccountMember::new("team", &ann).unwrap().owner();
+    let nobody = [UserId::new("ann@example.com"), UserId::new("svc:idp")];
+    for payer in [&ann, &member, &nobody[0], &nobody[1]] {
+        let file = Bytes::from_static(b"text");
+        let port = served.port();
+        port.keep(ThreadId(uuid::Uuid::nil()), "a", "a.txt", file, Some(payer))
+            .await
+            .unwrap();
+    }
+    assert_eq!(served.kept.payers(), [Some(ann), Some(member), None, None]);
+}
+
+#[tokio::test]
 async fn an_erase_takes_one_chats_documents() {
     cases::an_erase_takes_one_chats_documents(Served::start().await).await;
 }
@@ -152,7 +188,7 @@ async fn an_answer_that_says_nothing_is_an_error_worth_another_try() {
         let port = HttpChatDocuments::new(&serve(router).await).unwrap();
         let errors = [
             port.find(thread, "ab").await.unwrap_err(),
-            port.keep(thread, "ab", "a", Bytes::new())
+            port.keep(thread, "ab", "a", Bytes::new(), None)
                 .await
                 .unwrap_err(),
             port.erase(thread).await.unwrap_err(),

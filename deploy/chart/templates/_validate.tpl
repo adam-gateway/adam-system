@@ -899,6 +899,12 @@ nothing reads it and the model gateway's own limiter is the one check. Set, ever
 {{- fail "orchestrator.projects.documentsEraseUrl must be an http(s) URL with a host and no user name, password, query or fragment" -}}
 {{- end -}}
 {{- end -}}
+{{- if not (kindIs "bool" .Values.orchestrator.chatDocuments.pictures) -}}
+{{- fail (printf "orchestrator.chatDocuments.pictures must be true or false, got %v" .Values.orchestrator.chatDocuments.pictures) -}}
+{{- end -}}
+{{- if and .Values.orchestrator.chatDocuments.pictures (not .Values.orchestrator.chatDocuments.url) -}}
+{{- fail "orchestrator.chatDocuments.pictures needs orchestrator.chatDocuments.url: that server has them read" -}}
+{{- end -}}
 {{- with .Values.orchestrator.chatDocuments.url -}}
 {{- if not $.Values.orchestrator.toolServers.documents.enabled -}}
 {{- fail "orchestrator.chatDocuments.url needs orchestrator.toolServers.documents.enabled: that server reads the files" -}}
