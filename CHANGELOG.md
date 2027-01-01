@@ -1,5 +1,21 @@
 # Changelog
 
+## [0.83.0](https://github.com/adam-gateway/adam-system/compare/v0.82.0...v0.83.0) (2027-01-01)
+
+
+### Features
+
+* **orchestrator:** hand pictures to the document server, and name who sent a file ([#1526](https://github.com/adam-gateway/adam-system/issues/1526)) ([eee5aba](https://github.com/adam-gateway/adam-system/commit/eee5abacfffb6c1f7fdaa0e751333325abd74a0e))
+* **web:** edit resource classes and hosted tool servers in the admin area ([#1523](https://github.com/adam-gateway/adam-system/issues/1523)) ([2c90e79](https://github.com/adam-gateway/adam-system/commit/2c90e790248009491247be3d5b9d295117aff3a9))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-2c90e79 ([c94191a](https://github.com/adam-gateway/adam-system/commit/c94191a8877886044c411a182f8efaef34df5d98))
+* **deploy:** bump orchestrator to sha-9133127 ([9288854](https://github.com/adam-gateway/adam-system/commit/928885440b3629f6c35e4b08abe551d55d0d109b))
+* **deploy:** bump web to sha-2c90e79 ([77b5260](https://github.com/adam-gateway/adam-system/commit/77b5260412f5290303cd9af781abc7e516df978a))
+* **deps:** move adam-rs to cbe0aa8, a run's last events are not lost ([#1525](https://github.com/adam-gateway/adam-system/issues/1525)) ([9133127](https://github.com/adam-gateway/adam-system/commit/9133127f8c9c709d71fd9e2e76dc67c6002ab0d3))
+
 ## [0.82.0](https://github.com/adam-gateway/adam-system/compare/v0.81.1...v0.82.0) (2027-01-01)
 
 
