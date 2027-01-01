@@ -1,5 +1,18 @@
 # Changelog
 
+## [0.82.0](https://github.com/adam-gateway/adam-system/compare/v0.81.1...v0.82.0) (2027-01-01)
+
+
+### Features
+
+* **cloud-agents:** an agent made in an account has a GitHub App for everyone it is shared with ([#1522](https://github.com/adam-gateway/adam-system/issues/1522)) ([698f990](https://github.com/adam-gateway/adam-system/commit/698f9906143ddea5e0eb2a701979a3682c9019b5))
+
+
+### Chores
+
+* **deploy:** bump orchestrator to sha-172618d ([62c755c](https://github.com/adam-gateway/adam-system/commit/62c755cfa909f494c66aac84104583875d609208))
+* **deps:** move adam-rs to 2c55c76, a smaller model gets a summary first ([#1520](https://github.com/adam-gateway/adam-system/issues/1520)) ([172618d](https://github.com/adam-gateway/adam-system/commit/172618d2ae417e109b0e8022f9583e72f0ee6b30))
+
 ## [0.81.1](https://github.com/adam-gateway/adam-system/compare/v0.81.0...v0.81.1) (2026-12-31)
 
 
