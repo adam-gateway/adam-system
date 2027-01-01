@@ -398,9 +398,9 @@ test("a size, a hosted tool server and the tool server that names it are made by
   await clean();
 
   await page.goto("/admin/tool-servers?new");
-  await box("Name").first().fill("lookup");
+  await box("Name").fill("lookup");
   await box("Title").fill("Lookup");
-  await box("Name").nth(1).fill("lookup");
+  await box("Server name").fill("lookup");
   await clean();
   await save("Lookup");
   await expect(page.getByText("Hosted server", { exact: true })).toBeVisible();

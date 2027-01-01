@@ -210,9 +210,7 @@ describe("a tool server behind a hosted one", () => {
     form = { name: "docs", title: "Docs", url: "https://docs.example/mcp" };
     await edit("tool-servers");
     type("URL", "");
-    fireEvent.change(screen.getAllByLabelText("Name")[0] as HTMLElement, {
-      target: { value: "docs" },
-    });
+    type("Server name", "docs");
     expect(await save()).toStrictEqual({
       name: "docs",
       title: "Docs",
@@ -222,7 +220,7 @@ describe("a tool server behind a hosted one", () => {
     sent = [];
     form = { name: "docs", title: "Docs", hostedServer: { name: "docs", path: "/mcp" } };
     await edit("tool-servers");
-    fireEvent.change(screen.getAllByLabelText("Name")[0] as HTMLElement, { target: { value: "" } });
+    type("Server name", "");
     type("URL", "https://docs.example/mcp");
     expect(await save()).toStrictEqual({
       name: "docs",

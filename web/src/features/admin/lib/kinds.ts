@@ -275,7 +275,7 @@ export const SHARED_KINDS: readonly SharedKind[] = [
           type: "group",
           hint: "A hosted tool server by name, in place of a URL. Its address is plain http:// inside the cluster, so an agent that uses it must allow plain http:// addresses.",
           items: [
-            { key: "name", label: "Name", type: "text" },
+            { key: "name", label: "Server name", type: "text" },
             { key: "path", label: "Path", type: "text", hint: "None: /mcp." },
           ],
         },
