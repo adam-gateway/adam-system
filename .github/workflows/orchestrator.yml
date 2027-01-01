@@ -359,7 +359,7 @@ jobs:
           workspaces: "orchestrator -> target"
           key: ${{ matrix.part }}
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: nextest
       - uses: ./.github/actions/xtask
@@ -645,7 +645,7 @@ jobs:
           workspaces: "orchestrator -> target"
           key: pooler
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        uses: taiki-e/install-action@22bcfa50df7492e061fabef284e558f934ac863e # v2.91.9
         with:
           tool: nextest
       # The thread store, the sealed secret store, the in-process agents' routing, and the binary (with its in-process
