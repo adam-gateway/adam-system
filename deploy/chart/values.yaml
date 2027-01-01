@@ -816,8 +816,11 @@ orchestrator:
   # The files people send in a chat, read by its agents with tools (`chatDocuments` of the configuration, docs/api/config/tools/chat-documents.md).
   # Where the server `toolServers.documents` (below) takes them and erases them with the chat, e.g. http://another-knowledge.<namespace>.svc:8310/threads.
   # EMPTY (the default): no `chatDocuments` key, and an agent gets a document itself. Emptied again, what the server has of deleted chats stays there.
+  # `pictures: true`: the server gets pictures too, and is told who sent each file. A model there reads pictures and scanned pages, AND THE SENDER
+  # PAYS FOR IT. Only for a server that has such a model, and only once every replica knows the key.
   chatDocuments:
     url: ""
+    pictures: false
   # What is kept, and for how long (`retention` of the configuration, docs/api/config/data/retention.md). `agentCopies` has each agent erase its own
   # copy of a chat that is deleted, by its owner, by age or with the account (docs/api/config/data/retention-agent-copies.md). OFF by default: no
   # `retention` key. WHAT AN AGENT ERASES DOES NOT COME BACK, and a chat deleted while this is off is never asked for.

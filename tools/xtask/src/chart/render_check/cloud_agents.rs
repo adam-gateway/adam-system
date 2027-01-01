@@ -148,6 +148,22 @@ fn chat_documents<F: Fn(&[&str]) -> Spec>(plan: &mut Plan, on: F) {
             )
         },
     );
+    let pictures = "orchestrator.chatDocuments.pictures=true";
+    plan.check(
+        "the files of chats: no pictures unless they are asked for",
+        on(&["--set", files]),
+        |out| lacks(&config_of(out, "config.yaml"), "pictures:"),
+    );
+    plan.check(
+        "the files of chats, with pictures",
+        on(&["--set", files, "--set", pictures]),
+        |out| all_in(&config_of(out, "config.yaml"), &["^  pictures: true$"]),
+    );
+    plan.refused_saying(
+        "chatDocuments.pictures needs orchestrator.chatDocuments.url",
+        "pictures with nowhere to take them",
+        on(&["--set", pictures]),
+    );
     // every agent reads them, whether or not a cloud agent may name the server
     plan.require(on(&[
         "--set",

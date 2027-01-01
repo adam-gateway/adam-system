@@ -7,7 +7,7 @@
 
 use std::collections::BTreeSet;
 
-use orch_core::{KnownExtension, MessagePart, ThreadId, ThreadRecord};
+use orch_core::{KnownExtension, MessagePart, ProjectThreads, ThreadId, ThreadRecord, UserId};
 use orch_ports::{AgentCardInfo, HandedOver, Ports, StoreError};
 
 use super::App;
@@ -28,6 +28,9 @@ const READS: [&str; 7] = [
 /// The Office files kept before the file ingest had a type for them, as bytes: only the name tells.
 const BY_NAME: [&str; 2] = [".docx", ".pptx"];
 const BYTES: &str = "application/octet-stream";
+
+/// The pictures a model of the service reads ([`ChatDocumentService::with_pictures`](crate::ChatDocumentService)).
+const PICTURES: [&str; 3] = ["image/jpeg", "image/png", "image/webp"];
 
 /// What came of handing a file over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -52,6 +55,29 @@ pub(crate) fn is_document(media_type: &str, filename: Option<&str>) -> bool {
 }
 
 impl<P: Ports> App<P> {
+    /// Whether the service also gets this file, which the agent takes itself: a picture, where the deployment has them read.
+    pub(crate) fn is_read_picture(&self, media_type: &str) -> bool {
+        let on = self
+            .cfg
+            .chat_documents
+            .as_ref()
+            .is_some_and(crate::ChatDocumentService::pictures);
+        on && PICTURES.contains(&media_type)
+    }
+
+    /// Who pays for a model to read a file of `thread`: its owner, and in a chat of a project the one who asked. `None` where
+    /// no model reads files, and where nobody can be named.
+    async fn payer_of(&self, thread: &ThreadRecord) -> Result<Option<UserId>, AppError> {
+        match &self.cfg.chat_documents {
+            Some(service) if service.pictures() => {}
+            _ => return Ok(None),
+        }
+        if ProjectThreads::is_key(&thread.owner) {
+            return Ok(self.project_run(thread).await?.map(|run| run.person));
+        }
+        Ok(Some(thread.owner.clone()))
+    }
+
     /// Whether an agent that lists `extensions` is to read documents with the tools: the deployment has the service, and the
     /// agent takes the thread's tools.
     pub(crate) fn documents_by_tool(&self, extensions: &BTreeSet<KnownExtension>) -> bool {
@@ -94,13 +120,14 @@ impl<P: Ports> App<P> {
             .collect()
     }
 
-    /// The documents people sent in `thread`, each content once.
+    /// The files people sent in `thread` that the service reads, each content once.
     async fn documents_of(&self, thread: &ThreadRecord) -> Result<Vec<ChatFile>, AppError> {
         let mut files = self.chat_files(thread).await?.files;
         let mut seen = BTreeSet::new();
         files.retain(|file| {
             file.by == ChatFileBy::Person
-                && is_document(&file.media_type, file.filename.as_deref())
+                && (is_document(&file.media_type, file.filename.as_deref())
+                    || self.is_read_picture(&file.media_type))
                 && seen.insert(file.sha256.clone())
         });
         Ok(files)
@@ -153,7 +180,10 @@ impl<P: Ports> App<P> {
             return Ok(Handed::Gone);
         };
         let name = file.filename.as_deref().unwrap_or("Document");
-        let answer = service.keep(thread.id, &file.sha256, name, bytes).await?;
+        let payer = self.payer_of(thread).await?;
+        let answer = service
+            .keep(thread.id, &file.sha256, name, bytes, payer.as_ref())
+            .await?;
         // The chat may have been deleted meanwhile, and its documents erased before this one came.
         if self.thread_for_tools(thread.id).await?.is_none() {
             service.erase(thread.id).await?;

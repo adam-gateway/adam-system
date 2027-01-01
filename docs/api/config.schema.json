@@ -673,6 +673,10 @@
       "additionalProperties": false,
       "description": "Where the files of chats are read: one server of `toolServers`, which every agent of a chat then has as `chat-documents`.",
       "properties": {
+        "pictures": {
+          "description": "The server gets pictures too, and each file names the person who sent it: a model of the server reads pictures and scanned pages, **and that person pays for it**. Off by default. Only for a server that has such a model.",
+          "type": "boolean"
+        },
         "server": {
           "description": "The id of a server in `toolServers` that takes the person's stamp (`personStamp`). The agents of a chat read it at its `url`, `/threads/` and the chat's id.",
           "type": "string"

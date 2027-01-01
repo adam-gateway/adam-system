@@ -5,7 +5,7 @@
 use std::future::Future;
 
 use bytes::Bytes;
-use orch_core::ThreadId;
+use orch_core::{ThreadId, UserId};
 use uuid::Uuid;
 
 use crate::memory::MemoryChatDocuments;
@@ -56,7 +56,7 @@ pub async fn a_kept_file_is_found_in_its_chat_alone<U: ChatDocumentsUnderTest>(u
     assert_eq!(port.find(ONE, TEXT_SHA256).await.unwrap(), None);
     let name = "Übersicht & Plan #1.txt";
     let kept = port
-        .keep(ONE, TEXT_SHA256, name, Bytes::from_static(TEXT))
+        .keep(ONE, TEXT_SHA256, name, Bytes::from_static(TEXT), None)
         .await
         .unwrap();
     assert_eq!(kept, HandedOver::Kept(DOCUMENT));
@@ -71,7 +71,7 @@ pub async fn a_file_can_be_handed_over_again<U: ChatDocumentsUnderTest>(under: U
     for _ in 0..2 {
         let kept = under
             .port()
-            .keep(ONE, TEXT_SHA256, "a.txt", Bytes::from_static(TEXT))
+            .keep(ONE, TEXT_SHA256, "a.txt", Bytes::from_static(TEXT), None)
             .await
             .unwrap();
         assert_eq!(kept, HandedOver::Kept(DOCUMENT));
@@ -83,16 +83,28 @@ pub async fn a_file_can_be_handed_over_again<U: ChatDocumentsUnderTest>(under: U
 pub async fn a_file_that_cannot_be_read_is_said_so<U: ChatDocumentsUnderTest>(under: U) {
     let file = Bytes::from_static(b"\xff\xfe\x00\x01");
     let port = under.port();
-    let answer = port.keep(ONE, OTHER_SHA256, "a.bin", file).await.unwrap();
+    let answer = port
+        .keep(ONE, OTHER_SHA256, "a.bin", file, None)
+        .await
+        .unwrap();
     assert_eq!(answer, HandedOver::Unreadable);
     assert!(under.names(ONE).await.is_empty());
+}
+
+/// A file handed over for a person is kept as any other.
+pub async fn a_file_with_a_payer_is_kept<U: ChatDocumentsUnderTest>(under: U) {
+    let ann = UserId::new("ann");
+    let file = Bytes::from_static(TEXT);
+    let port = under.port();
+    let kept = port.keep(ONE, TEXT_SHA256, "a.txt", file, Some(&ann)).await;
+    assert_eq!(kept.unwrap(), HandedOver::Kept(DOCUMENT));
 }
 
 /// The documents of one chat go, and no other's; a chat with none is no failure.
 pub async fn an_erase_takes_one_chats_documents<U: ChatDocumentsUnderTest>(under: U) {
     let port = under.port();
     for thread in [ONE, TWO] {
-        port.keep(thread, TEXT_SHA256, "a.txt", Bytes::from_static(TEXT))
+        port.keep(thread, TEXT_SHA256, "a.txt", Bytes::from_static(TEXT), None)
             .await
             .unwrap();
     }
@@ -105,7 +117,7 @@ pub async fn an_erase_takes_one_chats_documents<U: ChatDocumentsUnderTest>(under
 /// A service that is away is an error that is worth another try, for every call.
 pub async fn a_service_that_is_away_is_an_error<U: ChatDocumentsUnderTest>(under: U) {
     let port = under.port();
-    let keep = || port.keep(ONE, TEXT_SHA256, "a.txt", Bytes::from_static(TEXT));
+    let keep = || port.keep(ONE, TEXT_SHA256, "a.txt", Bytes::from_static(TEXT), None);
     keep().await.unwrap();
     under.down(true).await;
     let errors = [

@@ -2075,7 +2075,7 @@ macro_rules! chat_documents_conformance {
     ($make:path) => {
         $crate::chat_documents_conformance!(@cases $make;
             a_kept_file_is_found_in_its_chat_alone a_file_can_be_handed_over_again
-            a_file_that_cannot_be_read_is_said_so an_erase_takes_one_chats_documents
+            a_file_that_cannot_be_read_is_said_so a_file_with_a_payer_is_kept an_erase_takes_one_chats_documents
             a_service_that_is_away_is_an_error);
     };
     (@cases $make:path; $($case:ident)*) => {

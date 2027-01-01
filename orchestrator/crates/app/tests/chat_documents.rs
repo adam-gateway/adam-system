@@ -53,6 +53,11 @@ impl Rig {
     }
 
     fn with(extensions: &[KnownExtension], on: bool) -> Self {
+        Self::reading(extensions, on, false)
+    }
+
+    /// With `pictures`, a model of the service reads pictures.
+    fn reading(extensions: &[KnownExtension], on: bool, pictures: bool) -> Self {
         let w = World::new();
         w.agent.set_extensions("plain", extensions);
         let documents = MemoryChatDocuments::new();
@@ -62,7 +67,8 @@ impl Rig {
         let cfg = AppConfig {
             stream_poll: Duration::from_millis(100),
             policy: Policy::new([(role.clone(), grant)].into(), Some(role)).unwrap(),
-            chat_documents: on.then(|| ChatDocumentService::new(documents.clone())),
+            chat_documents: on
+                .then(|| ChatDocumentService::new(documents.clone()).with_pictures(pictures)),
             ..AppConfig::default()
         };
         let ports = PortSet {
@@ -315,4 +321,45 @@ async fn what_the_service_has_goes_with_the_files_and_with_the_chat() {
     r.upload("a.pdf", PDF).await;
     r.app.hand_over_documents(&thread).await.unwrap();
     assert!(r.documents.names(CHAT).is_empty());
+}
+
+/// A picture that is also UTF-8, which is all the service in memory reads.
+const WEBP: &[u8] = b"RIFF\x04\0\0\0WEBPVP8 ";
+
+#[tokio::test]
+async fn a_picture_goes_to_the_agent_and_to_the_service_where_it_has_them_read() {
+    let r = Rig::reading(TOOLS, true, true);
+    let (text, files) = r.send(&[("photo.webp", WEBP), ("a.pdf", PDF)]).await;
+    // the agent sees the picture itself, and its message says nothing of the service
+    assert_eq!(files, ["photo.webp"]);
+    assert!(!text.contains("photo"), "{text}");
+    eventually("the picture is handed over", || async {
+        (r.documents.names(CHAT).len() == 2).then_some(())
+    })
+    .await;
+    // whoever sent them pays
+    let alice = Some(UserId::new("alice@example.com"));
+    assert_eq!(r.documents.payers(), [alice.clone(), alice]);
+
+    // where no model reads them, a picture stays with the agent and nobody is named
+    let off = Rig::new(TOOLS);
+    off.send(&[("photo.webp", WEBP), ("a.pdf", PDF)]).await;
+    let thread = off.app.thread_for_tools(CHAT).await.unwrap().unwrap();
+    off.app.hand_over_documents(&thread).await.unwrap();
+    assert_eq!(off.documents.names(CHAT), ["a.pdf"]);
+    assert_eq!(off.documents.payers(), [None]);
+}
+
+#[tokio::test]
+async fn a_picture_the_service_did_not_take_never_holds_the_message_and_goes_later() {
+    let r = Rig::reading(TOOLS, true, true);
+    r.documents.set_unavailable(true);
+    let (text, files) = r.send(&[("photo.webp", WEBP)]).await;
+    assert_eq!((text.as_str(), files.len()), ("look at this", 1));
+    r.documents.set_unavailable(false);
+    // its agents have the tools, and asking for the overview hands it over
+    let thread = r.app.thread_for_tools(CHAT).await.unwrap().unwrap();
+    assert!(r.app.has_chat_documents(&thread).await.unwrap());
+    r.app.hand_over_documents(&thread).await.unwrap();
+    assert_eq!(r.documents.names(CHAT), ["photo.webp"]);
 }

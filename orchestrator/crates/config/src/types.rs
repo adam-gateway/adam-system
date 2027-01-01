@@ -3429,6 +3429,10 @@ pub struct ChatDocuments {
     /// The `http` or `https` URL at which the same server takes a file of a chat (`PUT`) and erases a chat (`DELETE`), with a
     /// `/` and the chat's id added.
     pub url: String,
+    /// The server gets pictures too, and each file names the person who sent it: a model of the server reads pictures and
+    /// scanned pages, **and that person pays for it**. Off by default. Only for a server that has such a model.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub pictures: bool,
 }
 
 /// The model gateway's internal listener, which the orchestrator calls about a pledge, of a project or of an API key, and a

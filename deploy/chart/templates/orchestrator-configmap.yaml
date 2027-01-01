@@ -427,6 +427,9 @@ data:
     chatDocuments:
       server: documents
       url: {{ . | quote }}
+      {{- if $.Values.orchestrator.chatDocuments.pictures }}
+      pictures: true
+      {{- end }}
     {{- end }}
     {{- /* Only when set (ADR 0141): the section's presence is the switch. */}}
     {{- with .Values.orchestrator.keyPledges }}

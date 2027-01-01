@@ -5,7 +5,7 @@
 //! policy decides who may. What this module holds to is that the orchestrator never sends half of one: a stamp
 //! that cannot be whole is [`ToolServerError::Misconfigured`], and nothing is sent.
 
-use orch_core::{AccountId, AccountMember};
+use orch_core::{AccountId, AccountMember, UserId};
 use orch_ports::{
     PROJECT_HEADER, STAMP_HEADERS, THREAD_HEADER, ToolServerEndpoint, ToolServerError,
 };
@@ -14,6 +14,9 @@ use reqwest::header::{HeaderMap, HeaderName, HeaderValue};
 /// The `x-edge-kind` of a request this process makes: the orchestrator, for a person. It never says `phone` or
 /// `web`: no device of the person's signed this request, and a service that wants one is to refuse it.
 const KIND: &str = "orchestrator";
+/// The person who sent a file, and the account they sent it in (`chatDocuments.pictures`).
+const FOR_PERSON: &str = "x-for-person";
+const FOR_ACCOUNT: &str = "x-for-account";
 
 fn misconfigured(why: &str) -> ToolServerError {
     ToolServerError::Misconfigured(why.to_owned())
@@ -48,19 +51,9 @@ pub(crate) fn headers(
             "a stamped request is made for a person and by an agent, and has not both",
         ));
     };
-    // The alphabet of an account: no blank, no control character, no `@`. An e-mail address is not the
-    // subject the edge stamps, and `svc:` opens the name of a service.
-    // What a member of an account does there is stamped as the edge does it: the person, and the account (ADR 0147).
-    let member = AccountMember::parse(&acting.owner);
-    let person = member.as_ref().map_or(&acting.owner, AccountMember::person);
-    let person = AccountId::of_user(person)
-        .ok()
-        .filter(|account| !account.as_str().starts_with("svc:"))
+    let (person, account) = subject(&acting.owner)
         .ok_or_else(|| misconfigured("the thread's owner is not a subject the edge stamps"))?;
-    let account = member
-        .as_ref()
-        .map_or(person.as_str(), AccountMember::account);
-    let values = ["1", person.as_str(), account, KIND, agent.as_str()];
+    let values = ["1", &person, &account, KIND, agent.as_str()];
     let project = server.acting_project.map(|project| project.to_string());
     let thread = server.acting_thread.map(|thread| thread.to_string());
     STAMP_HEADERS
@@ -74,6 +67,38 @@ pub(crate) fn headers(
             // whose call it is: never in a log line
             value.set_sensitive(true);
             Ok((HeaderName::from_static(name), value))
+        })
+        .collect()
+}
+
+/// The person `owner` is and the account they act in, as the edge names them. `None` for an owner it stamps nowhere.
+fn subject(owner: &UserId) -> Option<(String, String)> {
+    // The alphabet of an account: no blank, no control character, no `@`. An e-mail address is not the
+    // subject the edge stamps, and `svc:` opens the name of a service.
+    // What a member of an account does there is stamped as the edge does it: the person, and the account (ADR 0147).
+    let member = AccountMember::parse(owner);
+    let person = AccountId::of_user(member.as_ref().map_or(owner, AccountMember::person))
+        .ok()
+        .filter(|account| !account.as_str().starts_with("svc:"))?;
+    let account = member
+        .as_ref()
+        .map_or(person.as_str(), AccountMember::account)
+        .to_owned();
+    Some((person.as_str().to_owned(), account))
+}
+
+/// Who pays for what a server has a model do with a file, beside [`own_stamp`]. Empty for a person the edge stamps nowhere:
+/// then nobody pays, and no model is asked.
+pub(crate) fn payer(person: &UserId) -> HeaderMap {
+    let Some((person, account)) = subject(person) else {
+        return HeaderMap::new();
+    };
+    [(FOR_PERSON, person), (FOR_ACCOUNT, account)]
+        .into_iter()
+        .filter_map(|(name, value)| {
+            let mut value = HeaderValue::from_str(&value).ok()?;
+            value.set_sensitive(true);
+            Some((HeaderName::from_static(name), value))
         })
         .collect()
 }

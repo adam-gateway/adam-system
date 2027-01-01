@@ -807,13 +807,16 @@ fn chat_documents(cfg: &Config) -> Result<Option<orch_app::ChatDocumentService>,
     let Some(documents) = &cfg.chat_documents else {
         return Ok(None);
     };
+    let pictures = documents.pictures;
     let documents = orch_tools_mcp::HttpChatDocuments::new(&documents.url).map_err(|e| {
         ConfigError::Invalid {
             var: "chatDocuments",
             reason: e.to_string(),
         }
     })?;
-    Ok(Some(orch_app::ChatDocumentService::new(documents)))
+    Ok(Some(
+        orch_app::ChatDocumentService::new(documents).with_pictures(pictures),
+    ))
 }
 
 /// An agent would be told to read with tools it has not, so the process does not start.

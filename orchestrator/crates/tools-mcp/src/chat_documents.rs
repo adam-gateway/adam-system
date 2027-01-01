@@ -6,13 +6,13 @@
 use std::time::Duration;
 
 use bytes::Bytes;
-use orch_core::ThreadId;
+use orch_core::{ThreadId, UserId};
 use orch_ports::{ChatDocument, ChatDocuments, HandedOver, StoreError, ToolServerError};
 use reqwest::{RequestBuilder, Response, StatusCode, Url};
 use serde::Deserialize;
 
 use crate::McpToolClient;
-use crate::stamp::own_stamp;
+use crate::stamp::{self, own_stamp};
 
 /// How long the server may take to read a file: a book of a thousand pages is some seconds.
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
@@ -116,10 +116,18 @@ impl ChatDocuments for HttpChatDocuments {
         sha256: &str,
         name: &str,
         file: Bytes,
+        payer: Option<&UserId>,
     ) -> Result<HandedOver, StoreError> {
         let mut url = self.at(&[&thread.to_string(), "files", sha256]);
         url.query_pairs_mut().append_pair("name", name);
-        let answer = send(self.http.put(url).timeout(READ_TIMEOUT).body(file)).await?;
+        let answer = send(
+            self.http
+                .put(url)
+                .timeout(READ_TIMEOUT)
+                .headers(payer.map(stamp::payer).unwrap_or_default())
+                .body(file),
+        )
+        .await?;
         match answer.status() {
             StatusCode::OK => Ok(HandedOver::Kept(document(answer).await?)),
             // too large, not a kind it reads, or the chat is full

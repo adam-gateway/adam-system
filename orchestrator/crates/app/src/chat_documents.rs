@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use bytes::Bytes;
 use futures::future::BoxFuture;
-use orch_core::ThreadId;
+use orch_core::{ThreadId, UserId};
 use orch_ports::{ChatDocument, ChatDocuments, HandedOver, StoreError};
 
 type Answer<'a, T> = BoxFuture<'a, Result<T, StoreError>>;
@@ -20,6 +20,7 @@ trait Service: Send + Sync {
         sha256: &'a str,
         name: &'a str,
         file: Bytes,
+        payer: Option<&'a UserId>,
     ) -> Answer<'a, HandedOver>;
     fn erase(&self, thread: ThreadId) -> Answer<'_, ()>;
 }
@@ -35,8 +36,9 @@ impl<D: ChatDocuments> Service for D {
         sha256: &'a str,
         name: &'a str,
         file: Bytes,
+        payer: Option<&'a UserId>,
     ) -> Answer<'a, HandedOver> {
-        Box::pin(ChatDocuments::keep(self, thread, sha256, name, file))
+        Box::pin(ChatDocuments::keep(self, thread, sha256, name, file, payer))
     }
 
     fn erase(&self, thread: ThreadId) -> Answer<'_, ()> {
@@ -46,7 +48,10 @@ impl<D: ChatDocuments> Service for D {
 
 /// The service of a deployment that has one. Cheap to clone.
 #[derive(Clone)]
-pub struct ChatDocumentService(Arc<dyn Service>);
+pub struct ChatDocumentService {
+    service: Arc<dyn Service>,
+    pictures: bool,
+}
 
 impl fmt::Debug for ChatDocumentService {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -57,7 +62,22 @@ impl fmt::Debug for ChatDocumentService {
 impl ChatDocumentService {
     /// The documents `service` keeps.
     pub fn new<D: ChatDocuments>(service: D) -> Self {
-        ChatDocumentService(Arc::new(service))
+        ChatDocumentService {
+            service: Arc::new(service),
+            pictures: false,
+        }
+    }
+
+    /// With `on`, pictures are handed over too, and each file names who sent it: a model of the service reads pictures and
+    /// scanned pages, and that person pays (`chatDocuments.pictures`).
+    #[must_use]
+    pub fn with_pictures(mut self, on: bool) -> Self {
+        self.pictures = on;
+        self
+    }
+
+    pub(crate) fn pictures(&self) -> bool {
+        self.pictures
     }
 
     pub(crate) async fn find(
@@ -65,7 +85,7 @@ impl ChatDocumentService {
         thread: ThreadId,
         sha256: &str,
     ) -> Result<Option<ChatDocument>, StoreError> {
-        self.0.find(thread, sha256).await
+        self.service.find(thread, sha256).await
     }
 
     pub(crate) async fn keep(
@@ -74,11 +94,12 @@ impl ChatDocumentService {
         sha256: &str,
         name: &str,
         file: Bytes,
+        payer: Option<&UserId>,
     ) -> Result<HandedOver, StoreError> {
-        self.0.keep(thread, sha256, name, file).await
+        self.service.keep(thread, sha256, name, file, payer).await
     }
 
     pub(crate) async fn erase(&self, thread: ThreadId) -> Result<(), StoreError> {
-        self.0.erase(thread).await
+        self.service.erase(thread).await
     }
 }

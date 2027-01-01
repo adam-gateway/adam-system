@@ -14,8 +14,9 @@ chatDocuments:
 |---|---|
 | `chatDocuments.server` | string, **required**. A server of `toolServers` with [`personStamp`](tool-servers-person-stamp.md) |
 | `chatDocuments.url` | `http` or `https` URL, **required**. Where that server takes a file and erases a chat |
+| `chatDocuments.pictures` | boolean, `false`. [Pictures go there too](chat-documents-pictures.md), and the sender pays for reading them |
 
-In the Helm chart: `orchestrator.chatDocuments.url`, with `orchestrator.toolServers.documents`.
+In the Helm chart: `orchestrator.chatDocuments.url` and `.pictures`, with `orchestrator.toolServers.documents`.
 
 **Refused** at start: a server that is not there or takes no stamp, and a `url` with a user name or password. So is a tool server with the id `chat-documents`.
 

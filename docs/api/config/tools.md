@@ -9,6 +9,7 @@ The deployment's `toolServers`, the servers people add (`userToolServers`) , qui
 - [toolServers: signed requests, and what is public](tools/tool-servers-signing.md)
 - [toolServers: the person's stamp, and one address per cloud agent](tools/tool-servers-person-stamp.md)
 - [chatDocuments: the files of a chat, read with tools](tools/chat-documents.md)
+- [chatDocuments.pictures: pictures are read too](tools/chat-documents-pictures.md)
 - [toolServers: signed requests, and one address per cloud agent](tools/tool-servers-signed-per-agent.md)
 - [toolServers: secrets and what is public](tools/tool-servers-secrets.md)
 - [Every key: userToolServers](tools/user-tool-servers.md)

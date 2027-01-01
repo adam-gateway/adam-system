@@ -6,7 +6,7 @@
 use std::future::Future;
 
 use bytes::Bytes;
-use orch_core::ThreadId;
+use orch_core::{ThreadId, UserId};
 
 use crate::StoreError;
 
@@ -42,6 +42,9 @@ pub trait ChatDocuments: Send + Sync + 'static {
 
     /// Hands a file over. One that is there already is answered as it is, so a call that failed is made again.
     ///
+    /// `payer` is the person who sent it, when the service may have a model read a picture or a scanned page for them: they pay
+    /// for it. `None`: no model is to be asked.
+    ///
     /// # Errors
     /// [`StoreError::Unavailable`] when the service did not take it now.
     fn keep(
@@ -50,6 +53,7 @@ pub trait ChatDocuments: Send + Sync + 'static {
         sha256: &str,
         name: &str,
         file: Bytes,
+        payer: Option<&UserId>,
     ) -> impl Future<Output = Result<HandedOver, StoreError>> + Send;
 
     /// Erases every document of the chat. One with none is no failure, so a call that failed is made again.
