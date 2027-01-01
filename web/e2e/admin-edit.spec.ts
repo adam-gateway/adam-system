@@ -13,6 +13,12 @@ const EDIT = "/admin/models?name=gateway&edit";
 const EVERY = [...WRITER, "platform:toolproviders.write", "platform:policies.write"];
 const PODS = [...WRITER, "platform:environments.write", "platform:securityprofiles.write"];
 const REACH = [...WRITER, "platform:tooluniverses.write", "platform:routes.write"];
+const HOSTING = [
+  ...WRITER,
+  "platform:resourceclasses.write",
+  "platform:hostedtoolservers.write",
+  "platform:toolproviders.write",
+];
 
 async function writer(page: Page, info: TestInfo) {
   const person = await aPerson(page, info);
@@ -350,4 +356,52 @@ test("an agent whose settings are refused can be suspended, and is said to be st
   await page.getByRole("button", { name: "Resume" }).press("Enter");
   await expect(page.getByText("Not resumed.")).toBeVisible();
   await expect(stopped).toBeVisible();
+});
+
+test("a size, a hosted tool server and the tool server that names it are made by keyboard, and pass axe", async ({
+  page,
+}, info) => {
+  const set = await writer(page, info);
+  await set({ permissions: HOSTING });
+  const clean = async () => {
+    await animationsDone(page);
+    expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+  };
+  const box = (name: string) => page.getByRole("textbox", { name, exact: true });
+  const save = (name: string) =>
+    page
+      .getByRole("button", { name: "Save" })
+      .press("Enter")
+      .then(() => expect(page.getByRole("heading", { name, exact: true })).toBeVisible());
+  await page.goto("/admin/resource-classes?new");
+  await box("Name").fill("small");
+  await box("Memory limit").fill("512Mi");
+  await clean();
+  await save("small");
+
+  await page.goto("/admin/hosted-tool-servers?new");
+  await box("Name").fill("lookup");
+  await box("Image").fill(`registry.example/tools/lookup@sha256:${"b".repeat(64)}`);
+  await box("Resource class").fill("small");
+  await box("May connect to").fill("203.0.113.0/24 443");
+  await box("New variable name").fill("API_KEY");
+  await page.keyboard.press("Enter");
+  await page.getByRole("radio", { name: "From a Secret" }).press("Space");
+  const key = page.getByRole("combobox", { name: "Variable API_KEY" });
+  await key.selectOption({ label: "search-key / TOKEN" });
+  await clean();
+  await save("lookup");
+  await expect(page.getByText("API_KEY: Secret search-key, key TOKEN")).toBeVisible();
+  await clean();
+
+  await page.goto("/admin/tool-servers?new");
+  await box("Name").fill("lookup");
+  await box("Title").fill("Lookup");
+  await box("Server name").fill("lookup");
+  await clean();
+  await save("Lookup");
+  await expect(page.getByText("Hosted server", { exact: true })).toBeVisible();
 });

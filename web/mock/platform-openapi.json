@@ -7,7 +7,7 @@
   "x-source": {
     "repository": "adam-gateway/adam-platform",
     "file": "docs/api/platform-api-v1.openapi.json",
-    "commit": "2389a98e8e02c3dac1edff4ebdb393f611eeebd3",
+    "commit": "beaf4c01b93dc6d7fb4e58bb3cfd7d1652ad388e",
     "kept": [
       "/v1/agents",
       "/v1/agents/{name}",
@@ -16,12 +16,16 @@
       "/v1/agents/{name}/yaml",
       "/v1/environments",
       "/v1/environments/{name}",
+      "/v1/hosted-tool-servers",
+      "/v1/hosted-tool-servers/{name}",
       "/v1/info",
       "/v1/me",
       "/v1/models",
       "/v1/models/{name}",
       "/v1/policies",
       "/v1/policies/{name}",
+      "/v1/resource-classes",
+      "/v1/resource-classes/{name}",
       "/v1/routes",
       "/v1/routes/{name}",
       "/v1/secret-keys",
@@ -3815,6 +3819,1437 @@
         "tags": ["platform"],
         "x-permission": "platform:agents.read"
       }
+    },
+    "/v1/hosted-tool-servers": {
+      "get": {
+        "description": "As `listModels`, not paginated. A tool server names one with `hostedServer` (`spec.mcp.serverRef`): `usedBy` holds those, as `ToolProvider/<name>`. `status.conditions` says whether the deployment runs it (`Accepted`) and whether it can serve (`Ready`).",
+        "operationId": "listHostedToolServers",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "hostedToolServers": [
+                    {
+                      "deleting": false,
+                      "managedBy": "dashboard",
+                      "name": "search",
+                      "representation": {
+                        "form": {
+                          "egress": [
+                            {
+                              "cidr": "0.0.0.0/0",
+                              "ports": [443]
+                            }
+                          ],
+                          "env": {
+                            "LOG_LEVEL": "info"
+                          },
+                          "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                          "name": "search",
+                          "port": 8080,
+                          "replicas": 1,
+                          "resourceClass": "medium",
+                          "secretEnv": [
+                            {
+                              "name": "SEARCH_TOKEN",
+                              "secret": {
+                                "key": "SEARCH_TOKEN",
+                                "secret": "agent-tools"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "status": {
+                        "conditions": [
+                          {
+                            "lastTransitionTime": "2026-11-14T10:00:00Z",
+                            "message": "the deployment runs the server",
+                            "reason": "Accepted",
+                            "status": "True",
+                            "type": "Accepted"
+                          },
+                          {
+                            "lastTransitionTime": "2026-11-14T10:00:09Z",
+                            "message": "every pod can serve",
+                            "reason": "Ready",
+                            "status": "True",
+                            "type": "Ready"
+                          }
+                        ],
+                        "observedGeneration": 1,
+                        "usedBy": ["chat"]
+                      },
+                      "title": null,
+                      "usedBy": ["ToolProvider/search"],
+                      "usedByCount": 1
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerList"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "hostedToolServers": [
+                    {
+                      "deleting": false,
+                      "managedBy": "dashboard",
+                      "name": "search",
+                      "representation": {
+                        "form": {
+                          "egress": [
+                            {
+                              "cidr": "0.0.0.0/0",
+                              "ports": [443]
+                            }
+                          ],
+                          "env": {
+                            "LOG_LEVEL": "info"
+                          },
+                          "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                          "name": "search",
+                          "port": 8080,
+                          "replicas": 1,
+                          "resourceClass": "medium",
+                          "secretEnv": [
+                            {
+                              "name": "SEARCH_TOKEN",
+                              "secret": {
+                                "key": "SEARCH_TOKEN",
+                                "secret": "agent-tools"
+                              }
+                            }
+                          ]
+                        }
+                      },
+                      "status": {
+                        "conditions": [
+                          {
+                            "lastTransitionTime": "2026-11-14T10:00:00Z",
+                            "message": "the deployment runs the server",
+                            "reason": "Accepted",
+                            "status": "True",
+                            "type": "Accepted"
+                          },
+                          {
+                            "lastTransitionTime": "2026-11-14T10:00:09Z",
+                            "message": "every pod can serve",
+                            "reason": "Ready",
+                            "status": "True",
+                            "type": "Ready"
+                          }
+                        ],
+                        "observedGeneration": 1,
+                        "usedBy": ["chat"]
+                      },
+                      "title": null,
+                      "usedBy": ["ToolProvider/search"],
+                      "usedByCount": 1
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerList"
+                }
+              }
+            },
+            "description": "The hosted tool servers."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "The hosted tool servers",
+        "tags": ["platform"],
+        "x-permission": "platform:agents.read"
+      }
+    },
+    "/v1/hosted-tool-servers/{name}": {
+      "delete": {
+        "description": "As `deleteModel`: `If-Match` is required, and a 409 `referenced` while a tool server names it. The operator then stops its pods.",
+        "operationId": "deleteHostedToolServer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchRequired"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "Delete a hosted tool server",
+        "tags": ["platform"],
+        "x-permission": "platform:hostedtoolservers.write"
+      },
+      "get": {
+        "description": "As `getModel`.",
+        "operationId": "getHostedToolServer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "search",
+                  "representation": {
+                    "form": {
+                      "egress": [
+                        {
+                          "cidr": "0.0.0.0/0",
+                          "ports": [443]
+                        }
+                      ],
+                      "env": {
+                        "LOG_LEVEL": "info"
+                      },
+                      "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                      "name": "search",
+                      "port": 8080,
+                      "replicas": 1,
+                      "resourceClass": "medium",
+                      "secretEnv": [
+                        {
+                          "name": "SEARCH_TOKEN",
+                          "secret": {
+                            "key": "SEARCH_TOKEN",
+                            "secret": "agent-tools"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the deployment runs the server",
+                        "reason": "Accepted",
+                        "status": "True",
+                        "type": "Accepted"
+                      },
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:09Z",
+                        "message": "every pod can serve",
+                        "reason": "Ready",
+                        "status": "True",
+                        "type": "Ready"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["chat"]
+                  },
+                  "title": null,
+                  "usedBy": ["ToolProvider/search"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerDetail"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "search",
+                  "representation": {
+                    "form": {
+                      "egress": [
+                        {
+                          "cidr": "0.0.0.0/0",
+                          "ports": [443]
+                        }
+                      ],
+                      "env": {
+                        "LOG_LEVEL": "info"
+                      },
+                      "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                      "name": "search",
+                      "port": 8080,
+                      "replicas": 1,
+                      "resourceClass": "medium",
+                      "secretEnv": [
+                        {
+                          "name": "SEARCH_TOKEN",
+                          "secret": {
+                            "key": "SEARCH_TOKEN",
+                            "secret": "agent-tools"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the deployment runs the server",
+                        "reason": "Accepted",
+                        "status": "True",
+                        "type": "Accepted"
+                      },
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:09Z",
+                        "message": "every pod can serve",
+                        "reason": "Ready",
+                        "status": "True",
+                        "type": "Ready"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["chat"]
+                  },
+                  "title": null,
+                  "usedBy": ["ToolProvider/search"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerDetail"
+                }
+              }
+            },
+            "description": "The hosted tool server.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "One hosted tool server",
+        "tags": ["platform"],
+        "x-permission": "platform:agents.read"
+      },
+      "put": {
+        "description": "As `putModel`. The operator runs it only where the deployment turned hosted tool servers on and allows the image: the answer to a write says nothing of that, the `Accepted` condition does.",
+        "operationId": "putHostedToolServer",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/cbor": {
+              "example": {
+                "egress": [
+                  {
+                    "cidr": "0.0.0.0/0",
+                    "ports": [443]
+                  }
+                ],
+                "env": {
+                  "LOG_LEVEL": "info"
+                },
+                "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                "name": "search",
+                "port": 8080,
+                "replicas": 1,
+                "resourceClass": "medium",
+                "secretEnv": [
+                  {
+                    "name": "SEARCH_TOKEN",
+                    "secret": {
+                      "key": "SEARCH_TOKEN",
+                      "secret": "agent-tools"
+                    }
+                  }
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/HostedToolServerForm"
+              }
+            },
+            "application/json": {
+              "example": {
+                "egress": [
+                  {
+                    "cidr": "0.0.0.0/0",
+                    "ports": [443]
+                  }
+                ],
+                "env": {
+                  "LOG_LEVEL": "info"
+                },
+                "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                "name": "search",
+                "port": 8080,
+                "replicas": 1,
+                "resourceClass": "medium",
+                "secretEnv": [
+                  {
+                    "name": "SEARCH_TOKEN",
+                    "secret": {
+                      "key": "SEARCH_TOKEN",
+                      "secret": "agent-tools"
+                    }
+                  }
+                ]
+              },
+              "schema": {
+                "$ref": "#/components/schemas/HostedToolServerForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "search",
+                  "representation": {
+                    "form": {
+                      "egress": [
+                        {
+                          "cidr": "0.0.0.0/0",
+                          "ports": [443]
+                        }
+                      ],
+                      "env": {
+                        "LOG_LEVEL": "info"
+                      },
+                      "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                      "name": "search",
+                      "port": 8080,
+                      "replicas": 1,
+                      "resourceClass": "medium",
+                      "secretEnv": [
+                        {
+                          "name": "SEARCH_TOKEN",
+                          "secret": {
+                            "key": "SEARCH_TOKEN",
+                            "secret": "agent-tools"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the deployment runs the server",
+                        "reason": "Accepted",
+                        "status": "True",
+                        "type": "Accepted"
+                      },
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:09Z",
+                        "message": "every pod can serve",
+                        "reason": "Ready",
+                        "status": "True",
+                        "type": "Ready"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["chat"]
+                  },
+                  "title": null,
+                  "usedBy": ["ToolProvider/search"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerDetail"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "search",
+                  "representation": {
+                    "form": {
+                      "egress": [
+                        {
+                          "cidr": "0.0.0.0/0",
+                          "ports": [443]
+                        }
+                      ],
+                      "env": {
+                        "LOG_LEVEL": "info"
+                      },
+                      "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                      "name": "search",
+                      "port": 8080,
+                      "replicas": 1,
+                      "resourceClass": "medium",
+                      "secretEnv": [
+                        {
+                          "name": "SEARCH_TOKEN",
+                          "secret": {
+                            "key": "SEARCH_TOKEN",
+                            "secret": "agent-tools"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the deployment runs the server",
+                        "reason": "Accepted",
+                        "status": "True",
+                        "type": "Accepted"
+                      },
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:09Z",
+                        "message": "every pod can serve",
+                        "reason": "Ready",
+                        "status": "True",
+                        "type": "Ready"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["chat"]
+                  },
+                  "title": null,
+                  "usedBy": ["ToolProvider/search"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerDetail"
+                }
+              }
+            },
+            "description": "Replaced.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "search",
+                  "representation": {
+                    "form": {
+                      "egress": [
+                        {
+                          "cidr": "0.0.0.0/0",
+                          "ports": [443]
+                        }
+                      ],
+                      "env": {
+                        "LOG_LEVEL": "info"
+                      },
+                      "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                      "name": "search",
+                      "port": 8080,
+                      "replicas": 1,
+                      "resourceClass": "medium",
+                      "secretEnv": [
+                        {
+                          "name": "SEARCH_TOKEN",
+                          "secret": {
+                            "key": "SEARCH_TOKEN",
+                            "secret": "agent-tools"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the deployment runs the server",
+                        "reason": "Accepted",
+                        "status": "True",
+                        "type": "Accepted"
+                      },
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:09Z",
+                        "message": "every pod can serve",
+                        "reason": "Ready",
+                        "status": "True",
+                        "type": "Ready"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["chat"]
+                  },
+                  "title": null,
+                  "usedBy": ["ToolProvider/search"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerDetail"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "search",
+                  "representation": {
+                    "form": {
+                      "egress": [
+                        {
+                          "cidr": "0.0.0.0/0",
+                          "ports": [443]
+                        }
+                      ],
+                      "env": {
+                        "LOG_LEVEL": "info"
+                      },
+                      "image": "ghcr.io/example/search-mcp@sha256:c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9c9",
+                      "name": "search",
+                      "port": 8080,
+                      "replicas": 1,
+                      "resourceClass": "medium",
+                      "secretEnv": [
+                        {
+                          "name": "SEARCH_TOKEN",
+                          "secret": {
+                            "key": "SEARCH_TOKEN",
+                            "secret": "agent-tools"
+                          }
+                        }
+                      ]
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the deployment runs the server",
+                        "reason": "Accepted",
+                        "status": "True",
+                        "type": "Accepted"
+                      },
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:09Z",
+                        "message": "every pod can serve",
+                        "reason": "Ready",
+                        "status": "True",
+                        "type": "Ready"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["chat"]
+                  },
+                  "title": null,
+                  "usedBy": ["ToolProvider/search"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/HostedToolServerDetail"
+                }
+              }
+            },
+            "description": "Created.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "Create or replace a hosted tool server",
+        "tags": ["platform"],
+        "x-permission": "platform:hostedtoolservers.write",
+        "x-secrets-pick": "platform:secrets.pick"
+      }
+    },
+    "/v1/resource-classes": {
+      "get": {
+        "description": "As `listModels`, not paginated. An environment names one with `resourceClass` (`spec.resourceClassRef`), a hosted tool server too. `usedBy` holds such objects as `<Kind>/<name>`, and the agents whose config names it itself; `status.usedBy` holds every agent that gets the size.",
+        "operationId": "listResourceClasses",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "resourceClasses": [
+                    {
+                      "deleting": false,
+                      "managedBy": "dashboard",
+                      "name": "medium",
+                      "representation": {
+                        "form": {
+                          "name": "medium",
+                          "resources": {
+                            "limits": {
+                              "memory": "4Gi"
+                            },
+                            "requests": {
+                              "cpu": "500m",
+                              "memory": "1Gi"
+                            }
+                          }
+                        }
+                      },
+                      "status": {
+                        "conditions": [
+                          {
+                            "lastTransitionTime": "2026-11-14T10:00:00Z",
+                            "message": "the object is valid",
+                            "reason": "Valid",
+                            "status": "True",
+                            "type": "Accepted"
+                          }
+                        ],
+                        "observedGeneration": 1,
+                        "usedBy": ["coder"]
+                      },
+                      "title": null,
+                      "usedBy": ["AgentEnvironment/coder-pods"],
+                      "usedByCount": 1
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassList"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "resourceClasses": [
+                    {
+                      "deleting": false,
+                      "managedBy": "dashboard",
+                      "name": "medium",
+                      "representation": {
+                        "form": {
+                          "name": "medium",
+                          "resources": {
+                            "limits": {
+                              "memory": "4Gi"
+                            },
+                            "requests": {
+                              "cpu": "500m",
+                              "memory": "1Gi"
+                            }
+                          }
+                        }
+                      },
+                      "status": {
+                        "conditions": [
+                          {
+                            "lastTransitionTime": "2026-11-14T10:00:00Z",
+                            "message": "the object is valid",
+                            "reason": "Valid",
+                            "status": "True",
+                            "type": "Accepted"
+                          }
+                        ],
+                        "observedGeneration": 1,
+                        "usedBy": ["coder"]
+                      },
+                      "title": null,
+                      "usedBy": ["AgentEnvironment/coder-pods"],
+                      "usedByCount": 1
+                    }
+                  ]
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassList"
+                }
+              }
+            },
+            "description": "The resource classes."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "The resource classes",
+        "tags": ["platform"],
+        "x-permission": "platform:agents.read"
+      }
+    },
+    "/v1/resource-classes/{name}": {
+      "delete": {
+        "description": "As `deleteModel`: `If-Match` is required, and a 409 `referenced` while an environment, a hosted tool server or an agent names it.",
+        "operationId": "deleteResourceClass",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatchRequired"
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Gone."
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "Delete a resource class",
+        "tags": ["platform"],
+        "x-permission": "platform:resourceclasses.write"
+      },
+      "get": {
+        "description": "As `getModel`.",
+        "operationId": "getResourceClass",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "medium",
+                  "representation": {
+                    "form": {
+                      "name": "medium",
+                      "resources": {
+                        "limits": {
+                          "memory": "4Gi"
+                        },
+                        "requests": {
+                          "cpu": "500m",
+                          "memory": "1Gi"
+                        }
+                      }
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the object is valid",
+                        "reason": "Valid",
+                        "status": "True",
+                        "type": "Accepted"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["coder"]
+                  },
+                  "title": null,
+                  "usedBy": ["AgentEnvironment/coder-pods"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassDetail"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "medium",
+                  "representation": {
+                    "form": {
+                      "name": "medium",
+                      "resources": {
+                        "limits": {
+                          "memory": "4Gi"
+                        },
+                        "requests": {
+                          "cpu": "500m",
+                          "memory": "1Gi"
+                        }
+                      }
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the object is valid",
+                        "reason": "Valid",
+                        "status": "True",
+                        "type": "Accepted"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["coder"]
+                  },
+                  "title": null,
+                  "usedBy": ["AgentEnvironment/coder-pods"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassDetail"
+                }
+              }
+            },
+            "description": "The resource class.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "One resource class",
+        "tags": ["platform"],
+        "x-permission": "platform:agents.read"
+      },
+      "put": {
+        "description": "As `putModel`. The form holds no secret. A change that the operator would refuse for an agent that gets the size is a 409 `breaks-agents`.",
+        "operationId": "putResourceClass",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/name"
+          },
+          {
+            "$ref": "#/components/parameters/IfMatch"
+          },
+          {
+            "$ref": "#/components/parameters/IfNoneMatch"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/cbor": {
+              "example": {
+                "name": "medium",
+                "resources": {
+                  "limits": {
+                    "memory": "4Gi"
+                  },
+                  "requests": {
+                    "cpu": "500m",
+                    "memory": "1Gi"
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ResourceClassForm"
+              }
+            },
+            "application/json": {
+              "example": {
+                "name": "medium",
+                "resources": {
+                  "limits": {
+                    "memory": "4Gi"
+                  },
+                  "requests": {
+                    "cpu": "500m",
+                    "memory": "1Gi"
+                  }
+                }
+              },
+              "schema": {
+                "$ref": "#/components/schemas/ResourceClassForm"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "medium",
+                  "representation": {
+                    "form": {
+                      "name": "medium",
+                      "resources": {
+                        "limits": {
+                          "memory": "4Gi"
+                        },
+                        "requests": {
+                          "cpu": "500m",
+                          "memory": "1Gi"
+                        }
+                      }
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the object is valid",
+                        "reason": "Valid",
+                        "status": "True",
+                        "type": "Accepted"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["coder"]
+                  },
+                  "title": null,
+                  "usedBy": ["AgentEnvironment/coder-pods"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassDetail"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "medium",
+                  "representation": {
+                    "form": {
+                      "name": "medium",
+                      "resources": {
+                        "limits": {
+                          "memory": "4Gi"
+                        },
+                        "requests": {
+                          "cpu": "500m",
+                          "memory": "1Gi"
+                        }
+                      }
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the object is valid",
+                        "reason": "Valid",
+                        "status": "True",
+                        "type": "Accepted"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["coder"]
+                  },
+                  "title": null,
+                  "usedBy": ["AgentEnvironment/coder-pods"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassDetail"
+                }
+              }
+            },
+            "description": "Replaced.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              }
+            }
+          },
+          "201": {
+            "content": {
+              "application/cbor": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "medium",
+                  "representation": {
+                    "form": {
+                      "name": "medium",
+                      "resources": {
+                        "limits": {
+                          "memory": "4Gi"
+                        },
+                        "requests": {
+                          "cpu": "500m",
+                          "memory": "1Gi"
+                        }
+                      }
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the object is valid",
+                        "reason": "Valid",
+                        "status": "True",
+                        "type": "Accepted"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["coder"]
+                  },
+                  "title": null,
+                  "usedBy": ["AgentEnvironment/coder-pods"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassDetail"
+                }
+              },
+              "application/json": {
+                "example": {
+                  "deleting": false,
+                  "managedBy": "dashboard",
+                  "name": "medium",
+                  "representation": {
+                    "form": {
+                      "name": "medium",
+                      "resources": {
+                        "limits": {
+                          "memory": "4Gi"
+                        },
+                        "requests": {
+                          "cpu": "500m",
+                          "memory": "1Gi"
+                        }
+                      }
+                    }
+                  },
+                  "status": {
+                    "conditions": [
+                      {
+                        "lastTransitionTime": "2026-11-14T10:00:00Z",
+                        "message": "the object is valid",
+                        "reason": "Valid",
+                        "status": "True",
+                        "type": "Accepted"
+                      }
+                    ],
+                    "observedGeneration": 1,
+                    "usedBy": ["coder"]
+                  },
+                  "title": null,
+                  "usedBy": ["AgentEnvironment/coder-pods"],
+                  "usedByCount": 1
+                },
+                "schema": {
+                  "$ref": "#/components/schemas/ResourceClassDetail"
+                }
+              }
+            },
+            "description": "Created.",
+            "headers": {
+              "ETag": {
+                "$ref": "#/components/headers/ETag"
+              },
+              "Location": {
+                "$ref": "#/components/headers/Location"
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/Problem400"
+          },
+          "401": {
+            "$ref": "#/components/responses/Problem401"
+          },
+          "403": {
+            "$ref": "#/components/responses/Problem403"
+          },
+          "404": {
+            "$ref": "#/components/responses/Problem404"
+          },
+          "406": {
+            "$ref": "#/components/responses/Problem406"
+          },
+          "409": {
+            "$ref": "#/components/responses/Problem409"
+          },
+          "412": {
+            "$ref": "#/components/responses/Problem412"
+          },
+          "413": {
+            "$ref": "#/components/responses/Problem413"
+          },
+          "415": {
+            "$ref": "#/components/responses/Problem415"
+          },
+          "422": {
+            "$ref": "#/components/responses/Problem422"
+          },
+          "428": {
+            "$ref": "#/components/responses/Problem428"
+          },
+          "500": {
+            "$ref": "#/components/responses/Problem500"
+          },
+          "503": {
+            "$ref": "#/components/responses/Problem503"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          },
+          {
+            "dpop": []
+          }
+        ],
+        "summary": "Create or replace a resource class",
+        "tags": ["platform"],
+        "x-permission": "platform:resourceclasses.write"
+      }
     }
   },
   "components": {
@@ -4091,6 +5526,27 @@
           }
         },
         "x-problem-types": ["unavailable", "keys-unavailable"]
+      },
+      "Problem406": {
+        "content": {
+          "application/problem+json": {
+            "examples": {
+              "not-acceptable": {
+                "value": {
+                  "detail": "the answer is application/json or application/cbor",
+                  "status": 406,
+                  "title": "Not acceptable",
+                  "type": "urn:vymalo:agents:problem:not-acceptable"
+                }
+              }
+            },
+            "schema": {
+              "$ref": "#/components/schemas/Problem"
+            }
+          }
+        },
+        "description": "`Accept` lists media types and none is one the route can be asked in: `application/json`, `application/problem+json`, `application/*`, `*/*` or `application/cbor`, and `application/yaml` where the success is YAML. An entry with `q=0` does not count; no `Accept` is JSON. Answered before a token is asked for. The problem is always `application/problem+json`.",
+        "x-problem-types": ["not-acceptable"]
       }
     },
     "schemas": {
@@ -4823,6 +6279,7 @@
             "type": "string"
           },
           "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -4857,12 +6314,14 @@
             "type": ["string", "null"]
           },
           "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
             "minimum": 0,
             "type": "integer"
           }
@@ -4882,6 +6341,7 @@
         "additionalProperties": false,
         "properties": {
           "audienceTokens": {
+            "description": "Each name once, and not the name of a volume.",
             "items": {
               "properties": {
                 "audience": {
@@ -4912,6 +6372,7 @@
           },
           "cache": {
             "additionalProperties": false,
+            "description": "A `ReadWriteMany` claim the agent mounts as a cache; the operator makes nothing.",
             "properties": {
               "existingClaim": {
                 "minLength": 1,
@@ -4923,6 +6384,7 @@
           },
           "image": {
             "additionalProperties": false,
+            "description": "The agent image (`spec.image`). Absent: the operator's default.",
             "properties": {
               "ref": {
                 "minLength": 1,
@@ -4933,17 +6395,29 @@
             "type": ["object", "null"]
           },
           "name": {
+            "description": "Fixed after the create.",
             "pattern": "^[a-z][a-z0-9-]{0,62}$",
             "type": "string"
           },
+          "resourceClass": {
+            "description": "The ResourceClass that gives the size and the sandbox (`spec.resourceClassRef.name`). Exclusive with `resources` and `runtimeClassName`.",
+            "type": ["string", "null"]
+          },
           "resources": {
+            "description": "Kubernetes `ResourceRequirements` of the agent container: `requests` and `limits` of quantities.",
             "type": ["object", "null"]
+          },
+          "runtimeClassName": {
+            "description": "The RuntimeClass of the pods. The deployment must allow it. Absent: the deployment's own.",
+            "maxLength": 253,
+            "type": ["string", "null"]
           },
           "terminationGracePeriodSeconds": {
             "minimum": 0,
             "type": ["integer", "null"]
           },
           "volumes": {
+            "description": "Each name once.",
             "items": {
               "properties": {
                 "mountPath": {
@@ -4960,6 +6434,7 @@
                   "type": "string"
                 },
                 "source": {
+                  "description": "`persistent: { size }` or `emptyDir`.",
                   "type": "object"
                 }
               },
@@ -5142,6 +6617,7 @@
             "type": "string"
           },
           "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -5176,12 +6652,14 @@
             "type": ["string", "null"]
           },
           "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
             "minimum": 0,
             "type": "integer"
           }
@@ -5354,6 +6832,7 @@
             "type": "string"
           },
           "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -5388,12 +6867,14 @@
             "type": ["string", "null"]
           },
           "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
             "minimum": 0,
             "type": "integer"
           }
@@ -5489,33 +6970,41 @@
             }
           }
         ],
+        "description": "An error, as RFC 9457 problem details (media type application/problem+json). `type` is a URN, not an address to fetch. No problem holds a token, a secret value or a quotation of the body.",
         "properties": {
           "agentCount": {
+            "description": "409 referenced and breaks-agents: how many agents name the object. 409 owner-limit: how many agents the owner has.",
             "minimum": 0,
             "type": "integer"
           },
           "agents": {
+            "description": "The same, only for a caller that holds platform:agents.read: the agents that name the object, in byte order, and the shared objects that do, as `<Kind>/<name>`.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "detail": {
+            "description": "The sentence for this occurrence.",
             "type": "string"
           },
           "errors": {
+            "description": "422 validation: every mistake with its form field. 409 breaks-agents: for a caller that holds platform:agents.read.",
             "items": {
               "$ref": "#/components/schemas/FormError"
             },
             "type": "array"
           },
           "limit": {
+            "description": "413 payload-too-large: the most a body may hold, in bytes. 409 owner-limit: the most agents the owner may have.",
             "type": "integer"
           },
           "permission": {
+            "description": "403 forbidden: the one permission the request lacked.",
             "type": "string"
           },
           "reasons": {
+            "description": "409 yaml-only: what a form cannot say.",
             "items": {
               "$ref": "#/components/schemas/Unrepresentable"
             },
@@ -5539,6 +7028,7 @@
               "urn:vymalo:agents:problem:not-found",
               "urn:vymalo:agents:problem:no-such-route",
               "urn:vymalo:agents:problem:method-not-allowed",
+              "urn:vymalo:agents:problem:not-acceptable",
               "urn:vymalo:agents:problem:already-exists",
               "urn:vymalo:agents:problem:owner-limit",
               "urn:vymalo:agents:problem:managed-by-gitops",
@@ -5667,6 +7157,7 @@
             "type": "string"
           },
           "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -5701,12 +7192,14 @@
             "type": ["string", "null"]
           },
           "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
             "minimum": 0,
             "type": "integer"
           }
@@ -5777,6 +7270,7 @@
             "type": "string"
           },
           "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -5811,12 +7305,14 @@
             "type": ["string", "null"]
           },
           "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
             "minimum": 0,
             "type": "integer"
           }
@@ -5988,8 +7484,10 @@
       },
       "SharedStatus": {
         "additionalProperties": false,
+        "description": "What the operator observed of a model or a tool server (§60a, K2). Never a secret, a header value or a URL's credentials.",
         "properties": {
           "conditions": {
+            "description": "Accepted, InUse and AgentsReady; on a ToolProvider the deployment probes, also Reachable (K3b). On a HostedToolServer: Accepted and Ready.",
             "items": {
               "$ref": "#/components/schemas/Condition"
             },
@@ -6000,17 +7498,21 @@
           },
           "probe": {
             "additionalProperties": false,
+            "description": "The MCP server's tools, on a ToolProvider the deployment probes (K3b, AD-053): at most 64 names, sorted, and a count of the rest. Absent when probing is off or the object was not probed; the reachability is the Reachable condition.",
             "properties": {
               "incomplete": {
+                "description": "The server still named a nextCursor after five pages: the count is a lower bound. Absent when false.",
                 "type": "boolean"
               },
               "tools": {
+                "description": "At most 64 names, sorted.",
                 "items": {
                   "type": "string"
                 },
                 "type": "array"
               },
               "toolsMore": {
+                "description": "How many more there are; absent when there are none.",
                 "minimum": 1,
                 "type": "integer"
               }
@@ -6019,12 +7521,14 @@
             "type": "object"
           },
           "usedBy": {
+            "description": "At most 64 names, sorted. Emptied for a caller without platform:agents.read.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByMore": {
+            "description": "How many more there are; absent when there are none.",
             "minimum": 1,
             "type": "integer"
           }
@@ -6045,6 +7549,7 @@
             "type": "string"
           },
           "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -6079,12 +7584,14 @@
             "type": ["string", "null"]
           },
           "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
             "minimum": 0,
             "type": "integer"
           }
@@ -6104,24 +7611,48 @@
         "additionalProperties": false,
         "properties": {
           "files": {
+            "description": "Share the images, audio clips and blobs its tools return with the person as files of the run, instead of describing them to the model.",
             "type": "boolean"
           },
           "headers": {
             "additionalProperties": {
               "$ref": "#/components/schemas/HeaderForm"
             },
+            "description": "Request headers by header name (an HTTP token), at most 32.",
             "maxProperties": 32,
             "propertyNames": {
               "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]+$"
             },
             "type": "object"
           },
+          "hostedServer": {
+            "description": "The HostedToolServer behind it (`spec.mcp.serverRef`), which the operator runs. Its address is a plain `http` one inside the cluster, so an agent that uses it needs `allowInsecureHttp`. Exactly one of `url` and `hostedServer`.",
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/HostedServerForm"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "name": {
+            "description": "The prefix of its tools; fixed after the create.",
             "pattern": "^[a-z][a-z0-9-]{0,30}$",
             "type": "string"
           },
           "optional": {
             "type": "boolean"
+          },
+          "requireApproval": {
+            "description": "The tools that wait for the person's yes before each call: a tool's name, or its start and a `*` (`*` for every tool). An agent can add to it and not take from it. The coder refuses a server that has any.",
+            "items": {
+              "maxLength": 64,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 32,
+            "type": "array"
           },
           "title": {
             "maxLength": 128,
@@ -6136,9 +7667,11 @@
             "type": "array"
           },
           "url": {
+            "description": "Exactly one of `url` and `hostedServer`.",
             "type": "string"
           },
           "when": {
+            "description": "Load the server on demand (adam-rs ADR 0066): its tools are offered only to a run whose task mentions a keyword, and the model loads them otherwise. The name is then the tools' group name: lower-case letters and digits with single `_`, at most 40 characters (422 on `name` otherwise). null: loaded for every run.",
             "oneOf": [
               {
                 "$ref": "#/components/schemas/WhenForm"
@@ -6149,7 +7682,7 @@
             ]
           }
         },
-        "required": ["name", "title", "url"],
+        "required": ["name", "title"],
         "type": "object"
       },
       "ToolServerList": {
@@ -6178,6 +7711,7 @@
             "type": "string"
           },
           "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
             "oneOf": [
               {
                 "additionalProperties": false,
@@ -6212,12 +7746,14 @@
             "type": ["string", "null"]
           },
           "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
             "items": {
               "type": "string"
             },
             "type": "array"
           },
           "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
             "minimum": 0,
             "type": "integer"
           }
@@ -6328,7 +7864,9 @@
               "SecurityProfile",
               "ToolUniverse",
               "AccessPolicy",
-              "AgentRoute"
+              "AgentRoute",
+              "ResourceClass",
+              "HostedToolServer"
             ],
             "type": "string"
           },
@@ -6587,6 +8125,321 @@
           "security",
           "store"
         ],
+        "type": "object"
+      },
+      "HostedToolServerList": {
+        "additionalProperties": false,
+        "properties": {
+          "hostedToolServers": {
+            "items": {
+              "$ref": "#/components/schemas/HostedToolServerDetail"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["hostedToolServers"],
+        "type": "object"
+      },
+      "HostedToolServerDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "deleting": {
+            "type": "boolean"
+          },
+          "managedBy": {
+            "$ref": "#/components/schemas/Owner"
+          },
+          "name": {
+            "type": "string"
+          },
+          "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "form": {
+                    "$ref": "#/components/schemas/HostedToolServerForm"
+                  }
+                },
+                "required": ["form"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "yamlOnly": {
+                    "items": {
+                      "$ref": "#/components/schemas/Unrepresentable"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": ["yamlOnly"],
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/SharedStatus"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleting",
+          "managedBy",
+          "name",
+          "representation",
+          "title",
+          "usedBy",
+          "usedByCount"
+        ],
+        "type": "object"
+      },
+      "ResourceClassForm": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "Fixed after the create.",
+            "pattern": "^[a-z][a-z0-9-]{0,62}$",
+            "type": "string"
+          },
+          "resources": {
+            "description": "Kubernetes `ResourceRequirements`: `requests` and `limits` of quantities.",
+            "type": "object"
+          },
+          "runtimeClassName": {
+            "description": "The RuntimeClass of the pods, such as a gVisor one. The deployment must allow it. Absent: the deployment's own.",
+            "maxLength": 253,
+            "type": ["string", "null"]
+          }
+        },
+        "required": ["name", "resources"],
+        "type": "object"
+      },
+      "ResourceClassList": {
+        "additionalProperties": false,
+        "properties": {
+          "resourceClasses": {
+            "items": {
+              "$ref": "#/components/schemas/ResourceClassDetail"
+            },
+            "type": "array"
+          }
+        },
+        "required": ["resourceClasses"],
+        "type": "object"
+      },
+      "ResourceClassDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "deleting": {
+            "type": "boolean"
+          },
+          "managedBy": {
+            "$ref": "#/components/schemas/Owner"
+          },
+          "name": {
+            "type": "string"
+          },
+          "representation": {
+            "description": "A form, or the reasons there is none: an object with fields no form says is edited as YAML and a save from a form would lose them.",
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "form": {
+                    "$ref": "#/components/schemas/ResourceClassForm"
+                  }
+                },
+                "required": ["form"],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "yamlOnly": {
+                    "items": {
+                      "$ref": "#/components/schemas/Unrepresentable"
+                    },
+                    "minItems": 1,
+                    "type": "array"
+                  }
+                },
+                "required": ["yamlOnly"],
+                "type": "object"
+              }
+            ]
+          },
+          "status": {
+            "$ref": "#/components/schemas/SharedStatus"
+          },
+          "title": {
+            "type": ["string", "null"]
+          },
+          "usedBy": {
+            "description": "The agents that name it, in byte order, GitOps's included; another shared object that names it is there as `<Kind>/<name>`. Empty in the answer to a write by a caller who holds the write permission and not platform:agents.read (a read needs it): the count is in usedByCount.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "usedByCount": {
+            "description": "How many name it (the length of `usedBy` for a caller that may see it): what a caller without platform:agents.read is told instead of their names.",
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "deleting",
+          "managedBy",
+          "name",
+          "representation",
+          "title",
+          "usedBy",
+          "usedByCount"
+        ],
+        "type": "object"
+      },
+      "HostedServerForm": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The HostedToolServer of the namespace.",
+            "maxLength": 50,
+            "minLength": 1,
+            "type": "string"
+          },
+          "path": {
+            "description": "The path it answers MCP at. Absent: `/mcp`.",
+            "maxLength": 256,
+            "pattern": "^/[A-Za-z0-9/._~-]*$",
+            "type": "string"
+          }
+        },
+        "required": ["name"],
+        "type": "object"
+      },
+      "HostedToolServerForm": {
+        "additionalProperties": false,
+        "properties": {
+          "args": {
+            "description": "The arguments of the image's entrypoint.",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 64,
+            "type": "array"
+          },
+          "egress": {
+            "description": "Where the server may connect to. Empty: nowhere.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "cidr": {
+                  "description": "An IPv4 range, such as `203.0.113.0/24`. `0.0.0.0/0` is the internet and not the cluster.",
+                  "maxLength": 18,
+                  "type": "string"
+                },
+                "ports": {
+                  "items": {
+                    "maximum": 65535,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "maxItems": 8,
+                  "minItems": 1,
+                  "type": "array"
+                }
+              },
+              "required": ["cidr", "ports"],
+              "type": "object"
+            },
+            "maxItems": 16,
+            "type": "array"
+          },
+          "env": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "Plain variables. Never a secret: `secretEnv` is for those.",
+            "maxProperties": 64,
+            "propertyNames": {
+              "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+            },
+            "type": "object"
+          },
+          "image": {
+            "description": "The image with its digest. The deployment must allow the repository, or the object is `Accepted=False` (`ImageNotAllowed`).",
+            "maxLength": 512,
+            "pattern": "^[^@\\s]+@sha256:[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "name": {
+            "description": "Fixed after the create.",
+            "pattern": "^[a-z]([a-z0-9-]{0,48}[a-z0-9])?$",
+            "type": "string"
+          },
+          "port": {
+            "description": "The port the server listens on.",
+            "maximum": 65535,
+            "minimum": 1024,
+            "type": "integer"
+          },
+          "replicas": {
+            "description": "How many pods. Two or more only for a server that keeps nothing in memory between calls. Absent: 1.",
+            "maximum": 5,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "resourceClass": {
+            "description": "The ResourceClass that gives the size and the sandbox. It must exist and give a memory limit.",
+            "type": ["string", "null"]
+          },
+          "resources": {
+            "description": "Kubernetes `ResourceRequirements`, with `limits.memory`. Exactly one of `resources` and `resourceClass`.",
+            "type": ["object", "null"]
+          },
+          "secretEnv": {
+            "description": "Variables from a Secret key. A name is in one of `env` and `secretEnv`, once.",
+            "items": {
+              "$ref": "#/components/schemas/SecretEnvForm"
+            },
+            "maxItems": 32,
+            "type": "array"
+          }
+        },
+        "required": ["image", "name", "port"],
+        "type": "object"
+      },
+      "SecretEnvForm": {
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "description": "The variable.",
+            "pattern": "^[A-Za-z_][A-Za-z0-9_]*$",
+            "type": "string"
+          },
+          "secret": {
+            "$ref": "#/components/schemas/SecretPick"
+          }
+        },
+        "required": ["name", "secret"],
         "type": "object"
       }
     }

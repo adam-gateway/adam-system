@@ -63,10 +63,11 @@ export const WRITABLE: Record<string, Writable> = {
   },
   "tool-servers": {
     permission: "platform:toolproviders.write",
-    members: ["url", "headers", "tools", "optional", "when", "files"],
+    members: ["url", "hostedServer", "headers", "tools", "optional", "when", "files"],
     picks: (form) => headersOf(form).map(([, header]) => header.secret),
     check: (form, add, pick) => {
-      checkUrl(add, "url", form.url);
+      if (!form.hostedServer) checkUrl(add, "url", form.url);
+      else if (form.url) add("hostedServer", "is exclusive with `url`: set one");
       for (const [name, { prefix, secret }] of headersOf(form)) {
         pick(`headers[${name}].secret`, secret);
         if (prefix && !/^[A-Za-z][A-Za-z0-9-]{0,31} $/.test(prefix)) {
@@ -85,6 +86,8 @@ export const WRITABLE: Record<string, Writable> = {
     members: [
       "image",
       "resources",
+      "resourceClass",
+      "runtimeClassName",
       "cache",
       "volumes",
       "terminationGracePeriodSeconds",
@@ -92,6 +95,9 @@ export const WRITABLE: Record<string, Writable> = {
     ],
     picks: () => [],
     check: (form, add) => {
+      if (form.resourceClass && (form.resources || form.runtimeClassName)) {
+        add("resourceClass", "is exclusive with a size of its own");
+      }
       const image = (form.image as { ref?: string } | undefined)?.ref;
       if (image !== undefined && !/^\S+$/.test(image)) add("image.ref", "no space, and not empty");
       for (const volume of (form.volumes ?? []) as { name: string; mountPath: string }[]) {
@@ -198,6 +204,53 @@ export const WRITABLE: Record<string, Writable> = {
         "is a lowercase DNS name of two or more labels",
         /^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]*[a-z0-9])?$/,
       );
+    },
+  },
+  "resource-classes": {
+    permission: "platform:resourceclasses.write",
+    untitled: true,
+    members: ["resources", "runtimeClassName"],
+    picks: () => [],
+    check: (form, add) => {
+      type Amounts = Record<string, Record<string, string>>;
+      for (const [side, amounts] of Object.entries(form.resources as Amounts)) {
+        for (const [what, amount] of Object.entries(amounts)) {
+          if (!/^\d+(\.\d+)?(m|[KMGT]i?)?$/.test(amount)) {
+            add(`resources.${side}.${what}`, "is no quantity");
+          }
+        }
+      }
+    },
+  },
+  "hosted-tool-servers": {
+    permission: "platform:hostedtoolservers.write",
+    untitled: true,
+    members: [
+      "image",
+      "port",
+      "args",
+      "env",
+      "secretEnv",
+      "resources",
+      "resourceClass",
+      "replicas",
+      "egress",
+    ],
+    picks: (form) => ((form.secretEnv ?? []) as { secret: Pick }[]).map((v) => v.secret),
+    check: (form, add, pick) => {
+      if (!/^[^@\s]+@sha256:[0-9a-f]{64}$/.test(String(form.image))) {
+        add("image", "is a repository and its digest");
+      }
+      if (Number(form.port) < 1024) add("port", "is 1024 to 65535");
+      ((form.secretEnv ?? []) as { secret: Pick }[]).forEach((v, i) => {
+        pick(`secretEnv[${i}].secret`, v.secret);
+      });
+      ((form.egress ?? []) as { ports: number[] }[]).forEach(({ ports }, i) => {
+        if (ports.length < 1 || ports.includes(0)) add(`egress[${i}].ports`, "is 1 to 8 ports");
+      });
+      if (!form.resources && !form.resourceClass) {
+        add("resources", "set a size, or name a ResourceClass");
+      }
     },
   },
 };

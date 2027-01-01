@@ -1,7 +1,8 @@
 import { audienceOf } from "./agents";
+import { egressLines, readHosted, writeHosted } from "./hosted";
 
 /*
- * The seven kinds agents share, each as the little that differs between them: where the Platform API lists it and
+ * The kinds agents share, each as the little that differs between them: where the Platform API lists it and
  * which parts of its form the screens draw. A part that is not named here is never drawn, and a secret is only
  * ever the name of its Secret and key, which is all the API gives.
  */
@@ -18,15 +19,41 @@ export type SharedKind = {
   one: string;
   /** Whether agents name it: a route is named by none. */
   usedByAgents: boolean;
+  /** Other shared objects name it too, so what uses it is not said to be agents. */
+  usedByObjects?: true;
   /** What tells two apart in the list. */
   summary: (form: Form) => Field[];
   /** The whole of what the form says. */
   fields: (form: Form) => Field[];
   /** How it is changed. A kind without it is read only. */
-  edit?: { permission: string; fields: readonly EditField[]; empty: Form; intro?: string };
+  edit?: {
+    permission: string;
+    fields: readonly EditField[];
+    /** A new one, as the page holds it. */
+    empty: Form;
+    intro?: string;
+    /** The API's form as the page holds it, and back. Absent: the same. */
+    read?: (form: Form) => Form;
+    write?: (draft: Form) => Form;
+  };
 };
 
 export type Form = Record<string, unknown>;
+
+/** Where the page of a shared object that names another one is, by the kind `usedBy` says it with. */
+const USER_SLUGS: Readonly<Record<string, string>> = {
+  AgentEnvironment: "environments",
+  HostedToolServer: "hosted-tool-servers",
+  ToolProvider: "tool-servers",
+};
+
+/** The page of one entry of `usedBy`: an agent by its name, or a shared object as `<Kind>/<name>`. */
+export function userHref(entry: string): string | undefined {
+  const [kind = "", name] = entry.split("/");
+  if (name === undefined) return `/admin/agent?name=${encodeURIComponent(entry)}`;
+  const slug = Object.hasOwn(USER_SLUGS, kind) ? USER_SLUGS[kind] : undefined;
+  return slug && `/admin/${slug}?name=${encodeURIComponent(name)}`;
+}
 
 /**
  * One member of a form that the edit page draws. The others are sent back as they were read.
@@ -163,6 +190,18 @@ const quantities = (v: unknown) =>
     .map(([name, amount]) => `${name} ${text(amount) ?? ""}`.trim())
     .join(", ");
 
+const sizeLines = (resources: unknown) =>
+  entries(resources).map(([name, amounts]) => `${name}: ${quantities(amounts)}`);
+
+const SIZE_ITEMS: readonly EditField[] = [
+  { key: "requests.cpu", label: "CPU request", type: "text" },
+  { key: "requests.memory", label: "Memory request", type: "text" },
+  { key: "limits.cpu", label: "CPU limit", type: "text" },
+  { key: "limits.memory", label: "Memory limit", type: "text" },
+];
+
+const hostedName = (form: Form) => text(record(form.hostedServer).name);
+
 const keywords = (when: unknown) => strings(record(when).keywords);
 
 export const SHARED_KINDS: readonly SharedKind[] = [
@@ -216,9 +255,30 @@ export const SHARED_KINDS: readonly SharedKind[] = [
         optional: true,
         files: false,
       },
+      read: (form) => ({ url: "", ...form }),
+      write: (draft) => {
+        const { hostedServer, url, ...rest } = draft;
+        const { name, path } = record(hostedServer);
+        const hosted = text(name) ? { name, ...(text(path) ? { path } : {}) } : undefined;
+        return {
+          ...rest,
+          ...(hosted ? { hostedServer: hosted } : {}),
+          ...(hosted && !url ? {} : { url }),
+        };
+      },
       fields: [
         { key: "title", label: "Title", type: "text", required: true },
-        { key: "url", label: "URL", type: "url", required: true },
+        { key: "url", label: "URL", type: "url", hint: "Give this or a hosted server." },
+        {
+          key: "hostedServer",
+          label: "Hosted server",
+          type: "group",
+          hint: "A hosted tool server by name, in place of a URL. Its address is plain http:// inside the cluster, so an agent that uses it must allow plain http:// addresses.",
+          items: [
+            { key: "name", label: "Server name", type: "text" },
+            { key: "path", label: "Path", type: "text", hint: "None: /mcp." },
+          ],
+        },
         { key: "headers", label: "Headers", type: "headers" },
         {
           key: "tools",
@@ -237,10 +297,13 @@ export const SHARED_KINDS: readonly SharedKind[] = [
         { key: "files", label: "Share the files its tools return with the person", type: "flag" },
       ],
     },
-    summary: (form) => set([field("URL", safeUrl(form.url))]),
+    summary: (form) =>
+      set([field("URL", safeUrl(form.url)), field("Hosted server", hostedName(form))]),
     fields: (form) =>
       set([
         field("URL", safeUrl(form.url)),
+        field("Hosted server", hostedName(form)),
+        field("Path", text(record(form.hostedServer).path)),
         // the header's name and where its value comes from; never a value
         list(
           "Headers",
@@ -269,12 +332,19 @@ export const SHARED_KINDS: readonly SharedKind[] = [
           key: "resources",
           label: "Resources",
           type: "group",
-          items: [
-            { key: "requests.cpu", label: "CPU request", type: "text" },
-            { key: "requests.memory", label: "Memory request", type: "text" },
-            { key: "limits.cpu", label: "CPU limit", type: "text" },
-            { key: "limits.memory", label: "Memory limit", type: "text" },
-          ],
+          items: SIZE_ITEMS,
+        },
+        {
+          key: "resourceClass",
+          label: "Resource class",
+          type: "text",
+          hint: "By name, in place of Resources and Runtime class.",
+        },
+        {
+          key: "runtimeClassName",
+          label: "Runtime class",
+          type: "text",
+          hint: "The sandbox of the pods. The deployment must allow it. None: the deployment's own.",
         },
         { key: "cache", label: "Cache claim", type: "text", wrap: "existingClaim" },
         {
@@ -327,10 +397,9 @@ export const SHARED_KINDS: readonly SharedKind[] = [
     fields: (form) =>
       set([
         field("Image", safeImage(record(form.image).ref)),
-        list(
-          "Resources",
-          entries(form.resources).map(([name, amounts]) => `${name}: ${quantities(amounts)}`),
-        ),
+        list("Resources", sizeLines(form.resources)),
+        field("Resource class", text(form.resourceClass)),
+        field("Runtime class", text(form.runtimeClassName)),
         list(
           "Volumes",
           items(form.volumes).map((v) => {
@@ -588,6 +657,123 @@ export const SHARED_KINDS: readonly SharedKind[] = [
         list("Hostnames", strings(form.hostnames)),
         yesNo("Public", form.public ?? false),
         field("TLS Secret", text(form.tlsSecret)),
+      ]),
+  },
+  {
+    slug: "resource-classes",
+    member: "resourceClasses",
+    label: "Resource classes",
+    one: "resource class",
+    usedByAgents: true,
+    usedByObjects: true,
+    edit: {
+      permission: "platform:resourceclasses.write",
+      empty: { name: "", resources: {} },
+      intro: "A change reaches every agent and hosted tool server that takes its size from this.",
+      // emptied, the size is still a member the API needs
+      write: (draft) => ({ ...draft, resources: draft.resources ?? {} }),
+      fields: [
+        {
+          key: "resources",
+          label: "Resources",
+          type: "group",
+          hint: "Amounts such as 500m or 2Gi.",
+          items: SIZE_ITEMS,
+        },
+        {
+          key: "runtimeClassName",
+          label: "Runtime class",
+          type: "text",
+          hint: "The sandbox of the pods. The deployment must allow it. None: the deployment's own.",
+        },
+      ],
+    },
+    summary: (form) => set([list("Resources", sizeLines(form.resources))]),
+    fields: (form) =>
+      set([
+        list("Resources", sizeLines(form.resources)),
+        field("Runtime class", text(form.runtimeClassName)),
+      ]),
+  },
+  {
+    slug: "hosted-tool-servers",
+    member: "hostedToolServers",
+    label: "Hosted tool servers",
+    one: "hosted tool server",
+    usedByAgents: true,
+    usedByObjects: true,
+    edit: {
+      permission: "platform:hostedtoolservers.write",
+      empty: { name: "", image: "", port: 8080, replicas: 1 },
+      intro:
+        "The platform runs this image in the cluster, if the deployment allows hosted tool servers and this image. Agents reach it through a tool server that names it.",
+      read: readHosted,
+      write: writeHosted,
+      fields: [
+        {
+          key: "image",
+          label: "Image",
+          type: "image",
+          required: true,
+          hint: "With its digest: registry/repository@sha256:…",
+        },
+        {
+          key: "port",
+          label: "Port",
+          type: "number",
+          required: true,
+          hint: "Where it answers MCP over HTTP, 1024 to 65535.",
+        },
+        {
+          key: "args",
+          label: "Arguments",
+          type: "lines",
+          hint: "One on each line. Never a secret: use a variable from a Secret.",
+        },
+        {
+          key: "resources",
+          label: "Resources",
+          type: "group",
+          hint: "A memory limit is needed. Give these or a resource class.",
+          items: SIZE_ITEMS,
+        },
+        {
+          key: "resourceClass",
+          label: "Resource class",
+          type: "text",
+          hint: "By name, in place of Resources.",
+        },
+        { key: "replicas", label: "Replicas", type: "number", required: true, hint: "1 to 5." },
+        {
+          key: "egress",
+          label: "May connect to",
+          type: "lines",
+          hint: "One range on each line, then its ports: 203.0.113.0/24 443. None: nowhere.",
+        },
+      ],
+    },
+    summary: (form) =>
+      set([
+        field("Image", safeImage(form.image)),
+        field("Resource class", text(form.resourceClass)),
+      ]),
+    fields: (form) =>
+      set([
+        field("Image", safeImage(form.image)),
+        field("Port", text(form.port)),
+        list("Resources", sizeLines(form.resources)),
+        field("Resource class", text(form.resourceClass)),
+        field("Replicas", text(form.replicas)),
+        // what an argument or a plain variable says may be a credential: only that it is there is said
+        field("Arguments", items(form.args).length ? `${items(form.args).length} set` : undefined),
+        list("Variables", [
+          ...Object.keys(record(form.env)),
+          ...items(form.secretEnv).map((v) => {
+            const { name, secret } = record(v);
+            return `${text(name)}: ${secretName(secret) ?? "set elsewhere"}`;
+          }),
+        ]),
+        list("May connect to", egressLines(form.egress)),
       ]),
   },
 ];

@@ -203,6 +203,8 @@ export const isScheme = (prefix: unknown): boolean =>
 
 /** Whether the form names a Secret: the API then asks for `platform:secrets.pick` to save it, unchanged or not. */
 export const namesSecret = (fields: readonly EditField[], form: Form): boolean =>
+  // a hosted tool server's variables
+  rowsOf(form.secretEnv).length > 0 ||
   fields.some((f) => {
     if (f.type === "secret") return form[f.key] !== undefined && form[f.key] !== null;
     if (f.type === "headers") return headersOf(form[f.key]).length > 0;

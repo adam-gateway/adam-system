@@ -13,7 +13,11 @@ import { PlatformProblem } from "./platform-problem";
 export const noObjectsLine = (kind: SharedKind) => `There are no ${kind.label.toLowerCase()} yet.`;
 export const YAML_ONLY_ROW = "YAML only: no form says this object.";
 
-const usedBy = (n: number) => (n === 1 ? "1 agent" : `${n} agents`);
+/** How many use it: agents, or for what other shared objects name too, objects. */
+export const usersWords = (kind: SharedKind, n: number) => {
+  const one = kind.usedByObjects ? "object" : "agent";
+  return n === 1 ? `1 ${one}` : `${n} ${one}s`;
+};
 
 function Row({ kind, object }: { kind: SharedKind; object: SharedObject }) {
   const title = object.title || object.name;
@@ -24,7 +28,9 @@ function Row({ kind, object }: { kind: SharedKind; object: SharedObject }) {
       term: "Managed by",
       values: [object.managedBy === "gitops" ? "GitOps (read only)" : "Dashboard"],
     },
-    ...(kind.usedByAgents ? [{ term: "Used by", values: [usedBy(object.usedByCount)] }] : []),
+    ...(kind.usedByAgents
+      ? [{ term: "Used by", values: [usersWords(kind, object.usedByCount)] }]
+      : []),
   ];
   return (
     <li className="flex flex-col gap-2 px-4 py-3">

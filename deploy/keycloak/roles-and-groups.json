@@ -23,7 +23,9 @@
                 "platform:securityprofiles.write",
                 "platform:tooluniverses.write",
                 "platform:policies.write",
-                "platform:routes.write"
+                "platform:routes.write",
+                "platform:resourceclasses.write",
+                "platform:hostedtoolservers.write"
               ]
             }
           }
@@ -75,6 +77,14 @@
         {
           "name": "platform:routes.write",
           "description": "Platform permission: create, change and delete agent routes."
+        },
+        {
+          "name": "platform:resourceclasses.write",
+          "description": "Platform permission: create, change and delete resource classes."
+        },
+        {
+          "name": "platform:hostedtoolservers.write",
+          "description": "Platform permission: create, change and delete hosted tool servers, each an image the platform runs."
         },
         {
           "name": "platform-viewer",
