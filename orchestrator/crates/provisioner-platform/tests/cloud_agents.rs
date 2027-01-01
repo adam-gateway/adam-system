@@ -1210,6 +1210,34 @@ async fn the_persons_github_setting_replaces_the_deployments_and_gives_nothing_t
 }
 
 #[tokio::test]
+async fn in_an_account_of_several_members_everyone_an_agent_is_shared_with_uses_its_github() {
+    let team = orch_core::AccountMember::new("team-1", &orch_core::UserId::new("ada-sub"))
+        .unwrap()
+        .owner();
+    let team = orch_core::AccountId::of_user(&team).unwrap();
+    for (account, access, callers) in [
+        (&team, Some("write"), Some("everyone")),
+        (&team, None, None),
+        (&account(1), Some("write"), None),
+    ] {
+        let (url, platform) = serve();
+        let mut deployment =
+            json!({"agent": {"kind": "folder", "files": {}}, "idleTimeout": "10m"});
+        if let Some(access) = access {
+            deployment["agent"]["githubAccess"] = json!(access);
+        }
+        let config = config(&url).with_cloud_agent_form(CloudAgentKind::Folder, deployment);
+        let p = PlatformProvisioner::new(config).unwrap();
+        p.create(&owner(1), account, &id(1, "aaaaaa"), &form("Helper"), None)
+            .await
+            .unwrap();
+        let agent = platform.bodies.with(|b| b[0]["agent"].clone());
+        let sent = agent.get("githubCallers").and_then(|v| v.as_str());
+        assert_eq!(sent, callers, "{access:?}");
+    }
+}
+
+#[tokio::test]
 async fn how_long_a_coder_keeps_a_chats_files_is_the_persons_word_where_the_deployment_keeps_them()
 {
     let keeps = |days: Option<&str>| {

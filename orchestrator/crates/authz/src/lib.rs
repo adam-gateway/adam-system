@@ -757,6 +757,15 @@ impl<'p> Access<'p> {
         })
     }
 
+    /// Whether the person may connect an external account to an agent of theirs: the permission `account.link`, which counts
+    /// here for a person who acts for an account of several members too. That link is the agent's and enters the account with it;
+    /// the person's own link still does not ([`has`](Self::has)).
+    pub fn may_link_an_agent(&self) -> bool {
+        let link = Permission::AccountLink;
+        self.cap.as_ref().is_none_or(|cap| cap.contains(&link))
+            && self.roles.iter().any(|(_, grant)| grant.holds(link))
+    }
+
     /// Whether any role holds `permission`, over anything.
     pub fn has(&self, permission: Permission) -> bool {
         self.roles.iter().any(|(_, g)| self.holds(g, permission))

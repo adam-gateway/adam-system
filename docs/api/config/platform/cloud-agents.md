@@ -18,8 +18,8 @@ A person's own cloud agents ([ADR 0131](../../../architecture/09-architecture-de
 
 - The person sets `off`, `read`, `ask` or `write` for each agent (`CloudAgentForm.github`). A coder takes `off` and `write` alone. The offer names the levels of each kind.
 - No level merges, deletes or changes the settings of a repository in an agent that only chats.
-- Only messages of the person who made the agent use its GitHub.
-- `githubAccess` needs a platform and an agent image that know it. An older image stops at start.
+- Only messages of the person who made the agent use its GitHub. In an account of several members, everyone the agent is shared with uses it, through a GitHub App of the agent's own: a person's own App never enters such an account.
+- `githubAccess` needs a platform and an agent image that know it, and an agent in an account of several members a platform that knows `githubCallers` (an older one refuses its form). An older image stops at start.
 - With `updateExisting` the agents made before get it too.
 - **Before a release without the field `github`**, remove the key from the stored forms: that release can't read them.
 

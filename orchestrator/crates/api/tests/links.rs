@@ -205,6 +205,14 @@ async fn start(linking: bool) -> Api {
     // An agent is made for an opaque account, so its creators here are no e-mail addresses.
     auth.allow("ada", principal("ada-sub", &["user", "linker"]));
     auth.allow("ben", principal("ben-sub", &["user"]));
+    // The same two people, each acting for their team.
+    for (token, person, roles) in [
+        ("ada in a team", "ada-sub", &["user", "linker"][..]),
+        ("ben in a team", "ben-sub", &["user"]),
+    ] {
+        let member = orch_core::AccountMember::new("team-1", &UserId::new(person)).unwrap();
+        auth.allow(token, principal(member.owner().as_str(), roles));
+    }
     let double = Double::default();
     let policy = Policy::new(
         BTreeMap::from([
@@ -582,6 +590,33 @@ async fn an_agent_has_a_link_of_its_own_that_only_its_creator_reaches() {
         ],
         "never the person's own"
     );
+}
+
+/// In an account of several members the agent's own link can be made, by its creator and with the permission; the person's own stays out.
+#[tokio::test]
+async fn an_agent_made_in_an_account_has_a_link_and_the_person_has_none_there() {
+    let api = start(true).await;
+    let (ada, ben) = ("ada in a team", "ben in a team");
+    let github = format!("{}/github", api.agent(ada).await);
+    let begun = api.call(ada, "POST", &github, Some(&redirect())).await;
+    assert!(matches!(begun.status, 200 | 201), "{}", begun.text);
+    let complete = format!("{github}/complete");
+    let done = api
+        .call(ada, "POST", &complete, Some(&complete_body()))
+        .await;
+    assert_eq!(done.status, 200, "{}", done.text);
+
+    // A colleague does not reach it, nor does its creator from their own account.
+    for token in [ben, "ada"] {
+        assert_eq!(api.call(token, "GET", &github, None).await.status, 404);
+    }
+    let bens = format!("{}/github", api.agent(ben).await);
+    let refused = api.call(ben, "POST", &bens, Some(&redirect())).await;
+    assert_eq!(refused.status, 403, "no `account.link`");
+    let own = api
+        .call(ada, "POST", "/api/me/links/github", Some(&redirect()))
+        .await;
+    assert_eq!(own.status, 403);
 }
 
 #[tokio::test]

@@ -9,6 +9,8 @@ With [`links.githubApps`](links-github-apps.md), a cloud agent can have a GitHub
 | `completeCloudAgentGithub(id, body)` | as `completeGithubLink`, for this agent |
 | `deleteCloudAgentGithub(id)` | the agent uses the person's again |
 
+In an account of several members the agent can have a link too, and everyone it is shared with works through it; the person's own link never enters such an account, so an agent without one has no GitHub there.
+
 Only the agent's creator has them. For anybody else, a member too, the answer is 404 `cloud_agent_not_found`. GitHub sends the browser to the same `returnUrl`, so the client remembers which agent it began for. `deleteCloudAgent` forgets the agent's App first; when that fails, the agent stays (503).
 
 ```mermaid
