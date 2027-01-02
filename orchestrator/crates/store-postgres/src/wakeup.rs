@@ -490,7 +490,7 @@ mod listener_tests {
     fn the_listen_statement_is_sqlx_s() {
         assert_eq!(
             listen_all_query(&CHANNELS),
-            r#"LISTEN "orch_thread";LISTEN "orch_outbox";LISTEN "orch_inbox";LISTEN "orch_resync";LISTEN "orch_live";"#
+            r#"LISTEN "orch_thread";LISTEN "orch_outbox";LISTEN "orch_inbox";LISTEN "orch_own_tools";LISTEN "orch_resync";LISTEN "orch_live";"#
         );
         assert_eq!(listen_all_query(&[r#"a"b"#]), r#"LISTEN "a""b";"#);
     }
